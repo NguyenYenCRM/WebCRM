@@ -3,6 +3,9 @@
 - Cảnh báo và chặn trang lừa đảo, trang chứa mã độc.
 - Chặn trang khiêu dâm và cờ bạc. Bật sẵn, chỉnh trong Cài đặt, Chặn trang xấu.
 - Danh sách chặn tự cập nhật.
+- Dán địa chỉ bằng chuột phải.
+- Biểu tượng của các trang hiện đủ hơn trên thanh dấu trang.
+- Mỗi tài khoản có hồ sơ riêng, dấu trang của hai người không lẫn vào nhau.
 
 **Chọn đúng file cho máy của bạn**
 

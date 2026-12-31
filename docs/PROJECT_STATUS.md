@@ -73,6 +73,9 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 
 - Cảnh báo và chặn trang nguy hiểm, khiêu dâm, cờ bạc trên mọi bản, bật sẵn; tắt từng loại hoặc cho phép từng trang trong Cài đặt, Chặn trang xấu. Cách làm ở `docs/ARCHITECTURE.md`. Trang mới lập mà danh sách chưa có thì không bị chặn. Ai dùng máy cũng tắt được, chưa có mật khẩu khóa.
 - Danh sách tự cập nhật qua nhánh `danh-sach-chan`; nhánh này chỉ có sau lần chạy đầu của workflow "Danh sách chặn".
+- Chuột phải trong giao diện: thanh địa chỉ và mọi ô nhập có menu Cắt, Sao chép, Dán. "Dán và mở địa chỉ" có ở thanh địa chỉ, chỗ trống của trang tab mới và menu của trang web. Mã ở `popupUiMenu` trong `electron/main/menu.ts`.
+- Biểu tượng trên thanh dấu trang: biểu tượng lớn (trên 24 KB) trước đây bị bỏ, giờ được thu nhỏ (`electron/main/{site-icon,icon-parser}.ts`). Dấu trang chưa có biểu tượng thì WebCRM hỏi trang chủ của chính website đó, qua session riêng không cookie, tối đa 300 website mỗi lần mở, bỏ qua trang trong danh sách chặn (`electron/main/bookmark-icons.ts`).
+- Mỗi tài khoản đồng bộ có hồ sơ riêng trên máy, không gộp dấu trang của hai tài khoản: xem `docs/DONG_BO.md`.
 
 ## Kết quả kiểm thử (Linux, Electron 45.8.3)
 

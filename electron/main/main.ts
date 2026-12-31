@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { app, dialog } from 'electron';
+import { BookmarkIcons } from './bookmark-icons';
 import { extensionBrowser } from './extensions/browser';
 import { registerIpc } from './ipc/register';
 import { MEDIA_MIME } from './media/media-download';
@@ -43,8 +44,14 @@ async function start(): Promise<void> {
   });
   const profiles = new ProfileManager(join(app.getPath('userData'), 'webcrm.db'), sessions, permissions, {
     onChanged: (topic) => windows.libraryChanged(topic),
-    onOpened: (profile) => sync.open(profile),
-    onRemoving: (id) => sync.close(id),
+    onOpened: (profile) => {
+      sync.open(profile);
+      icons.open(profile);
+    },
+    onRemoving: (id) => {
+      sync.close(id);
+      icons.close(id);
+    },
     onDownloaded: (profile, { fileName }) => {
       if (!profile.prefs.get('downloads.showNotification')) return;
       windows.of(profile).at(-1)?.notify(`Đã tải xong ${fileName}`, { panel: 'downloads' });
@@ -63,18 +70,32 @@ async function start(): Promise<void> {
     },
     browserFor: (profile) => extensionBrowser(() => windows, profile)
   });
-  const sync = new SyncManager((topic) => windows.libraryChanged(topic));
+  const icons = new BookmarkIcons(({ id }) => {
+    windows.libraryChanged('bookmarks');
+    sync.changed(id);
+  }, (url, profile) => safety.check(url, profile) !== null);
+  const sync = new SyncManager((topic) => {
+    windows.libraryChanged(topic);
+    if (topic === 'bookmarks') icons.schedule();
+  });
   const updater = new Updater({
     onChanged: () => windows.pushAll(),
     onFound: (version) => windows.announceUpdate(version),
     mayCheck: () => windows.mayCheckUpdates
   });
-  windows = new WindowManager(sessions, profiles, permissions, join(app.getAppPath(), 'build/icon.png'), () => updater.state, (id) => sync.changed(id), media, safety);
+  windows = new WindowManager(sessions, profiles, permissions, join(app.getAppPath(), 'build/icon.png'), () => updater.state, (id) => {
+    sync.changed(id);
+    icons.schedule();
+  }, media, safety);
   app.on('will-quit', () => {
     sync.closeAll();
+    icons.closeAll();
     profiles.close();
   });
-  app.on('browser-window-focus', () => sync.refresh());
+  app.on('browser-window-focus', () => {
+    sync.refresh();
+    icons.schedule();
+  });
 
   registerIpc(windows, updater, sync, media);
   installApplicationMenu((action) => windows.runShortcut(action));

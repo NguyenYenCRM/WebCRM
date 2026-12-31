@@ -94,6 +94,17 @@ await test('gõ địa chỉ trang người lớn, cờ bạc: bị chặn, khô
   await shot('50-chan-nguoi-lon');
   assert.deepEqual(requests, []);
 });
+await test('tìm biểu tượng cho dấu trang: hỏi trang tốt, không gọi tới trang bị chặn', async () => {
+  const ids = await ui.evaluate(async () => {
+    const { bookmarks } = window.webcrm;
+    const [bar] = await bookmarks.tree();
+    for (const site of ['lua-dao.vn', 'co-bac.vn', 'hinh.vn']) await bookmarks.addPage({ url: `http://${site}/`, title: site }, bar!.id);
+    return (await bookmarks.tree())[0]!.children.map((c) => c.id);
+  });
+  await until('hỏi trang tốt', () => sent('hinh.vn/favicon.ico').length > 0);
+  assert.deepEqual([...sent('lua-dao.vn'), ...sent('co-bac.vn')], []);
+  for (const id of ids) await ui.evaluate((i) => window.webcrm.bookmarks.remove({ type: 'bookmark', id: i }), id);
+});
 await test('bấm liên kết tới trang lừa đảo: cảnh báo, Quay lại về đúng trang đang xem', async () => {
   await go('http://tot.vn/');
   const page = await opened('http://tot.vn/');

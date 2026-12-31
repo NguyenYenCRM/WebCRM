@@ -101,6 +101,10 @@ export class BookmarksRepository {
     );
   }
 
+  count(): number {
+    return this.#db.get<{ n: number }>('SELECT COUNT(*) AS n FROM bookmarks WHERE profile_id = $profile', { profile: this.#profile })!.n;
+  }
+
   get(id: number): Bookmark {
     const row = this.#db.get<BookmarkRow>(
       'SELECT * FROM bookmarks WHERE profile_id = $profile AND id = $id',
@@ -211,6 +215,14 @@ export class BookmarksRepository {
         now: this.#ctx.now(),
       },
     );
+    return this.get(id);
+  }
+
+  /** Biểu tượng không phải nội dung người dùng sửa, nên giờ sửa giữ nguyên để không lấn át thay đổi thật ở máy khác. */
+  setIcon(id: number, icon: string | null): Bookmark {
+    this.#db.run('UPDATE bookmarks SET favicon_url = $icon WHERE profile_id = $profile AND id = $id', {
+      profile: this.#profile, id: this.get(id).id, icon: check.favicon(icon),
+    });
     return this.get(id);
   }
 

@@ -15,10 +15,33 @@ const work = mkdtempSync(join(tmpdir(), 'webcrm-lib-'));
 const saved = join(work, 'tai-ve');
 
 const BIG = randomBytes(6_000_000);
+/** .ico 100 KB gồm cỡ 32 và cỡ 256, như nhiều website thật. */
+const BIG_ICO = ((): Buffer => {
+  const bitmap = Buffer.alloc(40 + 32 * 32 * 4 + 128);
+  bitmap.writeUInt32LE(40, 0); bitmap.writeInt32LE(32, 4); bitmap.writeInt32LE(64, 8); bitmap.writeUInt16LE(1, 12); bitmap.writeUInt16LE(32, 14);
+  for (let i = 0; i < 32 * 32; i++) bitmap.writeUInt32LE(0xffdc2626, 40 + i * 4);
+  const large = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), randomBytes(100_000)]);
+  const head = Buffer.alloc(38);
+  head.writeUInt16LE(1, 2); head.writeUInt16LE(2, 4);
+  for (const [i, size, data, at] of [[0, 0, large, 38], [1, 32, bitmap, 38 + large.length]] as const) {
+    head[6 + i * 16] = size; head[7 + i * 16] = size;
+    head.writeUInt16LE(1, 10 + i * 16); head.writeUInt16LE(32, 12 + i * 16);
+    head.writeUInt32LE(data.length, 14 + i * 16); head.writeUInt32LE(at, 18 + i * 16);
+  }
+  return Buffer.concat([head, large, bitmap]);
+})();
+const iconRequests: { host: string; path: string; cookie: string | undefined }[] = [];
 const hash = (data: Buffer): string => createHash('sha256').update(data).digest('hex');
 let ranged = 0;
 const server = createServer((req, res) => {
   const { pathname } = new URL(req.url ?? '/', 'http://x');
+  const host = req.headers.host ?? '';
+  if (host.includes('.localhost')) {
+    iconRequests.push({ host, path: pathname, cookie: req.headers.cookie });
+    if (pathname === '/favicon.ico' && !host.startsWith('khong-co')) return void res.setHeader('content-type', 'image/x-icon').end(BIG_ICO);
+    if (pathname === '/favicon.ico') return void res.writeHead(404).end();
+    return void res.setHeader('content-type', 'text/html').setHeader('set-cookie', 'a=1').end(`<title>${host}</title>${host.startsWith('khai-bao') ? '<link rel="icon" href="/favicon.ico">' : ''}`);
+  }
   if (pathname === '/lon.bin') {
     const start = Number(/bytes=(\d+)-/.exec(req.headers.range ?? '')?.[1] ?? 0);
     if (start > 0) ranged++;
@@ -261,6 +284,42 @@ await test('xóa lịch sử theo website và theo thời gian, có hỏi lại'
   await ui.getByRole('button', { name: 'Xóa lịch sử' }).click();
   await until('một giờ', async () => (await history()).length === 0);
   await ui.getByText('Các trang bạn mở sẽ hiện ở đây.').waitFor();
+});
+await test('biểu tượng lớn vẫn hiện trên thanh dấu trang; dấu trang chưa mở lần nào cũng có', async () => {
+  const port = new URL(base).port;
+  const before = { url: (await active()).url, tree: JSON.stringify((await tree()).map((f) => f.children.map((n) => n.title))) };
+  const site = (name: string, path = '/') => `http://${name}.localhost:${port}${path}`;
+  const file = join(work, 'chua-mo.html');
+  writeFileSync(file, `<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p><DT><A HREF="${site('khai-bao', '/bai/1')}">Khai báo</A><DT><A HREF="${site('mac-dinh')}">Mặc định</A><DT><A HREF="${site('khong-co')}">Không có</A></DL>`);
+  await answer({ open: file });
+  await ui.evaluate(() => window.webcrm.bookmarks.importHtml());
+  const all = async () => {
+    const list: { title: string; icon: string | null }[] = [];
+    const walk = (nodes: Awaited<ReturnType<typeof tree>>[number]['children']): void => nodes.forEach((n) => void (n.type === 'folder' ? walk(n.children) : list.push(n)));
+    (await tree()).forEach((f) => walk(f.children));
+    return Object.fromEntries(list.map((b) => [b.title, b.icon]));
+  };
+  const icons = await until('tự tìm biểu tượng', async () => { const i = await all(); return i['Khai báo'] && i['Mặc định'] ? i : null; });
+  assert.match(icons['Khai báo']!, /^data:image\/x-icon;base64,/);
+  assert.equal(icons['Không có'], null);
+  assert.ok(iconRequests.length > 0 && iconRequests.every((r) => !r.cookie && !r.path.startsWith('/bai')), 'chỉ hỏi trang chủ, không cookie');
+  // Lưu bằng ngôi sao một trang có biểu tượng 100 KB, rồi xem hình có vẽ được thật không.
+  await ui.evaluate((u) => window.webcrm.navigate(u), site('khai-bao', '/ngoi-sao'));
+  await until('mở trang', async () => { const t = await active(); return t.url.endsWith('/ngoi-sao') && t.favicon; });
+  await press('d', [mod]);
+  const image = bar().getByRole('button', { name: /^khai-bao/ }).locator('img');
+  await image.waitFor();
+  assert.equal(await image.evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth)), 32);
+  await ui.keyboard.press('Escape');
+  await shot('34-bieu-tuong-thanh-dau-trang');
+  // Trả lại như cũ cho các bài sau.
+  await answer({ open: saved });
+  for (const folder of await tree()) for (const n of folder.children) {
+    if (!before.tree.includes(JSON.stringify(n.title))) await ui.evaluate((r) => window.webcrm.bookmarks.remove(r), { type: n.type, id: n.id });
+  }
+  assert.equal(JSON.stringify((await tree()).map((f) => f.children.map((n) => n.title))), before.tree);
+  await ui.evaluate((u) => window.webcrm.navigate(u), before.url);
+  await until('trang cũ', async () => { const t = await active(); return t.url === before.url && !t.loading; });
 });
 await test('chọn thư mục tải và tải file từ liên kết mở tab mới', async () => {
   await press('j', [mod]);

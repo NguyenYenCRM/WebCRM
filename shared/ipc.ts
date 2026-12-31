@@ -22,7 +22,7 @@ export const TAB_COMMANDS = ['activate', 'close', 'toggle-mute', 'show-menu'] as
 export type TabCommand = (typeof TAB_COMMANDS)[number];
 
 export type UiEvent =
-  | 'focus-address' | 'edit-bookmark' | 'open-find' | 'find-next' | 'find-previous'
+  | 'focus-address' | 'reset-address' | 'edit-bookmark' | 'open-find' | 'find-next' | 'find-previous'
   | 'open-profiles' | 'open-clear-data' | 'open-sync' | 'open-extensions'
   | 'panel-bookmarks' | 'panel-history' | 'panel-downloads'
   | `edit-node:${BookmarkNode['type']}:${number}`;

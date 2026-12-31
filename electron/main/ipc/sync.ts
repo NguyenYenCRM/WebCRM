@@ -1,7 +1,7 @@
 import { SYNC_CHANNELS as C } from '../../../shared/sync/api';
 import type { BrowserWindowController } from '../browser-window';
-import { confirm } from '../library-actions';
-import type { ProfileSync, SyncManager } from '../sync-manager';
+import { askOwner } from '../library-actions';
+import type { ChoosePlace, ProfileSync, SyncManager } from '../sync-manager';
 import type { Handle } from './library';
 import { asString } from './validate';
 
@@ -14,13 +14,21 @@ export function registerSyncIpc(handle: Handle, manager: SyncManager): void {
     if (c.profile.isPrivate) throw new Error('Hãy đăng nhập từ cửa sổ thường.');
     return manager.of(c.profile.id);
   };
-  const mayMerge = (c: BrowserWindowController) => (email: string): Promise<boolean> =>
-    confirm(c.window, `Gộp dấu trang của hồ sơ này vào ${email}?`,
-      'Hồ sơ này từng đồng bộ với một tài khoản khác. Nếu tiếp tục, dấu trang đang có trên máy sẽ được đưa vào tài khoản mới. Muốn giữ riêng, hãy bấm Hủy rồi tạo một hồ sơ mới.', 'Gộp');
+  const choosePlace = (c: BrowserWindowController): ChoosePlace => async ({ email, account, taken }) => {
+    if (!taken) {
+      const count = c.profile.store.bookmarks.count();
+      const owner = count === 0 ? 'mine' : await askOwner(c.window, email, count);
+      if (owner === null) return null;
+      if (owner === 'mine') return manager.of(c.profile.id);
+    }
+    const id = c.profiles.ownedBy(account) ?? c.profiles.create(email.split('@')[0]!.slice(0, 60) || email.slice(0, 60), 'user').id;
+    c.openProfile(id);
+    return manager.of(id);
+  };
 
   handle(C.state, (c) => manager.of(c.profile.id).state());
-  handle(C.signIn, (c, email, password) => editable(c).signIn(asString(email, EMAIL).trim(), asString(password, PASSWORD), mayMerge(c)));
-  handle(C.signUp, (c, email, password) => editable(c).signUp(asString(email, EMAIL).trim(), asString(password, PASSWORD), mayMerge(c)));
+  handle(C.signIn, (c, email, password) => editable(c).signIn(asString(email, EMAIL).trim(), asString(password, PASSWORD), choosePlace(c)));
+  handle(C.signUp, (c, email, password) => editable(c).signUp(asString(email, EMAIL).trim(), asString(password, PASSWORD), choosePlace(c)));
   handle(C.signOut, (c) => editable(c).signOut());
   handle(C.now, (c) => editable(c).run());
   handle(C.setServer, (c, url, key) => editable(c).setServer(asString(url, 2000), asString(key, 4000)));
