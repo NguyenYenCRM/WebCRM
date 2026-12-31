@@ -9,7 +9,8 @@ final class WebCRMUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app.launch()
-        XCTAssertTrue(address.waitForExistence(timeout: 40))
+        // Lần mở đầu tiên trên máy giả lập vừa khởi động có khi mất gần một phút.
+        if !address.waitForExistence(timeout: 120) { shot("hong-mo"); XCTFail("Giao diện không hiện. \(state)") }
     }
 
     private var address: XCUIElement { app.textFields["Địa chỉ hoặc từ khóa"] }
@@ -26,7 +27,11 @@ final class WebCRMUITests: XCTestCase {
         return "Địa chỉ: \(address.exists ? "\(address.value ?? "") \(address.frame)" : "không có"); bàn phím: \(app.keyboards.count); nút: \(buttons); chữ: \(texts)".replacingOccurrences(of: "\n", with: " ")
     }
 
+    /// Máy chạm được chỉ vài phần nghìn giây sau khi chữ hiện ra, lúc WebKit còn bỏ qua cú chạm vì trang vừa nạp. Người thật không nhanh như vậy.
+    private func settle() { usleep(800_000) }
+
     private func open(_ text: String) {
+        settle()
         address.tap()
         if !app.buttons["Hủy"].waitForExistence(timeout: 5) { XCTFail("Chạm thanh địa chỉ không ăn. \(state)") }
         address.typeText(text + "\n")
@@ -41,6 +46,7 @@ final class WebCRMUITests: XCTestCase {
     private func press(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[label].firstMatch
         if !button.waitForExistence(timeout: 10) { shot("hong-\(line)"); XCTFail("Không thấy nút \(label)", file: file, line: line) }
+        settle()
         button.tap()
     }
 
@@ -57,6 +63,7 @@ final class WebCRMUITests: XCTestCase {
         open("\(site)/a")
         wait("Bình an cho các con.")
         shot("2-trang-web")
+        settle()
         app.links["Sang trang B"].tap()
         wait("Nội dung trang B")
         press("Quay lại")
@@ -64,6 +71,7 @@ final class WebCRMUITests: XCTestCase {
         press("Hiện hộp thoại")
         XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5))
         app.alerts.buttons["OK"].tap()
+        settle()
         app.links["Mở B ở tab mới"].tap()
         wait("Nội dung trang B")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label ENDSWITH 'tab đang mở' AND NOT label BEGINSWITH '1 '")).firstMatch.exists)
@@ -76,6 +84,7 @@ final class WebCRMUITests: XCTestCase {
     func test3TaiFile() {
         open("\(site)/a")
         wait("Bình an cho các con.")
+        settle()
         app.links["Tải file thử"].tap()
         press("Menu")
         press("Tải xuống")
