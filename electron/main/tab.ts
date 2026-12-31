@@ -1,0 +1,413 @@
+import { randomUUID } from 'node:crypto';
+import { dialog, nativeImage, WebContentsView, type BaseWindow, type NavigationEntry, type Session, type WebContents, type WebPreferences } from 'electron';
+import type { InternalPage, Notice, TabError, TabState } from '../../shared/types';
+import type { ClosedTab, ProfileContext } from './data-port';
+import { decideNavigation, httpFallback, isWebUrl, type Target } from './navigation-manager';
+import { INTERNAL_TITLES, internalPage, NEW_TAB_URL } from './internal-pages';
+import { nextZoom } from './page-tools';
+import { decisionFor, webOrigin } from './permission-manager';
+import { allEntries, restoreEntries } from './tab-history';
+
+const FAVICON_MAX_BYTES = 256 * 1024;
+const USER_ACTIVATION_MS = 5000;
+const UNLOAD_TIMEOUT_MS = 3000;
+const ERR_ABORTED = -3;
+
+export type OpenDisposition = 'foreground' | 'background' | 'window';
+
+export interface TabHost {
+  readonly window: BaseWindow;
+  readonly profile: ProfileContext;
+  readonly session: Session;
+  /** Tab đóng cùng cửa sổ và sẽ tự mở lại lần sau thì không vào danh sách vừa đóng. */
+  readonly closingWithSession: boolean;
+  onTabChanged(tab: Tab): void;
+  onTabDestroyed(tab: Tab): void;
+  onTabCloseCancelled(tab: Tab): void;
+  onHtmlFullscreen(tab: Tab, on: boolean): void;
+  openUrl(url: string, disposition: OpenDisposition, opener: Tab): void;
+  /** Nhận webContents do Chromium tạo cho window.open và gắn vào một tab mới. */
+  adoptPopup(contents: WebContents | undefined, background: boolean, opener: Tab): WebContents;
+  notify(text: string, action?: Pick<Notice, 'popupUrl' | 'panel'>): void;
+  /** Trang đã rời đi: các yêu cầu quyền đang chờ không còn giá trị. */
+  onPageLeft(contents: WebContents): void;
+  onVisited(): void;
+  /** Favicon vừa tải xong, để bổ sung cho dấu trang của chính trang này. */
+  onFavicon(url: string, icon: string): void;
+  attachPageHandlers(tab: Tab): void;
+}
+
+/** Cấu hình bảo mật cho mọi trang web. Không có preload: website không nhận API nào của WebCRM. */
+export function tabWebPreferences(session: Session): WebPreferences {
+  return {
+    session,
+    nodeIntegration: false,
+    nodeIntegrationInWorker: false,
+    nodeIntegrationInSubFrames: false,
+    contextIsolation: true,
+    sandbox: true,
+    webSecurity: true,
+    allowRunningInsecureContent: false,
+    webviewTag: false,
+    safeDialogs: true,
+    // Tab tự chuyển con trỏ; nếu để mặc định, trang tab mới sẽ giành chỗ gõ của thanh địa chỉ.
+    focusOnNavigation: false,
+    spellcheck: false
+  };
+}
+
+function originOf(url: string): string {
+  return URL.canParse(url) ? new URL(url).origin : '';
+}
+
+/** Một tab sở hữu đúng một WebContentsView và chịu trách nhiệm giải phóng nó. */
+export class Tab {
+  readonly id = randomUUID();
+  readonly view: WebContentsView;
+  pinned = false;
+
+  private favicon: string | null = null;
+  /** Chromium không báo lại favicon khi Back/Forward, nên phải nhớ theo website. */
+  private siteIcons = new Map<string, string>();
+  private error: TabError | null = null;
+  private upgradedUrl: string | null = null;
+  /** Địa chỉ vừa yêu cầu, dùng khi Chromium chưa kịp bắt đầu điều hướng. */
+  private requestedUrl = '';
+  /** Địa chỉ của trang đang thật sự hiện, khác getURL() khi trang mới còn đang tải. */
+  private committedUrl = '';
+  private finding: TabState['find'] = null;
+  private lastGestureAt = 0;
+  private closing = false;
+  /** Tab khôi phục nhưng chưa mở tới: chỉ tải khi người dùng chuyển sang. */
+  private sleeping: { entries: NavigationEntry[]; index: number; title: string } | null = null;
+  private closeTimer: NodeJS.Timeout | null = null;
+  private faviconRequest = 0;
+
+  constructor(private host: TabHost, private adopted?: WebContents) {
+    this.view = new WebContentsView({
+      ...(adopted ? { webContents: adopted } : {}),
+      webPreferences: tabWebPreferences(host.session)
+    });
+    this.view.setVisible(false);
+    this.view.setBackgroundColor('#ffffff');
+    this.bindEvents();
+    host.profile.data.trackHistory(this.contents);
+    host.attachPageHandlers(this);
+  }
+
+  get contents(): WebContents {
+    return this.view.webContents;
+  }
+
+  get destroyed(): boolean {
+    // Sau khi webContents bị hủy, Electron có thể trả về undefined.
+    return !this.view.webContents || this.view.webContents.isDestroyed();
+  }
+
+  /** Chưa mở trang nào: tab sinh ra chỉ để tải file. */
+  get isBlank(): boolean {
+    return allEntries(this.contents.navigationHistory).every((e) => e.url === '' || e.url === 'about:blank');
+  }
+
+  /** Favicon đang hiện, chỉ khi thuộc về trang hiện tại. */
+  get icon(): string | null {
+    return this.favicon;
+  }
+
+  get showsError(): boolean {
+    return this.error !== null;
+  }
+
+  get page(): InternalPage | null {
+    // Cửa sổ con do website mở chưa có địa chỉ, không phải trang tab mới.
+    if (this.error || (this.adopted && !this.committedUrl)) return null;
+    return internalPage(this.committedUrl || this.currentUrl);
+  }
+
+  get currentUrl(): string {
+    return this.error?.url ?? this.sleeping?.entries[this.sleeping.index]?.url ?? (this.contents.getURL() || this.requestedUrl);
+  }
+
+  state(): TabState {
+    const wc = this.contents;
+    const url = this.currentUrl;
+    const internal = internalPage(url);
+    return {
+      id: this.id,
+      title: internal ? INTERNAL_TITLES[internal] : (!this.error && (this.sleeping?.title ?? wc.getTitle())) || url,
+      url: internal === 'newtab' ? '' : url,
+      favicon: internal || this.error ? null : this.favicon,
+      loading: wc.isLoadingMainFrame(),
+      canGoBack: this.sleeping ? this.sleeping.index > 0 : wc.navigationHistory.canGoBack(),
+      canGoForward: wc.navigationHistory.canGoForward(),
+      pinned: this.pinned,
+      audible: wc.isCurrentlyAudible(),
+      muted: wc.isAudioMuted(),
+      error: this.error,
+      page: this.page,
+      zoom: this.zoom,
+      find: this.finding
+    };
+  }
+
+  load(target: Target): void {
+    this.sleeping = null;
+    this.requestedUrl = target.url;
+    this.upgradedUrl = target.upgraded ? target.url : null;
+    // Lỗi tải được xử lý ở did-fail-load; promise chỉ cần được bắt lại.
+    this.contents.loadURL(target.url).catch(() => undefined);
+  }
+
+  loadNewTab(): void {
+    this.load({ url: NEW_TAB_URL, upgraded: false });
+  }
+
+  restore(entries: NavigationEntry[], index: number): void {
+    if (entries.length === 0) return this.loadNewTab();
+    const safeIndex = Math.min(Math.max(index, 0), entries.length - 1);
+    restoreEntries(this.contents, entries, safeIndex).catch(() => undefined);
+  }
+
+  /** Giữ chỗ cho tab khôi phục mà chưa tải trang, để mở lại nhiều tab không tốn bộ nhớ. */
+  restoreAsleep(entries: NavigationEntry[], index: number, title: string): void {
+    if (entries[index]) this.sleeping = { entries, index, title };
+    else this.loadNewTab();
+  }
+
+  wake(): void {
+    const saved = this.sleeping;
+    this.sleeping = null;
+    if (saved) this.restore(saved.entries, saved.index);
+  }
+
+  /** Quên các trang đã đi qua, giữ lại trang đang mở. */
+  forgetHistory(): void {
+    if (this.sleeping) {
+      const { entries, index, title } = this.sleeping;
+      this.sleeping = { entries: entries.slice(index, index + 1), index: 0, title };
+    } else this.contents.navigationHistory.clear();
+    this.host.onTabChanged(this);
+  }
+
+  snapshot(position: number): ClosedTab {
+    if (this.sleeping) return { ...this.sleeping, pinned: this.pinned, position };
+    const history = this.contents.navigationHistory;
+    return {
+      entries: allEntries(history),
+      index: history.getActiveIndex(),
+      title: this.state().title,
+      pinned: this.pinned,
+      position
+    };
+  }
+
+  back(): void {
+    if (this.contents.navigationHistory.canGoBack()) this.contents.navigationHistory.goBack();
+  }
+
+  forward(): void {
+    if (this.contents.navigationHistory.canGoForward()) this.contents.navigationHistory.goForward();
+  }
+
+  reload(ignoreCache = false): void {
+    if (this.error) this.load({ url: this.error.url, upgraded: false });
+    else if (ignoreCache) this.contents.reloadIgnoringCache();
+    else this.contents.reload();
+  }
+
+  stop(): void {
+    this.contents.stop();
+  }
+
+  toggleMute(): void {
+    this.contents.setAudioMuted(!this.contents.isAudioMuted());
+    this.host.onTabChanged(this);
+  }
+
+  get zoom(): number {
+    return Math.round(this.contents.getZoomFactor() * 100);
+  }
+
+  /** Chromium nhớ mức thu phóng theo từng website. */
+  setZoom(change: 'in' | 'out' | 'reset'): void {
+    if (this.page) return;
+    this.contents.setZoomFactor((change === 'reset' ? 100 : nextZoom(this.zoom, change)) / 100);
+    this.host.onTabChanged(this);
+  }
+
+  find(text: string, forward: boolean, fresh: boolean): void {
+    if (!text) return this.stopFind();
+    if (!this.page && !this.error) this.contents.findInPage(text, { forward, findNext: fresh });
+  }
+
+  stopFind(): void {
+    if (this.destroyed) return;
+    this.contents.stopFindInPage('keepSelection');
+    if (!this.finding) return;
+    this.finding = null;
+    this.host.onTabChanged(this);
+  }
+
+  /** Đóng có hỏi trang (beforeunload). Trang bị treo sẽ bị buộc đóng sau vài giây. */
+  requestClose(): void {
+    if (this.destroyed || this.closing) return;
+    this.closing = true;
+    this.closeTimer = setTimeout(() => this.destroy(), UNLOAD_TIMEOUT_MS);
+    this.contents.close({ waitForBeforeUnload: true });
+  }
+
+  /** Đóng ngay, không hỏi. */
+  destroy(): void {
+    this.clearCloseTimer();
+    if (!this.destroyed) this.contents.close();
+  }
+
+  private clearCloseTimer(): void {
+    if (this.closeTimer) clearTimeout(this.closeTimer);
+    this.closeTimer = null;
+  }
+
+  private bindEvents(): void {
+    const wc = this.contents;
+    const changed = (): void => {
+      if (!this.destroyed) this.host.onTabChanged(this);
+    };
+
+    wc.on('did-start-loading', changed);
+    wc.on('did-stop-loading', changed);
+    wc.on('page-title-updated', () => {
+      changed();
+      this.host.onVisited();
+    });
+    wc.on('audio-state-changed', changed);
+    wc.on('zoom-changed', (_e, direction) => this.setZoom(direction));
+    wc.on('found-in-page', (_e, { matches, activeMatchOrdinal }) => {
+      this.finding = { matches, active: activeMatchOrdinal };
+      changed();
+    });
+
+    wc.on('did-start-navigation', (details) => {
+      if (!details.isMainFrame || details.isSameDocument) return;
+      this.host.onPageLeft(wc);
+      this.error = null;
+      this.finding = null;
+      changed();
+    });
+    wc.on('did-navigate', (_e, url) => {
+      this.committedUrl = url;
+      this.favicon = this.siteIcons.get(originOf(url)) ?? null;
+      this.faviconRequest++;
+      this.upgradedUrl = null;
+      changed();
+      this.host.onVisited();
+    });
+    wc.on('did-navigate-in-page', () => {
+      changed();
+      this.host.onVisited();
+    });
+    wc.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
+      if (!isMainFrame || code === ERR_ABORTED) return;
+      if (this.upgradedUrl) {
+        const fallback = this.upgradedUrl === url ? httpFallback(url, code) : null;
+        this.upgradedUrl = null;
+        if (fallback) return this.load({ url: fallback, upgraded: false });
+      }
+      this.error = { code, description, url, kind: code <= -200 && code > -300 ? 'certificate' : 'network' };
+      changed();
+    });
+    wc.on('render-process-gone', (_e, details) => {
+      if (this.destroyed || details.reason === 'clean-exit') return;
+      this.error = { code: details.exitCode, description: details.reason, url: wc.getURL() || NEW_TAB_URL, kind: 'crashed' };
+      changed();
+    });
+    wc.on('page-favicon-updated', (_e, urls) => void this.fetchFavicon(urls));
+
+    wc.on('will-frame-navigate', (details) => {
+      if (decideNavigation(wc.getURL(), details.url, details.isMainFrame) === 'allow') return;
+      details.preventDefault();
+      if (details.isMainFrame) this.host.notify('Đã chặn một liên kết không mở được trong trình duyệt.');
+    });
+    wc.on('will-redirect', (details) => {
+      if (decideNavigation(wc.getURL(), details.url, details.isMainFrame) !== 'allow') details.preventDefault();
+    });
+
+    wc.on('input-event', (_e, input) => {
+      if (input.type === 'mouseDown' || input.type === 'mouseUp' || input.type === 'rawKeyDown' || input.type === 'touchEnd') {
+        this.lastGestureAt = Date.now();
+      }
+    });
+    wc.setWindowOpenHandler(({ url, disposition }) => {
+      const decision = url === '' || url === 'about:blank' ? 'allow' : decideNavigation(wc.getURL(), url, true);
+      if (decision !== 'allow' ) return { action: 'deny' };
+      const origin = webOrigin(wc.getURL());
+      const { store, prefs } = this.host.profile;
+      const popups = origin ? decisionFor(store, prefs, origin, 'popups') : 'ask';
+      if (popups !== 'allow' && Date.now() - this.lastGestureAt > USER_ACTIVATION_MS) {
+        if (popups === 'ask') this.host.notify('Đã chặn một cửa sổ bật lên.', isWebUrl(url) ? { popupUrl: url } : undefined);
+        return { action: 'deny' };
+      }
+      // Mỗi lần người dùng bấm chỉ mở được một cửa sổ.
+      this.lastGestureAt = 0;
+      return {
+        action: 'allow',
+        outlivesOpener: true,
+        createWindow: (options) =>
+          this.host.adoptPopup((options as { webContents?: WebContents }).webContents, disposition === 'background-tab', this)
+      };
+    });
+
+    wc.on('will-prevent-unload', (event) => {
+      this.clearCloseTimer();
+      const choice = dialog.showMessageBoxSync(this.host.window, {
+        type: 'question',
+        message: 'Rời khỏi trang này?',
+        detail: 'Những thay đổi bạn chưa lưu có thể bị mất.',
+        buttons: ['Rời khỏi', 'Ở lại'],
+        defaultId: 1,
+        cancelId: 1
+      });
+      if (choice === 0) event.preventDefault();
+      else if (this.closing) {
+        this.closing = false;
+        this.host.onTabCloseCancelled(this);
+      }
+    });
+    wc.on('enter-html-full-screen', () => this.host.onHtmlFullscreen(this, true));
+    wc.on('leave-html-full-screen', () => this.host.onHtmlFullscreen(this, false));
+    wc.once('destroyed', () => {
+      this.clearCloseTimer();
+      this.host.onPageLeft(wc);
+      this.host.onTabDestroyed(this);
+    });
+  }
+
+  /** Tải favicon qua session của hồ sơ, rồi đưa cho giao diện dưới dạng data: URL. */
+  private async fetchFavicon(urls: string[]): Promise<void> {
+    const request = ++this.faviconRequest;
+    for (const url of urls.slice(0, 4)) {
+      const icon = await this.readIcon(url).catch(() => null);
+      if (request !== this.faviconRequest || this.destroyed) return;
+      if (icon) {
+        this.favicon = icon;
+        this.host.onFavicon(this.contents.getURL(), icon);
+        this.siteIcons.set(originOf(this.contents.getURL()), icon);
+        this.host.onTabChanged(this);
+        return;
+      }
+    }
+  }
+
+  private async readIcon(url: string): Promise<string | null> {
+    if (/^data:image\/[a-z.+-]+[;,]/i.test(url)) return url.length <= FAVICON_MAX_BYTES ? url : null;
+    if (!isWebUrl(url)) return null;
+    const response = await this.host.session.fetch(url, { signal: AbortSignal.timeout(10_000) });
+    const type = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (!response.ok || Number(response.headers.get('content-length') ?? 0) > FAVICON_MAX_BYTES) return null;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length === 0 || bytes.length > FAVICON_MAX_BYTES) return null;
+    if (/^image\/[a-z0-9.+-]+$/.test(type)) return `data:${type};base64,${bytes.toString('base64')}`;
+    // Máy chủ khai sai kiểu: chỉ nhận nếu giải mã được thành ảnh.
+    const image = nativeImage.createFromBuffer(bytes);
+    return image.isEmpty() ? null : image.toDataURL();
+  }
+}

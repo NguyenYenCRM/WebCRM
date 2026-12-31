@@ -1,0 +1,98 @@
+/** Kiểu dữ liệu dùng chung giữa main, preload và renderer. Không import Electron ở đây. */
+
+import type { PermissionPrompt, ProfileInfo } from './privacy';
+import type { Preferences } from './settings';
+import type { UpdateState } from './update-api';
+
+export type Platform = 'darwin' | 'win32' | 'linux';
+
+export interface TabError {
+  code: number;
+  description: string;
+  url: string;
+  kind: 'network' | 'certificate' | 'crashed';
+}
+
+export interface TabState {
+  id: string;
+  title: string;
+  /** URL hiển thị; chuỗi rỗng khi là trang tab mới. */
+  url: string;
+  favicon: string | null;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  pinned: boolean;
+  audible: boolean;
+  muted: boolean;
+  error: TabError | null;
+  /** Trang do giao diện vẽ thay cho website. */
+  page: InternalPage | null;
+  /** Phần trăm thu phóng. */
+  zoom: number;
+  /** Kết quả tìm trong trang; null khi không tìm. */
+  find: { matches: number; active: number } | null;
+}
+
+export type Panel = 'bookmarks' | 'history' | 'downloads';
+export type InternalPage = 'newtab' | 'settings';
+
+export interface Notice {
+  id: string;
+  text: string;
+  /** Có khi thông báo đi kèm một cửa sổ bật lên bị chặn mà người dùng có thể tự mở. */
+  popupUrl?: string;
+  /** Có khi thông báo dẫn tới một bảng bên cạnh. */
+  panel?: Panel;
+  /** Thông báo có bản WebCRM mới. */
+  update?: true;
+}
+
+export interface WindowState {
+  tabs: TabState[];
+  activeTabId: string | null;
+  canRestoreTab: boolean;
+  maximized: boolean;
+  fullscreen: boolean;
+  isPrivate: boolean;
+  profile: ProfileInfo;
+  /** Yêu cầu quyền đang chờ của tab đang mở. */
+  permissionPrompt: PermissionPrompt | null;
+  notices: Notice[];
+  /** Mã dấu trang của trang đang mở, hoặc null. */
+  bookmarkId: number | null;
+  prefs: Preferences;
+  update: UpdateState;
+  /** Các file đang tải: số lượng và phần đã xong (0..1, null khi chưa biết). */
+  downloading: { count: number; progress: number | null };
+}
+
+export interface SearchEngine {
+  id: string;
+  name: string;
+  /** Mẫu URL chứa %s ở vị trí từ khóa. */
+  searchUrl: string;
+  /** Mẫu URL gợi ý theo định dạng OpenSearch JSON, hoặc null nếu không có. */
+  suggestUrl: string | null;
+  builtin: boolean;
+}
+
+export interface SearchEngineList {
+  engines: SearchEngine[];
+  defaultId: string;
+}
+
+export interface Suggestion {
+  kind: 'url' | 'search' | 'history' | 'bookmark';
+  text: string;
+  /** Nội dung sẽ được gửi vào thanh địa chỉ khi chọn. */
+  value: string;
+  detail?: string;
+}
+
+export interface ContentInsets {
+  top: number;
+  left: number;
+  right: number;
+  bottom: number;
+}

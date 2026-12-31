@@ -1,0 +1,634 @@
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { BaseWindow, nativeTheme, screen, WebContentsView, type Session, type WebContents } from 'electron';
+import { CHANNELS, type Command, type TabCommand, type UiEvent } from '../../shared/ipc';
+import { LIBRARY_CHANNELS, type LibraryTopic } from '../../shared/library';
+import type { UpdateState } from '../../shared/update-api';
+import type { PreferenceKey } from '../../shared/settings';
+import type { ContentInsets, Notice, WindowState } from '../../shared/types';
+import type { ProfileContext, SavedWindow } from './data-port';
+import { SETTINGS_URL } from './internal-pages';
+import { popupMainMenu, popupPageMenu, popupTabMenu } from './menu';
+import { rememberIcon } from './new-tab-data';
+import { printPage, savePdf } from './page-tools';
+import { isWebUrl, resolveTarget } from './navigation-manager';
+import { webOrigin, type PermissionManager } from './permission-manager';
+import type { ProfileManager } from './profile-manager';
+import { UI_URL } from './protocol';
+import { matchShortcut, type ShortcutAction } from './shortcuts';
+import { TabManager } from './tab-manager';
+import type { OpenDisposition, Tab, TabHost } from './tab';
+
+const DEFAULT_INSETS: ContentInsets = { top: 88, left: 0, right: 0, bottom: 0 };
+const MAX_NOTICES = 3;
+
+export interface WindowServices {
+  uiSession: Session;
+  profileSession: Session;
+  icon: string;
+  update(): UpdateState;
+  permissions: PermissionManager;
+  profiles: ProfileManager;
+  openProfile(id: string): void;
+  removeProfile(id: string): Promise<void>;
+  forgetOpenHistory(profile: ProfileContext): void;
+  onPreferencesChanged(profile: ProfileContext): void;
+  openWindow(profile: ProfileContext, url?: string): void;
+  /** Phiên của mọi cửa sổ cần được lưu lại. */
+  onSessionChanged(): void;
+  /** Trạng thái dùng chung giữa các cửa sổ đã đổi (ví dụ danh sách tab đã đóng). */
+  onSharedChanged(): void;
+  onLibraryChanged(topic: LibraryTopic): void;
+  /** Cửa sổ bắt đầu đóng, trước khi tab nào bị hủy. Trả về true nếu các tab sẽ tự mở lại lần sau. */
+  onClosing(): boolean;
+  onCloseCancelled(): void;
+}
+
+/** Bỏ vị trí đã lưu nếu màn hình đó không còn được nối. */
+function visibleBounds(bounds: SavedWindow['bounds'] | undefined): Partial<Electron.Rectangle> {
+  if (!bounds) return {};
+  const { workArea } = screen.getDisplayMatching(bounds);
+  const onScreen =
+    bounds.x < workArea.x + workArea.width - 80 && bounds.x + bounds.width > workArea.x + 80 &&
+    bounds.y >= workArea.y - 10 && bounds.y < workArea.y + workArea.height - 40;
+  return onScreen ? bounds : { width: bounds.width, height: bounds.height };
+}
+
+/**
+ * Một cửa sổ WebCRM = một view giao diện điều khiển + nhiều view trang web.
+ * View giao diện phủ cả cửa sổ và nằm DƯỚI trang web; khi cần vẽ đè lên trang
+ * (gợi ý địa chỉ, hộp thoại) nó được đưa lên trên với nền trong suốt.
+ */
+export class BrowserWindowController implements TabHost {
+  readonly window: BaseWindow;
+  readonly tabs: TabManager;
+  readonly ui: WebContentsView;
+
+  private insets = DEFAULT_INSETS;
+  private overlay = false;
+  private htmlFullscreenTab: Tab | null = null;
+  /** F11: trang web phủ cả màn hình; khung hiện lại khi cần gõ hoặc trả lời. */
+  private chromeHidden = false;
+  private notices: Notice[] = [];
+  private pushScheduled = false;
+  /** Sự kiện xảy ra trước khi giao diện sẵn sàng nghe; null khi đã sẵn sàng. */
+  private waitingEvents: UiEvent[] | null = [];
+  private closingAll = false;
+  closingWithSession = false;
+
+  constructor(readonly profile: ProfileContext, private services: WindowServices, initial: { url?: string; saved?: SavedWindow } = {}) {
+    this.window = new BaseWindow({
+      width: 1280,
+      height: 820,
+      ...visibleBounds(initial.saved?.bounds),
+      minWidth: 560,
+      minHeight: 400,
+      title: 'WebCRM',
+      icon: services.icon,
+      backgroundColor: profile.isPrivate || nativeTheme.shouldUseDarkColors ? '#0f172a' : '#e8eef8',
+      // macOS giữ ba nút đèn giao thông; Windows/Linux dùng nút do giao diện vẽ.
+      ...(process.platform === 'darwin'
+        ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 14, y: 14 } }
+        : { frame: false })
+    });
+
+    this.ui = new WebContentsView({
+      webPreferences: {
+        session: services.uiSession,
+        preload: join(__dirname, '../preload/index.js'),
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+        webSecurity: true,
+        spellcheck: false
+      }
+    });
+    this.ui.setBackgroundColor('#00000000');
+    this.window.contentView.addChildView(this.ui);
+    this.ui.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    this.ui.webContents.on('will-frame-navigate', (event) => event.preventDefault());
+    this.ui.webContents.on('render-process-gone', () => {
+      this.waitingEvents = [];
+      if (!this.window.isDestroyed()) this.ui.webContents.reload();
+    });
+    this.bindShortcuts(this.ui.webContents);
+    void this.ui.webContents.loadURL(profile.isPrivate ? `${UI_URL}?private` : UI_URL);
+
+    this.tabs = new TabManager(this, {
+      onAttach: (tab) => {
+        this.window.contentView.addChildView(tab.view);
+        if (this.overlay) this.window.contentView.addChildView(this.ui);
+        // Electron 32 không có focusOnNavigation: trang vừa tải tự giành con trỏ, kể cả trang trống giữ chỗ và tab nền.
+        // Phải đợi hết lượt: chuyển con trỏ ngay trong sự kiện focus sẽ bị chính lần focus đó ghi đè.
+        tab.contents.on('focus', () => setImmediate(() => {
+          if (this.window.isDestroyed() || tab.destroyed || !tab.contents.isFocused()) return;
+          if (tab !== this.tabs.activeTab || tab.page) this.focusPage();
+        }));
+      },
+      onDetach: (tab) => {
+        if (!this.window.isDestroyed()) this.window.contentView.removeChildView(tab.view);
+      },
+      onActivated: () => {
+        if (this.htmlFullscreenTab && this.htmlFullscreenTab !== this.tabs.activeTab) this.setHtmlFullscreen(null);
+        this.layout();
+        this.focusActive();
+      },
+      onEmpty: () => this.window.destroy(),
+      onChange: () => {
+        this.push();
+        this.services.onSessionChanged();
+      }
+    });
+
+    this.window.on('resize', () => this.layout());
+    for (const event of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen'] as const) {
+      this.window.on(event as 'maximize', () => {
+        if (event === 'leave-full-screen') this.chromeHidden = false;
+        this.layout();
+        this.push();
+      });
+    }
+    this.window.on('close', (event) => {
+      if (this.tabs.all.length === 0) return;
+      event.preventDefault();
+      if (this.closingAll) return;
+      this.closingAll = true;
+      this.closingWithSession = this.services.onClosing();
+      for (const tab of [...this.tabs.all]) this.tabs.close(tab);
+    });
+    // BaseWindow không tự hủy webContents của các view con.
+    this.window.once('closed', () => {
+      for (const tab of [...this.tabs.all]) tab.destroy();
+      if (!this.ui.webContents?.isDestroyed()) this.ui.webContents.close();
+    });
+
+    if (initial.saved?.maximized) this.window.maximize();
+    this.layout();
+    this.open(initial);
+  }
+
+  get session(): Session {
+    return this.services.profileSession;
+  }
+
+  private open({ url, saved }: { url?: string; saved?: SavedWindow }): void {
+    if (saved?.tabs.length) {
+      const tabs = saved.tabs.map((t) =>
+        this.tabs.create({ history: t, asleepTitle: t.title, pinned: t.pinned, activate: false })
+      );
+      this.tabs.activate(tabs[saved.activeIndex] ?? tabs[0]!);
+    } else {
+      this.tabs.create(url ? { target: { url, upgraded: false } } : {});
+    }
+  }
+
+  saved(): SavedWindow {
+    return { ...this.tabs.saved(), bounds: this.window.getNormalBounds(), maximized: this.window.isMaximized() };
+  }
+
+  // ---- Bố cục -------------------------------------------------------------
+
+  private layout(): void {
+    if (this.window.isDestroyed()) return;
+    const { width, height } = this.window.getContentBounds();
+    this.ui.setBounds({ x: 0, y: 0, width, height });
+    const { top, left, right, bottom } = this.htmlFullscreenTab || this.chromeHidden ? { top: 0, left: 0, right: 0, bottom: 0 } : this.insets;
+    const bounds = { x: left, y: top, width: Math.max(0, width - left - right), height: Math.max(0, height - top - bottom) };
+    for (const tab of this.tabs?.all ?? []) {
+      if (tab.destroyed) continue;
+      const visible = tab === this.tabs.activeTab && !tab.showsError && !tab.page;
+      // Tab ẩn cũng nhận kích thước mới để không bị giật khi chuyển sang.
+      tab.view.setBounds(bounds);
+      tab.view.setVisible(visible);
+    }
+  }
+
+  setInsets(insets: ContentInsets): void {
+    this.insets = insets;
+    this.layout();
+  }
+
+  setOverlay(open: boolean): void {
+    if (this.overlay === open) return;
+    this.overlay = open;
+    // addChildView với view đã có sẵn chỉ đổi thứ tự: cuối danh sách là trên cùng, 0 là dưới cùng.
+    if (open) this.window.contentView.addChildView(this.ui);
+    else this.window.contentView.addChildView(this.ui, 0);
+  }
+
+  focusActive(): void {
+    const tab = this.tabs.activeTab;
+    if (!tab || tab.destroyed || this.overlay) return;
+    if (tab.page === 'newtab' || tab.showsError) this.sendUiEvent('focus-address');
+    else if (tab.page) this.ui.webContents.focus();
+    else tab.contents.focus();
+  }
+
+  // ---- Đồng bộ trạng thái -------------------------------------------------
+
+  state(): WindowState {
+    return {
+      tabs: this.tabs.states(),
+      activeTabId: this.tabs.activeTab?.id ?? null,
+      canRestoreTab: this.profile.data.closedTabCount() > 0,
+      maximized: this.window.isMaximized(),
+      fullscreen: this.window.isFullScreen(),
+      isPrivate: this.profile.isPrivate,
+      profile: { id: this.profile.id, name: this.profile.name, avatar: this.profile.avatar },
+      permissionPrompt: this.tabs.activeTab ? this.services.permissions.promptFor(this.tabs.activeTab.contents) : null,
+      notices: this.notices,
+      bookmarkId: this.currentBookmarkId(),
+      prefs: this.profile.prefs.all(),
+      update: this.services.update(),
+      downloading: this.downloading()
+    };
+  }
+
+  /** Gộp nhiều thay đổi trong cùng một lượt thành một lần gửi. */
+  push(): void {
+    if (this.pushScheduled) return;
+    this.pushScheduled = true;
+    setImmediate(() => {
+      this.pushScheduled = false;
+      if (this.window.isDestroyed() || !this.ui.webContents || this.ui.webContents.isDestroyed()) return;
+      this.ui.webContents.send(CHANNELS.stateChanged, this.state());
+    });
+  }
+
+  sendUiEvent(event: UiEvent): void {
+    if (!this.ui.webContents || this.ui.webContents.isDestroyed()) return;
+    this.showChrome();
+    // Mọi sự kiện này đều dẫn tới chỗ gõ hoặc bấm trong giao diện.
+    this.ui.webContents.focus();
+    if (this.waitingEvents) this.waitingEvents.push(event);
+    else this.ui.webContents.send(CHANNELS.uiEvent, event);
+  }
+
+  // ---- Dấu trang, lịch sử, tải xuống ---------------------------------------
+
+  private currentBookmarkId(): number | null {
+    const tab = this.tabs.activeTab;
+    if (!tab || tab.destroyed || !isWebUrl(tab.currentUrl)) return null;
+    return this.profile.store.bookmarks.findByUrl(tab.currentUrl)[0]?.id ?? null;
+  }
+
+  private downloading(): WindowState['downloading'] {
+    const active = this.profile.downloads.list({ limit: 50 }).filter((d) => d.state === 'progressing');
+    const total = active.reduce((sum, d) => sum + d.totalBytes, 0);
+    const known = active.length > 0 && active.every((d) => d.totalBytes > 0);
+    return { count: active.length, progress: known ? active.reduce((sum, d) => sum + d.receivedBytes, 0) / total : null };
+  }
+
+  /** Lưu trang đang mở, hoặc trả về dấu trang đã có của nó. */
+  bookmarkCurrent(): number | null {
+    const existing = this.currentBookmarkId();
+    const tab = this.tabs.activeTab;
+    if (existing !== null || !tab || !isWebUrl(tab.currentUrl)) return existing;
+    const { id } = this.profile.store.bookmarks.add({ url: tab.currentUrl, title: tab.state().title, faviconUrl: tab.icon });
+    this.libraryChanged('bookmarks');
+    return id;
+  }
+
+  libraryChanged(topic: LibraryTopic): void {
+    this.services.onLibraryChanged(topic);
+  }
+
+  sendLibraryChanged(topic: LibraryTopic): void {
+    if (this.window.isDestroyed() || !this.ui.webContents || this.ui.webContents.isDestroyed()) return;
+    this.ui.webContents.send(LIBRARY_CHANNELS.changed, topic);
+    if (topic !== 'history') this.push();
+  }
+
+  // ---- Hồ sơ, quyền, riêng tư ----------------------------------------------
+
+  get profiles(): ProfileManager {
+    return this.services.profiles;
+  }
+
+  openPrivate(url?: string): void {
+    this.services.openWindow(this.profiles.privateFor(this.profile), url);
+  }
+
+  openProfile(id: string): void {
+    this.services.openProfile(id);
+  }
+
+  removeProfile(id: string): Promise<void> {
+    return this.services.removeProfile(id);
+  }
+
+  /** Xóa lịch sử thì nút Back của các tab đang mở cũng không được nhớ nữa. */
+  forgetOpenHistory(): void {
+    this.services.forgetOpenHistory(this.profile);
+  }
+
+  sharedChanged(): void {
+    this.services.onSharedChanged();
+  }
+
+  currentOrigin(): string | null {
+    const tab = this.tabs.activeTab;
+    return tab && !tab.destroyed && !tab.showsError ? webOrigin(tab.currentUrl) : null;
+  }
+
+  answerPermission(id: string, answer: 'allow' | 'deny' | 'dismiss'): void {
+    const tab = this.tabs.activeTab;
+    if (!tab) return;
+    this.services.permissions.answer(tab.contents, id, answer);
+    this.focusPage();
+  }
+
+  onPageLeft(contents: WebContents): void {
+    this.services.permissions.cancel(contents);
+  }
+
+  onVisited(): void {
+    this.libraryChanged('history');
+  }
+
+  onFavicon(url: string, icon: string): void {
+    // Cửa sổ riêng tư không được để lại dấu vết trong dấu trang chung.
+    if (this.profile.isPrivate) return;
+    rememberIcon(this.profile, url, icon);
+    const { bookmarks } = this.profile.store;
+    const outdated = bookmarks.findByUrl(url).filter((b) => b.faviconUrl !== icon);
+    for (const { id } of outdated) bookmarks.update(id, { faviconUrl: icon });
+    if (outdated.length) this.libraryChanged('bookmarks');
+  }
+
+  closeIfBlank(contents: WebContents): void {
+    const tab = this.tabs.all.find((t) => t.contents === contents);
+    if (tab?.isBlank && this.tabs.all.length > 1) setImmediate(() => tab.destroy());
+  }
+
+  // ---- Lệnh ---------------------------------------------------------------
+
+  navigate(input: string, newTab = false): void {
+    const target = resolveTarget(input, this.profile.data);
+    if (!target) return;
+    const tab = this.tabs.activeTab;
+    if (newTab || !tab) {
+      this.tabs.create({ target });
+    } else {
+      tab.load(target);
+      this.focusPage();
+    }
+  }
+
+  command(name: Command): void {
+    const tab = this.tabs.activeTab;
+    switch (name) {
+      // Tab đầu tiên được chọn trước khi giao diện kịp tải, nên phải đặt con trỏ lại.
+      case 'ui-ready': {
+        const waiting = this.waitingEvents ?? [];
+        this.waitingEvents = null;
+        this.focusActive();
+        for (const event of waiting) if (event !== 'focus-address') this.sendUiEvent(event);
+        break;
+      }
+      case 'new-tab': this.tabs.create(); break;
+      case 'new-window': this.services.openWindow(this.profiles.normal(this.profile)); break;
+      case 'new-private-window': this.openPrivate(); break;
+      case 'restore-tab':
+        this.tabs.restoreClosed();
+        this.services.onSharedChanged();
+        break;
+      case 'back': tab?.back(); break;
+      case 'forward': tab?.forward(); break;
+      case 'reload': tab?.reload(); break;
+      case 'stop': tab?.stop(); break;
+      case 'home': this.goHome(); break;
+      case 'minimize': this.window.minimize(); break;
+      case 'toggle-maximize':
+        if (this.window.isMaximized()) this.window.unmaximize();
+        else this.window.maximize();
+        break;
+      case 'close-window': this.window.close(); break;
+      case 'show-main-menu': popupMainMenu(this); break;
+      case 'toggle-bookmarks-bar': {
+        this.setPreference('bookmarks.showBar', !this.profile.prefs.get('bookmarks.showBar'));
+        break;
+      }
+      case 'focus-page': this.focusPage(); break;
+      case 'open-settings': this.openSettings(); break;
+      case 'zoom-in': tab?.setZoom('in'); break;
+      case 'zoom-out': tab?.setZoom('out'); break;
+      case 'zoom-reset': tab?.setZoom('reset'); break;
+      case 'print': void this.print(); break;
+      case 'save-pdf': void this.savePdf(); break;
+      case 'view-source': this.viewSource(); break;
+      case 'toggle-dev-tools': this.toggleDevTools(); break;
+      case 'toggle-fullscreen': this.toggleFullscreen(); break;
+    }
+  }
+
+  // ---- Cài đặt và công cụ trang --------------------------------------------
+
+  setPreference(key: PreferenceKey, value: unknown): void {
+    this.profile.prefs.set(key, value);
+    this.services.onPreferencesChanged(this.profile);
+  }
+
+  /** Mỗi cửa sổ chỉ cần một tab cài đặt. */
+  private openSettings(): void {
+    const existing = this.tabs.all.find((t) => t.currentUrl === SETTINGS_URL);
+    if (existing) this.tabs.activate(existing);
+    else this.tabs.create({ target: { url: SETTINGS_URL, upgraded: false } });
+  }
+
+  private goHome(): void {
+    const target = resolveTarget(this.profile.prefs.get('general.homepage'), this.profile.data);
+    if (target) this.tabs.activeTab?.load(target);
+    else this.tabs.activeTab?.loadNewTab();
+  }
+
+  private focusPage(): void {
+    const tab = this.tabs.activeTab;
+    if (!tab || tab.destroyed) return;
+    if (tab.page || tab.showsError) this.ui.webContents.focus();
+    else tab.contents.focus();
+  }
+
+  /** Tab đang hiện một website; trang nội bộ và trang lỗi không có gì để in, lưu hay xem nguồn. */
+  private get websiteTab(): Tab | null {
+    const tab = this.tabs.activeTab;
+    return tab && !tab.destroyed && !tab.page && !tab.showsError ? tab : null;
+  }
+
+  get hasWebsite(): boolean {
+    return this.websiteTab !== null;
+  }
+
+  find(text: string, forward: boolean, fresh: boolean): void {
+    this.tabs.activeTab?.find(text, forward, fresh);
+  }
+
+  stopFind(): void {
+    for (const tab of this.tabs.all) tab.stopFind();
+  }
+
+  private async print(): Promise<void> {
+    const tab = this.websiteTab;
+    const error = tab && (await printPage(tab.contents));
+    if (error) this.notify('Không in được trang này. Hãy kiểm tra máy in.');
+  }
+
+  private async savePdf(): Promise<void> {
+    const tab = this.websiteTab;
+    if (!tab) return;
+    try {
+      const path = await savePdf(this.window, tab.contents);
+      if (path) this.notify(`Đã lưu PDF vào ${path}`);
+    } catch (error) {
+      console.error('[webcrm] Không lưu được PDF:', error);
+      this.notify('Không lưu được PDF. File có thể đang mở ở ứng dụng khác.');
+    }
+  }
+
+  private viewSource(): void {
+    const tab = this.websiteTab;
+    if (!tab || !isWebUrl(tab.currentUrl)) return;
+    this.tabs.create({ target: { url: `view-source:${tab.currentUrl}`, upgraded: false }, position: this.tabs.all.indexOf(tab) + 1 });
+  }
+
+  private toggleDevTools(): void {
+    const tab = this.websiteTab;
+    if (!tab || !this.profile.prefs.get('tools.devTools')) return;
+    if (tab.contents.isDevToolsOpened()) tab.contents.closeDevTools();
+    else tab.contents.openDevTools({ mode: 'detach' });
+  }
+
+  private toggleFullscreen(): void {
+    const on = !this.window.isFullScreen();
+    this.chromeHidden = on;
+    this.window.setFullScreen(on);
+    this.layout();
+  }
+
+  private showChrome(): void {
+    if (!this.chromeHidden) return;
+    this.chromeHidden = false;
+    this.layout();
+  }
+
+  onPromptsChanged(): void {
+    this.showChrome();
+    this.push();
+  }
+
+  tabCommand(name: TabCommand, tabId: string): void {
+    const tab = this.tabs.get(tabId);
+    if (!tab) return;
+    switch (name) {
+      case 'activate': this.tabs.activate(tab); break;
+      case 'close': this.tabs.close(tab); break;
+      case 'toggle-mute': tab.toggleMute(); break;
+      case 'show-menu': popupTabMenu(this, tab); break;
+    }
+  }
+
+  runShortcut(action: ShortcutAction): void {
+    const tab = this.tabs.activeTab;
+    switch (action.type) {
+      case 'close-tab': if (tab) this.tabs.close(tab); break;
+      case 'focus-address': this.sendUiEvent('focus-address'); break;
+      case 'edit-bookmark':
+      case 'open-clear-data':
+      case 'open-find':
+      case 'find-next':
+      case 'find-previous':
+      case 'panel-bookmarks':
+      case 'panel-history':
+      case 'panel-downloads': this.sendUiEvent(action.type); break;
+      case 'hard-reload': tab?.reload(true); break;
+      case 'next-tab': this.tabs.activateOffset(1); break;
+      case 'previous-tab': this.tabs.activateOffset(-1); break;
+      case 'tab-number': this.tabs.activateNumber(action.number); break;
+      default: this.command(action.type);
+    }
+  }
+
+  private bindShortcuts(contents: WebContents): void {
+    contents.on('before-input-event', (event, input) => {
+      if (this.chromeHidden && input.type === 'keyDown' && input.key === 'Escape') {
+        event.preventDefault();
+        return this.toggleFullscreen();
+      }
+      const action = matchShortcut(input, process.platform);
+      if (!action) return;
+      event.preventDefault();
+      this.runShortcut(action);
+    });
+  }
+
+  // ---- TabHost ------------------------------------------------------------
+
+  attachPageHandlers(tab: Tab): void {
+    this.bindShortcuts(tab.contents);
+    tab.contents.on('context-menu', (_e, params) => popupPageMenu(this, tab, params));
+  }
+
+  onTabChanged(tab: Tab): void {
+    if (tab === this.tabs.activeTab) this.layout();
+    this.push();
+    this.services.onSessionChanged();
+  }
+
+  onTabDestroyed(tab: Tab): void {
+    this.tabs.remove(tab);
+    if (this.htmlFullscreenTab === tab) this.setHtmlFullscreen(null);
+  }
+
+  onTabCloseCancelled(): void {
+    if (this.closingAll) this.services.onCloseCancelled();
+    this.closingAll = false;
+    this.closingWithSession = false;
+  }
+
+  onHtmlFullscreen(tab: Tab, on: boolean): void {
+    if (on && tab !== this.tabs.activeTab) return;
+    this.setHtmlFullscreen(on ? tab : null);
+  }
+
+  private setHtmlFullscreen(tab: Tab | null): void {
+    if (this.window.isDestroyed()) return;
+    this.htmlFullscreenTab = tab;
+    this.window.setFullScreen(tab !== null);
+    this.layout();
+  }
+
+  openUrl(url: string, disposition: OpenDisposition, opener: Tab): void {
+    if (disposition === 'window') return this.services.openWindow(this.profile, url);
+    this.tabs.create({
+      target: { url, upgraded: false },
+      activate: disposition === 'foreground',
+      position: this.tabs.all.indexOf(opener) + 1
+    });
+  }
+
+  openInWindow(url: string): void {
+    if (isWebUrl(url)) this.services.openWindow(this.profile, url);
+  }
+
+  adoptPopup(contents: WebContents | undefined, background: boolean, opener: Tab): WebContents {
+    const position = this.tabs.all.indexOf(opener) + 1;
+    return this.tabs.create({ ...(contents ? { adopted: contents } : {}), activate: !background, position }).contents;
+  }
+
+  notify(text: string, action: Pick<Notice, 'popupUrl' | 'panel' | 'update'> = {}): void {
+    if (this.notices.some((n) => n.text === text && n.popupUrl === action.popupUrl)) return;
+    this.notices = [...this.notices, { id: randomUUID(), text, ...action }].slice(-MAX_NOTICES);
+    this.push();
+  }
+
+  dismissNotice(id: string): void {
+    this.notices = this.notices.filter((n) => n.id !== id);
+    this.push();
+  }
+
+  openBlockedPopup(id: string): void {
+    const notice = this.notices.find((n) => n.id === id);
+    this.dismissNotice(id);
+    if (notice?.popupUrl && isWebUrl(notice.popupUrl)) this.tabs.create({ target: { url: notice.popupUrl, upgraded: false } });
+  }
+}

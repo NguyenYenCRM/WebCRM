@@ -1,0 +1,51 @@
+# Hướng dẫn cài WebCRM
+
+Bộ cài chưa có chữ ký của Microsoft và Apple, nên lần đầu mở máy sẽ cảnh báo. Chỉ bỏ qua cảnh báo khi file lấy từ chính dự án của bạn.
+
+## Windows 10 hoặc 11 (64-bit)
+
+1. Bấm đúp `WebCRM-0.7.1-Windows-Setup.exe`.
+2. Nếu hiện "Windows đã bảo vệ PC của bạn" (Windows protected your PC), bấm **Thông tin thêm** (More info), rồi **Vẫn chạy** (Run anyway).
+3. WebCRM tự cài cho tài khoản đang dùng, không cần quyền quản trị, rồi tự mở. Biểu tượng nằm ở màn hình nền và menu Start.
+
+Nếu Windows 11 chặn hẳn và không có nút Vẫn chạy, máy đang bật Smart App Control. Tính năng này không cho mở riêng một ứng dụng chưa ký. Khi đó hãy chạy từ mã nguồn (xem README), hoặc ký số bộ cài.
+
+Gỡ cài đặt: Cài đặt > Ứng dụng > WebCRM > Gỡ cài đặt.
+
+## Mac
+
+1. Chọn file theo phiên bản macOS (menu Apple > Giới thiệu về máy Mac này). Mỗi file chạy được trên cả chip Apple và chip Intel.
+   - macOS 13 Ventura trở lên: `WebCRM-0.7.1-Mac.zip`
+   - macOS 10.15 Catalina, 11 Big Sur, 12 Monterey: `WebCRM-0.7.1-Mac-Catalina-den-Monterey.zip`
+2. Bấm đúp file .zip để giải nén, rồi kéo **WebCRM** vào thư mục **Ứng dụng** (Applications), thay bản cũ nếu có.
+3. Mở WebCRM. macOS báo không kiểm tra được ứng dụng; bấm **Xong** (Done) hoặc **Hủy**, đừng chọn Chuyển vào thùng rác.
+4. Cho phép mở:
+   - macOS 13 trở lên: **Cài đặt hệ thống > Quyền riêng tư & Bảo mật**, kéo xuống, bấm **Vẫn mở** (Open Anyway), rồi xác nhận.
+   - macOS 10.15 đến 12: **Tùy chọn hệ thống > Bảo mật & Quyền riêng tư > Chung**, bấm **Vẫn mở** (Open Anyway).
+
+**Lưu ý về bản cho Mac cũ.** Bản này dùng Electron 32 với nhân Chrome 128, ngừng nhận bản vá bảo mật từ tháng 3 năm 2025, vì các bản mới hơn không chạy trên Catalina. Nên tránh dùng cho ngân hàng hoặc tài khoản quan trọng, và nâng macOS lên 13 nếu máy hỗ trợ. Tab mở lại chỉ còn trang cuối, không còn các trang trước đó để bấm Quay lại.
+
+macOS có thể hỏi quyền dùng "WebCRM Safe Storage" trong Chuỗi khóa. Đó là khóa mã hóa cookie; hãy chọn **Luôn cho phép**. Máy có thể hỏi lại sau mỗi lần nâng cấp vì ứng dụng chưa có chữ ký cố định.
+
+Gỡ cài đặt: kéo WebCRM trong thư mục Ứng dụng vào thùng rác.
+
+## Ubuntu (22.04 trở lên, 64-bit Intel/AMD)
+
+1. Mở Terminal tại thư mục chứa file rồi chạy `sudo apt install ./WebCRM-0.7.1-Ubuntu.deb`.
+2. Mở WebCRM từ danh sách ứng dụng, hoặc gõ `webcrm`.
+
+Gỡ cài đặt: `sudo apt remove webcrm`.
+
+## Dữ liệu của bạn
+
+Dấu trang, lịch sử, hồ sơ và cài đặt nằm ở `%APPDATA%\WebCRM` (Windows) `~/Library/Application Support/WebCRM` (Mac) hoặc `~/.config/WebCRM` (Ubuntu). Gỡ hoặc nâng cấp ứng dụng không xóa thư mục này. Bản cài dùng chung dữ liệu với bản chạy bằng `npm start`, nên hãy đóng một bản trước khi mở bản kia. Bản cài mã hóa cookie, vì vậy sau khi dùng bản cài mà quay lại `npm start`, bạn có thể phải đăng nhập lại các website.
+
+## Nâng cấp
+
+Mở **Cài đặt > Giới thiệu và cập nhật** và bấm **Kiểm tra ngay**. Khi có bản mới, WebCRM cũng tự báo.
+
+- Windows: bấm Tải bản mới, rồi Cài và mở lại.
+- Mac: bấm Tải bản mới, thoát WebCRM, giải nén file, kéo WebCRM vào thư mục Ứng dụng và chọn Thay thế.
+- Ubuntu: bấm Tải bản mới rồi chạy lệnh mà WebCRM hiện ra.
+
+Bản 0.6.0 trở về trước chưa có mục này, nên lần đầu phải tự tải và cài đè.

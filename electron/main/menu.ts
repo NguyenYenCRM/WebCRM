@@ -1,0 +1,269 @@
+import { app, clipboard, Menu, type ContextMenuParams, type MenuItemConstructorOptions } from 'electron';
+import { buildSearchUrl } from '../../shared/address';
+import type { FolderItem, NodeRef } from '../../shared/library';
+import { findFolder, toFolderItem } from './bookmark-view';
+import type { BrowserWindowController } from './browser-window';
+import { isWebUrl } from './navigation-manager';
+import type { ShortcutAction } from './shortcuts';
+import type { Tab } from './tab';
+
+const SEPARATOR: MenuItemConstructorOptions = { type: 'separator' };
+
+/** Chỉ hiển thị phím tắt; việc bắt phím do shortcuts.ts đảm nhiệm nên không đăng ký lần hai. */
+function hint(accelerator: string): MenuItemConstructorOptions {
+  return { accelerator, registerAccelerator: false };
+}
+
+function popup(controller: BrowserWindowController, template: MenuItemConstructorOptions[]): void {
+  Menu.buildFromTemplate(template).popup({ window: controller.window });
+}
+
+export function popupMainMenu(controller: BrowserWindowController): void {
+  const mac = process.platform === 'darwin';
+  const site = controller.hasWebsite;
+  const zoom = controller.tabs.activeTab?.zoom ?? 100;
+  popup(controller, [
+    { label: 'Tab mới', ...hint('CmdOrCtrl+T'), click: () => controller.command('new-tab') },
+    { label: 'Cửa sổ mới', ...hint('CmdOrCtrl+N'), click: () => controller.command('new-window') },
+    { label: 'Cửa sổ riêng tư mới', ...hint('CmdOrCtrl+Shift+N'), click: () => controller.command('new-private-window') },
+    {
+      label: 'Khôi phục tab vừa đóng', ...hint('CmdOrCtrl+Shift+T'),
+      enabled: controller.profile.data.closedTabCount() > 0, click: () => controller.command('restore-tab')
+    },
+    SEPARATOR,
+    { label: 'Đóng tất cả tab', click: () => controller.tabs.closeAll() },
+    SEPARATOR,
+    { label: 'Lưu trang này vào dấu trang', ...hint('CmdOrCtrl+D'), click: () => controller.sendUiEvent('edit-bookmark') },
+    { label: 'Quản lý dấu trang', ...hint('CmdOrCtrl+Shift+O'), click: () => controller.sendUiEvent('panel-bookmarks') },
+    {
+      label: 'Hiện thanh dấu trang', type: 'checkbox', ...hint('CmdOrCtrl+Shift+B'),
+      checked: controller.profile.prefs.get('bookmarks.showBar'), click: () => controller.command('toggle-bookmarks-bar')
+    },
+    { label: 'Lịch sử', ...hint(process.platform === 'darwin' ? 'Cmd+Y' : 'Ctrl+H'), click: () => controller.sendUiEvent('panel-history') },
+    { label: 'Tải xuống', ...hint('CmdOrCtrl+J'), click: () => controller.sendUiEvent('panel-downloads') },
+    SEPARATOR,
+    {
+      label: 'Xóa dữ liệu duyệt web…', ...hint(process.platform === 'darwin' ? 'Cmd+Shift+Backspace' : 'Ctrl+Shift+Delete'),
+      click: () => controller.sendUiEvent('open-clear-data')
+    },
+    SEPARATOR,
+    { label: 'Thu phóng', submenu: [
+      { label: `Phóng to (đang ở ${zoom}%)`, ...hint('CmdOrCtrl+Plus'), enabled: site, click: () => controller.command('zoom-in') },
+      { label: 'Thu nhỏ', ...hint('CmdOrCtrl+-'), enabled: site, click: () => controller.command('zoom-out') },
+      { label: 'Về 100%', ...hint('CmdOrCtrl+0'), enabled: site && zoom !== 100, click: () => controller.command('zoom-reset') }
+    ] },
+    { label: 'Tìm trong trang…', ...hint('CmdOrCtrl+F'), enabled: site, click: () => controller.sendUiEvent('open-find') },
+    { label: 'In…', ...hint('CmdOrCtrl+P'), enabled: site, click: () => controller.command('print') },
+    { label: 'Lưu thành PDF…', enabled: site, click: () => controller.command('save-pdf') },
+    { label: 'Toàn màn hình', type: 'checkbox', checked: controller.window.isFullScreen(), ...hint(mac ? 'Ctrl+Cmd+F' : 'F11'), click: () => controller.command('toggle-fullscreen') },
+    { label: 'Dành cho nhà phát triển', submenu: [
+      { label: 'Xem mã nguồn trang', ...hint(mac ? 'Cmd+Alt+U' : 'Ctrl+U'), enabled: site, click: () => controller.command('view-source') },
+      { label: 'Công cụ nhà phát triển', ...hint(mac ? 'Cmd+Alt+I' : 'F12'), enabled: site && controller.profile.prefs.get('tools.devTools'), click: () => controller.command('toggle-dev-tools') }
+    ] },
+    SEPARATOR,
+    { label: 'Cài đặt', ...hint('CmdOrCtrl+,'), click: () => controller.command('open-settings') },
+    { label: `WebCRM ${app.getVersion()}`, enabled: false },
+    { label: 'Thoát WebCRM', click: () => app.quit() }
+  ]);
+}
+
+export function popupProfileMenu(controller: BrowserWindowController): void {
+  const { profile, profiles } = controller;
+  popup(controller, [
+    ...profiles.list().map(({ id, name }): MenuItemConstructorOptions => ({
+      label: menuText(name), type: 'radio', checked: !profile.isPrivate && id === profile.id, click: () => controller.openProfile(id)
+    })),
+    SEPARATOR,
+    { label: 'Quản lý hồ sơ…', click: () => controller.sendUiEvent('open-profiles') },
+    { label: 'Cửa sổ riêng tư mới', ...hint('CmdOrCtrl+Shift+N'), click: () => controller.command('new-private-window') }
+  ]);
+}
+
+export function popupTabMenu(controller: BrowserWindowController, tab: Tab): void {
+  const { tabs } = controller;
+  popup(controller, [
+    { label: 'Tải lại', click: () => tab.reload() },
+    { label: 'Nhân bản tab', click: () => tabs.duplicate(tab) },
+    { label: tab.pinned ? 'Bỏ ghim tab' : 'Ghim tab', click: () => tabs.setPinned(tab, !tab.pinned) },
+    { label: tab.contents.isAudioMuted() ? 'Bật tiếng tab' : 'Tắt tiếng tab', click: () => tab.toggleMute() },
+    SEPARATOR,
+    { label: 'Đóng tab', ...hint('CmdOrCtrl+W'), click: () => tabs.close(tab) },
+    {
+      label: 'Đóng các tab khác', enabled: tabs.all.some((t) => t !== tab && !t.pinned), click: () => tabs.closeOthers(tab)
+    },
+    {
+      label: 'Khôi phục tab vừa đóng', ...hint('CmdOrCtrl+Shift+T'),
+      enabled: controller.profile.data.closedTabCount() > 0, click: () => controller.command('restore-tab')
+    }
+  ]);
+}
+
+export function popupPageMenu(controller: BrowserWindowController, tab: Tab, params: ContextMenuParams): void {
+  const items: MenuItemConstructorOptions[] = [];
+  const { linkURL, selectionText, isEditable, editFlags } = params;
+
+  if (isWebUrl(linkURL)) {
+    items.push(
+      { label: 'Mở liên kết trong tab mới', click: () => controller.openUrl(linkURL, 'background', tab) },
+      { label: 'Mở liên kết trong cửa sổ mới', click: () => controller.openUrl(linkURL, 'window', tab) },
+      { label: 'Mở liên kết trong cửa sổ riêng tư', click: () => controller.openPrivate(linkURL) },
+      { label: 'Tải liên kết xuống', click: () => tab.contents.downloadURL(linkURL) },
+      { label: 'Sao chép địa chỉ liên kết', click: () => void clipboard.writeText(linkURL) },
+      SEPARATOR
+    );
+  }
+  if (params.mediaType === 'image' && isWebUrl(params.srcURL)) {
+    items.push({ label: 'Tải ảnh xuống', click: () => tab.contents.downloadURL(params.srcURL) }, SEPARATOR);
+  }
+  if (isEditable) {
+    items.push(
+      { label: 'Hoàn tác', role: 'undo', enabled: editFlags.canUndo },
+      { label: 'Cắt', role: 'cut', enabled: editFlags.canCut },
+      { label: 'Sao chép', role: 'copy', enabled: editFlags.canCopy },
+      { label: 'Dán', role: 'paste', enabled: editFlags.canPaste },
+      { label: 'Chọn tất cả', role: 'selectAll', enabled: editFlags.canSelectAll },
+      SEPARATOR
+    );
+  } else if (selectionText.trim()) {
+    const { engines, defaultId } = controller.profile.data.listEngines();
+    const engine = engines.find((e) => e.id === defaultId) ?? engines[0];
+    const query = selectionText.trim().slice(0, 500);
+    items.push({ label: 'Sao chép', role: 'copy' });
+    if (engine) {
+      items.push({
+        label: `Tìm bằng ${engine.name}`,
+        click: () => controller.openUrl(buildSearchUrl(engine.searchUrl, query), 'foreground', tab)
+      });
+    }
+    items.push(SEPARATOR);
+  }
+  const { canGoBack, canGoForward } = tab.state();
+  items.push(
+    { label: 'Quay lại', enabled: canGoBack, click: () => tab.back() },
+    { label: 'Tiến tới', enabled: canGoForward, click: () => tab.forward() },
+    { label: 'Tải lại', click: () => tab.reload() },
+    SEPARATOR,
+    { label: 'Sao chép địa chỉ trang', click: () => void clipboard.writeText(tab.currentUrl) },
+    { label: 'In…', click: () => controller.command('print') },
+    { label: 'Lưu thành PDF…', click: () => controller.command('save-pdf') },
+    { label: 'Xem mã nguồn trang', enabled: isWebUrl(tab.currentUrl), click: () => controller.command('view-source') }
+  );
+  if (controller.profile.prefs.get('tools.devTools')) {
+    items.push({
+      label: 'Kiểm tra phần tử',
+      click: () => {
+        if (!tab.contents.isDevToolsOpened()) tab.contents.openDevTools({ mode: 'detach' });
+        tab.contents.inspectElement(params.x, params.y);
+      }
+    });
+  }
+  popup(controller, items);
+}
+
+function folderEntries(controller: BrowserWindowController, folder: FolderItem): MenuItemConstructorOptions[] {
+  if (folder.children.length === 0) return [{ label: '(Trống)', enabled: false }];
+  return folder.children.map((node) =>
+    node.type === 'folder'
+      ? { label: menuText(node.title), submenu: folderEntries(controller, node) }
+      : { label: menuText(node.title), click: () => controller.navigate(node.url) }
+  );
+}
+
+/** Trong nhãn menu, "&" là ký hiệu phím tắt nên phải nhân đôi. */
+function menuText(title: string): string {
+  return (title.length > 60 ? `${title.slice(0, 59)}…` : title).replaceAll('&', '&&');
+}
+
+export function popupFolderMenu(controller: BrowserWindowController, folderId: number): void {
+  const folder = findFolder(controller.profile.store.bookmarks.tree().map(toFolderItem), folderId);
+  if (folder) popup(controller, folderEntries(controller, folder));
+}
+
+export function popupBookmarkMenu(controller: BrowserWindowController, node: NodeRef): void {
+  const { bookmarks } = controller.profile.store;
+  const edit: MenuItemConstructorOptions[] = [
+    { label: 'Sửa…', click: () => controller.sendUiEvent(`edit-node:${node.type}:${node.id}`) },
+    { label: 'Quản lý dấu trang', click: () => controller.sendUiEvent('panel-bookmarks') }
+  ];
+  if (node.type === 'folder') return popup(controller, edit);
+  const { url } = bookmarks.get(node.id);
+  popup(controller, [
+    { label: 'Mở trong tab mới', click: () => controller.navigate(url, true) },
+    { label: 'Mở trong cửa sổ mới', click: () => controller.openInWindow(url) },
+    SEPARATOR,
+    ...edit,
+    SEPARATOR,
+    {
+      label: 'Xóa',
+      click: () => {
+        bookmarks.delete(node);
+        controller.libraryChanged('bookmarks');
+      }
+    }
+  ]);
+}
+
+/**
+ * macOS cần thanh menu hệ thống để Cmd+C/V/Q hoạt động và để dùng phím tắt khi
+ * không có trang nào được chọn. Windows/Linux không hiện thanh menu.
+ */
+export function installApplicationMenu(run: (action: ShortcutAction) => void): void {
+  if (process.platform !== 'darwin') {
+    Menu.setApplicationMenu(null);
+    return;
+  }
+  const item = (label: string, accelerator: string, type: Exclude<ShortcutAction['type'], 'tab-number'>): MenuItemConstructorOptions => ({
+    label, accelerator, click: () => run({ type })
+  });
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { role: 'appMenu' },
+      {
+        label: 'Tệp',
+        submenu: [
+          item('Tab mới', 'Cmd+T', 'new-tab'),
+          item('Cửa sổ mới', 'Cmd+N', 'new-window'),
+          item('Cửa sổ riêng tư mới', 'Cmd+Shift+N', 'new-private-window'),
+          item('Khôi phục tab vừa đóng', 'Cmd+Shift+T', 'restore-tab'),
+          item('Mở địa chỉ', 'Cmd+L', 'focus-address'),
+          SEPARATOR,
+          item('In…', 'Cmd+P', 'print'),
+          item('Cài đặt', 'Cmd+,', 'open-settings'),
+          SEPARATOR,
+          item('Đóng tab', 'Cmd+W', 'close-tab')
+        ]
+      },
+      { label: 'Sửa', role: 'editMenu' },
+      {
+        label: 'Xem',
+        submenu: [
+          item('Tải lại', 'Cmd+R', 'reload'),
+          item('Tìm trong trang…', 'Cmd+F', 'open-find'),
+          item('Phóng to', 'Cmd+Plus', 'zoom-in'),
+          item('Thu nhỏ', 'Cmd+-', 'zoom-out'),
+          item('Về 100%', 'Cmd+0', 'zoom-reset'),
+          item('Toàn màn hình', 'Ctrl+Cmd+F', 'toggle-fullscreen'),
+          item('Công cụ nhà phát triển', 'Cmd+Alt+I', 'toggle-dev-tools'),
+          SEPARATOR,
+          item('Quay lại', 'Cmd+[', 'back'),
+          item('Tiến tới', 'Cmd+]', 'forward'),
+          item('Tab tiếp theo', 'Ctrl+Tab', 'next-tab'),
+          item('Tab trước', 'Ctrl+Shift+Tab', 'previous-tab')
+        ]
+      },
+      {
+        label: 'Dấu trang',
+        submenu: [
+          item('Lưu trang này', 'Cmd+D', 'edit-bookmark'),
+          item('Quản lý dấu trang', 'Cmd+Shift+O', 'panel-bookmarks'),
+          item('Hiện hoặc ẩn thanh dấu trang', 'Cmd+Shift+B', 'toggle-bookmarks-bar'),
+          SEPARATOR,
+          item('Lịch sử', 'Cmd+Y', 'panel-history'),
+          item('Tải xuống', 'Cmd+J', 'panel-downloads'),
+          item('Xóa dữ liệu duyệt web…', 'Cmd+Shift+Backspace', 'open-clear-data')
+        ]
+      },
+      { label: 'Cửa sổ', role: 'windowMenu' }
+    ])
+  );
+}

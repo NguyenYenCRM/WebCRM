@@ -1,0 +1,77 @@
+import { useEffect, useRef } from 'react';
+import { BookmarksBar } from './components/bookmarks/BookmarksBar';
+import { ErrorPanel } from './components/browser/ErrorPanel';
+import { NoticeBar } from './components/browser/NoticeBar';
+import { WindowControls } from './components/browser/WindowControls';
+import { NavigationBar } from './components/navigation/NavigationBar';
+import { ClearDataDialog } from './components/privacy/ClearDataDialog';
+import { PermissionBar } from './components/privacy/PermissionBar';
+import { PANEL_REM, SidePanel } from './components/sidebar/SidePanel';
+import { TabStrip } from './components/tabs/TabStrip';
+import { Dialog } from './components/browser/Dialog';
+import { FindBar } from './components/navigation/FindBar';
+import { ProfileManager } from './components/profiles/ProfileManager';
+import { Sidebar, SIDEBAR_REM } from './components/sidebar/Sidebar';
+import { NewTabPage } from './pages/NewTabPage';
+import { PrivatePage } from './pages/PrivatePage';
+import { SettingsPage } from './pages/SettingsPage';
+import { closeDialog, openDialog, useDialogStore } from './stores/dialog-store';
+import { usePreference } from './stores/preferences';
+import { useContentInsets } from './hooks/useContentInsets';
+import { connectPanelStore, usePanelStore } from './stores/panel-store';
+import { connectBrowserStore, useActiveTab, useBrowserStore } from './stores/browser-store';
+
+export function App() {
+  const chrome = useRef<HTMLElement>(null);
+  const tab = useActiveTab();
+  const panel = usePanelStore((s) => s.panel);
+  const showBar = usePreference('bookmarks.showBar');
+  const isPrivate = useBrowserStore((s) => s.isPrivate);
+  const fullscreen = useBrowserStore((s) => s.fullscreen);
+  const dialog = useDialogStore((s) => s.dialog);
+  const sidebar = usePreference('sidebar.show');
+  const scale = Number(usePreference('appearance.scale')) / 100;
+  const mac = window.webcrm.platform === 'darwin';
+
+  useEffect(connectBrowserStore, []);
+  useEffect(connectPanelStore, []);
+  useContentInsets(chrome, Math.round(16 * scale * ((sidebar ? SIDEBAR_REM : 0) + (panel ? PANEL_REM : 0))));
+  useEffect(() => window.webcrm.onUiEvent((event) => {
+    if (event === 'open-profiles' || event === 'open-clear-data') openDialog(event);
+  }), []);
+
+  // Khai báo cuối cùng để chạy sau khi mọi thành phần đã nghe sự kiện.
+  useEffect(() => void window.webcrm.command('ui-ready'), []);
+
+  return (
+    <div className="flex h-full flex-col">
+      <header ref={chrome} className="chrome-surface shrink-0">
+        <div className={`drag flex h-10 items-center gap-2 ${mac && !fullscreen ? 'pl-20' : 'pl-3'}`}>
+          <img src="/logo-small.svg" alt="" className="size-5 shrink-0" draggable={false} />
+          <span className="mr-1 shrink-0 text-[0.8125rem] font-semibold text-blue-800 dark:text-blue-300">WebCRM</span>
+          <TabStrip />
+          {/* Khoảng trống luôn có để nắm kéo cửa sổ, kể cả khi thanh tab đã đầy. */}
+          <div className="w-8 shrink-0" />
+          {!mac && <WindowControls />}
+        </div>
+        <NavigationBar />
+        {showBar && <BookmarksBar />}
+        <FindBar />
+        <PermissionBar />
+        <NoticeBar />
+      </header>
+      {/* Vùng này trong suốt; trang web nằm đè lên, trừ trang nội bộ và trang lỗi. */}
+      <div className="flex min-h-0 flex-1">
+        {sidebar && <Sidebar />}
+        {panel && <SidePanel panel={panel} />}
+        <div className="min-w-0 flex-1">
+          {tab?.error && <ErrorPanel error={tab.error} />}
+          {tab?.page === 'newtab' && (isPrivate ? <PrivatePage /> : <NewTabPage />)}
+          {tab?.page === 'settings' && <SettingsPage />}
+        </div>
+      </div>
+      {dialog === 'open-profiles' && <Dialog title="Hồ sơ" onClose={closeDialog}><ProfileManager onDone={closeDialog} /></Dialog>}
+      {dialog === 'open-clear-data' && <ClearDataDialog onClose={closeDialog} />}
+    </div>
+  );
+}

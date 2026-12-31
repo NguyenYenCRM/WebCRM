@@ -1,0 +1,108 @@
+# Tiến độ WebCRM
+
+Cập nhật: 2026-12-31, phiên bản 0.7.1
+
+## Đã hoàn thành
+
+**Giai đoạn 1:** cấu trúc thư mục, cấu hình bảo mật, cửa sổ chính có icon, thanh tiêu đề riêng cho Windows và Mac.
+
+**Giai đoạn 2**
+- Tab: mở, đóng, đóng các tab khác, đóng tất cả, khôi phục, ghim, nhân bản, kéo thả, tắt tiếng, favicon, trạng thái tải, nhiều cửa sổ.
+- Điều hướng: Back, Forward, Reload, Stop, Home, trang lỗi, tự khôi phục khi một trang sập.
+- Thanh địa chỉ: phân biệt địa chỉ và từ khóa; gợi ý từ lịch sử và công cụ tìm kiếm; chọn, thêm, sửa, xóa công cụ tìm kiếm.
+- Cửa sổ bật lên tự mở bị chặn và có nút Mở.
+
+**Giai đoạn 3**
+- Dấu trang: nút ngôi sao, thanh dấu trang, thư mục, kéo thả, sửa, xóa, sắp xếp, tìm không dấu, nhập và xuất HTML.
+- Lịch sử: theo ngày, tìm, xóa từng mục, theo website, theo khoảng thời gian, toàn bộ.
+- Tải xuống: tiến trình, tốc độ, tạm dừng, tiếp tục (cả sau khi mở lại ứng dụng), hủy, tải lại, mở file, mở thư mục, chọn thư mục lưu, hỏi trước khi tải.
+- Khôi phục phiên khi mở lại.
+
+File chính của Giai đoạn 3: `shared/library.ts`, `electron/main/ipc/library.ts`, `electron/main/library-actions.ts`, `electron/main/download-tracker.ts`, `src/components/{bookmarks,history,downloads,sidebar}/`.
+
+**Giai đoạn 4**
+- Hồ sơ: tạo, đổi tên, ảnh đại diện, chuyển, xóa. Mỗi hồ sơ có cookie, dữ liệu website, dấu trang, lịch sử, tải xuống, quyền, cài đặt và tab riêng.
+- Cửa sổ riêng tư: giao diện tím, session trong bộ nhớ, không ghi lịch sử. Cookie, quyền và danh sách tải xuống bị xóa khi cửa sổ riêng tư cuối cùng đóng. Trang đầu nói rõ những gì vẫn còn lại (file tải về, dấu trang đã lưu).
+- Quyền: camera, micrô, vị trí, thông báo, đọc bộ nhớ tạm, MIDI phải hỏi; lựa chọn được nhớ theo website và hồ sơ. Cửa sổ bật lên bị chặn, có thể cho phép theo website. Bấm biểu tượng đầu thanh địa chỉ để xem và đổi; menu có danh sách mọi website.
+- Xóa dữ liệu: lịch sử theo khoảng thời gian, danh sách tải xuống, cookie và dữ liệu website, bộ nhớ đệm, quyền; hoặc xóa dữ liệu của riêng một website.
+- Rà soát bảo mật: mọi IPC mới kiểm tra nơi gửi và dữ liệu; website không có API nội bộ; khung nhúng không mượn được quyền thông báo hay camera; hid, usb, serial, mở ứng dụng khác và quay màn hình bị từ chối; `<webview>` bị chặn.
+
+File chính của Giai đoạn 4: `shared/privacy.ts`, `electron/main/{profile-manager,permission-manager,window-manager}.ts`, `electron/main/ipc/privacy.ts`, `src/components/{profiles,privacy}/`, `src/pages/PrivatePage.tsx`, `tests/e2e/privacy.mts`.
+
+**Giai đoạn 5**
+- Trang cài đặt (Ctrl/Cmd+dấu phẩy), lưu riêng cho từng hồ sơ: trang khởi động, trang chủ, ngôn ngữ ưu tiên khi xem website, sáng/tối, sáu màu nhấn, bốn cỡ giao diện, trang tab mới, công cụ tìm kiếm, tải xuống, quyền mặc định và quyền từng website, website có cookie, chặn cửa sổ bật lên, yêu cầu không theo dõi, hồ sơ.
+- Trang tab mới: lối tắt (thêm, sửa, xóa, kéo thả), yêu thích, website gần đây, ngày giờ, năm nền có sẵn hoặc ảnh từ máy. Cửa sổ riêng tư không hiện các mục này.
+- Công cụ trang: tìm trong trang, thu phóng nhớ theo website, in, lưu PDF, toàn màn hình, xem mã nguồn, công cụ nhà phát triển (tắt được), sao chép địa chỉ trang.
+- Thanh bên bật/tắt được. Lịch sử có biểu tượng website.
+- Xóa toàn bộ lịch sử giờ xóa cả nút Back của tab đang mở, mức thu phóng đã nhớ và sổ ghi nội bộ của Chromium.
+- Đã sửa: thoát ứng dụng rồi mở lại thì các tab được khôi phục không còn nằm trùng trong danh sách "vừa đóng".
+
+File chính của Giai đoạn 5: `shared/settings.ts`, `shared/settings-api.ts`, `electron/main/{preferences,internal-pages,page-tools,new-tab-data,site-data,pending-cleanup}.ts`, `electron/main/ipc/settings.ts`, `src/pages/{SettingsPage,NewTabPage}.tsx`, `src/components/{settings,newtab}/`, `electron/database/migrations/002-site-icons.ts`, `tests/e2e/tools.mts`.
+
+**Giai đoạn 6**
+
+- Bộ cài Windows `.exe` (64-bit) và bản `.zip` cho Mac, chưa ký bằng chứng chỉ.
+- Bản 0.6.0: một file Mac chạy trên cả chip Apple và Intel (macOS 13 trở lên); bản riêng cho macOS 10.15 đến 12 dùng Electron 32; bộ cài `.deb` cho Ubuntu.
+- Khóa các cờ của Electron: không chạy được như Node, không gỡ lỗi mã chính từ dòng lệnh, chỉ nạp mã trong `app.asar` và kiểm tra tính toàn vẹn của nó, cookie được mã hóa.
+- Giảm dung lượng: file giao diện từ 936 KB còn 489 KB, chỉ giữ gói ngôn ngữ Việt và Anh.
+- Hướng dẫn cài: `docs/CAI_DAT.md`.
+
+File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fetch-sqlite}.mjs`, `electron/legacy/sqlite.ts`, `electron/main/tab-history.ts`, `docs/CAI_DAT.md`.
+
+**Bản 0.7.0**
+
+- Trang tab mới có bốn cột tin RSS dưới ô tìm kiếm: Giáo hội, Việt Nam, Quốc tế, Sức khỏe. Nguồn khai báo trong `electron/main/news.ts`. Main tải tin bằng session riêng trong bộ nhớ, không cookie, giữ 15 phút, chỉ chuyển chữ thuần và liên kết http(s) cho giao diện. Nguồn lỗi thì giữ tin cũ và ghi tên nguồn. Tắt được trong Cài đặt, Trang tab mới; cửa sổ riêng tư không có. Đã chạy với tin thật từ cả 11 địa chỉ RSS ngày 31/12/2026.
+- Bản 0.7.1: mỗi tin có hình. Hình lấy từ RSS, nếu RSS không có thì lấy hình đại diện của trang bài viết. Main tải hộ hình (https, tên miền công khai, không SVG, tối đa 5 MB, không cookie) và đưa cho giao diện qua `webcrm://ui/news-image/`. Đã thử với tin thật ngày 31/12/2026: 80/80 tin có hình.
+- Cập nhật qua GitHub Releases: `electron/main/updater.ts`, `shared/update.ts`, `src/components/settings/AboutSettings.tsx`. Kho đang đặt là `NguyenYenCRM/WebCRM`. Mới thử với GitHub giả lập, chưa thử với kho thật; bước Windows tự chạy bộ cài chưa được thử.
+- Quy trình phát hành `.github/workflows/release.yml` và `docs/PHAT_HANH.md`, chưa chạy lần nào trên GitHub.
+
+## Kết quả kiểm thử (Linux, Electron 45.8.3)
+
+- Bộ cài `.exe`: cài, tạo lối tắt và gỡ đều được trong Wine (đã bỏ PowerShell giả của Wine). WebCRM không mở được trong Wine, và bản Electron gốc cũng vậy, nên chưa biết kết quả trên Windows.
+- Bản đóng gói cho Linux với cùng cấu hình: mở được, vào được website, nhớ tab, cookie trên đĩa không ở dạng chữ thường.
+- Bản Mac: mọi file chạy có đủ hai loại chip, chữ ký tạm và mã niêm phong khớp, giữ đúng liên kết và quyền chạy file; chưa mở được vì không có máy Mac.
+- Bản cho Mac cũ: chạy cùng mã trên Electron 32 cho Linux, 104 bước thử đạt (đã điều chỉnh phần Electron 32 không có), 31 kiểm thử dữ liệu đạt trên better-sqlite3.
+- Bộ cài `.deb`: cài, mở, vào website, nhớ tab và gỡ được trên Ubuntu 24.04. Chưa thử 22.04.
+- Unit test: 119 đạt. Kiểm tra kiểu: không lỗi.
+- Thử tự động trên ứng dụng thật: 104 đạt trên Electron 45 và cả trên Electron 32 (7 về cập nhật, 8 về tin RSS, 30 về tab và điều hướng, 18 về dấu trang, lịch sử, tải xuống, 20 về hồ sơ, cửa sổ riêng tư, quyền và xóa dữ liệu, 21 về cài đặt, trang tab mới và công cụ trang), với website chạy trên máy cục bộ.
+- Thử bằng chuột và bàn phím thật của hệ điều hành: kéo cửa sổ, phóng to, khôi phục, đổi kích thước, gõ địa chỉ, toàn màn hình, lưu dấu trang bằng phím và kéo dấu trang vào thư mục, bấm Cho phép camera, mở cửa sổ riêng tư từ menu hồ sơ, Ctrl+F, Ctrl và lăn chuột, F11, F12.
+
+## Chưa kiểm chứng
+
+- Chưa cài và chạy trên Windows hoặc macOS thật: cảnh báo khi mở lần đầu, lời hỏi Chuỗi khóa của Mac, nút đèn giao thông, phím Cmd, thanh menu macOS, viền cửa sổ Windows, bộ gõ tiếng Việt.
+- Camera và micrô được thử bằng thiết bị giả của Chromium. Lời hỏi quyền camera, micrô của macOS chưa được thử.
+- Vị trí: đã thử hỏi và từ chối, chưa thử lấy được tọa độ thật. Trên Windows và Mac có thể cần dịch vụ định vị của hệ điều hành hoặc khóa API.
+- Thông báo: đã thử cấp quyền, chưa thấy thông báo hiện trên Windows và Mac thật.
+- In: mới kiểm tra tới bước gọi hộp thoại in, chưa in ra máy in thật.
+- Hộp thoại chọn file và thư mục của hệ điều hành được thay bằng câu trả lời có sẵn khi thử tự động.
+- Biểu tượng âm thanh khi trang đang phát tiếng chưa có kiểm thử.
+- Trang kết quả của Google, Bing, Yahoo và việc đăng nhập tài khoản chưa được thử.
+
+## Website thật
+
+Đã mở example.com, Wikipedia tiếng Việt (bấm liên kết, Back, Forward) và DuckDuckGo. Gợi ý từ khóa của Google, DuckDuckGo, Yahoo hoạt động; Bing không trả gợi ý từ máy thử. DuckDuckGo đòi xác minh người dùng vì máy thử nằm trên đám mây.
+
+## Giới hạn hiện tại
+
+- Bản cho macOS 10.15 đến 12 dùng Electron 32.3.3 (Chrome 128), không còn được vá bảo mật; tab mở lại không giữ các trang trước đó.
+- Tiện ích mở rộng chưa có nên nút của nó được ẩn.
+- Giao diện chỉ có tiếng Việt. Mục ngôn ngữ trong cài đặt áp dụng cho website.
+- Sáng/tối là cài đặt chung của Electron, nên khi mở cùng lúc hai hồ sơ có lựa chọn khác nhau, cả ứng dụng theo cửa sổ đang dùng.
+- "Yêu cầu không theo dõi" được gửi qua HTTP; mã trong trang đọc `navigator.doNotTrack` sẽ không thấy.
+- Danh sách dữ liệu website chỉ gồm website có cookie. Dùng "Xóa dữ liệu duyệt web" để xóa cả các website còn lại.
+- Chưa có nhóm tab.
+- Bảng lịch sử hiện tối đa 1.000 mục, các mục cũ hơn tìm bằng ô tìm kiếm.
+- Tải nối tiếp sau khi mở lại cần máy chủ hỗ trợ; nếu không thì tải lại từ đầu.
+- Website kiểm tra `Notification.permission` thấy "denied" cho tới khi được cho phép, vì Electron chỉ cho trả lời có hoặc không. Website nào không gọi lời hỏi vì thế thì bật Thông báo ở biểu tượng đầu thanh địa chỉ.
+- Quay màn hình (chia sẻ màn hình khi họp) chưa được hỗ trợ.
+- Xóa cookie và bộ nhớ đệm luôn xóa toàn bộ, không theo khoảng thời gian.
+- Thư mục của hồ sơ đã xóa được dọn trống ngay, phần còn lại bị xóa ở lần mở ứng dụng kế tiếp.
+- Website đòi đăng nhập kiểu hộp thoại HTTP chưa được hỗ trợ.
+- Đóng cửa sổ có nhiều tab mà chọn "Ở lại" ở một trang: các tab khác vẫn đóng, lấy lại bằng Ctrl/Cmd+Shift+T.
+
+## Tiếp theo
+
+- Thử bộ cài trên máy Windows và Mac thật, sửa lỗi nếu có.
+- Ký số nếu muốn hết cảnh báo hoặc gửi cho người khác.
+- File `.dmg`: phải tạo trên máy Mac.
+- Công cụ đóng gói (electron-builder) có 8 cảnh báo lỗ hổng từ `npm audit`; các gói này chỉ dùng lúc đóng gói, không nằm trong ứng dụng.

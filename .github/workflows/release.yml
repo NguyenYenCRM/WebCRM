@@ -1,0 +1,92 @@
+# Đẩy một thẻ phiên bản (ví dụ v0.7.0) thì GitHub tự tạo bộ cài cho mọi hệ máy và một bản phát hành nháp.
+# Bản nháp chỉ tới người dùng sau khi bạn bấm Publish. Hướng dẫn: docs/PHAT_HANH.md
+name: Phát hành
+# Chạy tay (workflow_dispatch) hoặc trong pull request thì chỉ tạo và mở thử bộ cài, không tạo bản phát hành.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows, dist: 'dist:win' }
+          - { os: macos-latest, name: mac, dist: 'dist:mac' }
+          - { os: macos-latest, name: mac-cu, dist: 'dist:mac-cu' }
+          - { os: ubuntu-22.04, name: ubuntu, dist: 'dist:ubuntu' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run ${{ matrix.dist }}
+      - name: Cài và mở thử trên Windows
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          $setup = Get-Item dist/WebCRM-*-Windows-Setup.exe
+          $p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Bộ cài trả mã $($p.ExitCode)" }
+          $app = Get-Item "$env:LOCALAPPDATA/Programs/*/WebCRM.exe"
+          node tests/e2e/installed.mjs $app.FullName
+          exit $LASTEXITCODE
+      - name: Giải nén và mở thử trên Mac (chip Apple, rồi chip Intel qua Rosetta)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$RUNNER_TEMP/app"
+          ditto -x -k dist/WebCRM-*.zip "$RUNNER_TEMP/app"
+          codesign --verify --deep --strict "$RUNNER_TEMP/app/WebCRM.app"
+          app="$RUNNER_TEMP/app/WebCRM.app/Contents/MacOS/WebCRM"
+          node tests/e2e/installed.mjs "$app" anh-chup/apple
+          node tests/e2e/installed.mjs "$app" anh-chup/intel arch -x86_64
+      - name: Cài và mở thử trên Ubuntu
+        if: matrix.name == 'ubuntu'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb imagemagick ./dist/WebCRM-*-Ubuntu.deb
+          xvfb-run -a -s '-screen 0 1280x800x24' node tests/e2e/installed.mjs "$(command -v webcrm)"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: anh-chup-${{ matrix.name }}
+          path: anh-chup
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: dist/WebCRM-*.*
+          if-no-files-found: error
+          retention-days: 7
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      # Bộ cài đặt ở kho khác thì cần khóa RELEASE_TOKEN có quyền ghi vào kho đó.
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { path: files, merge-multiple: true, pattern: '{windows,mac,mac-cu,ubuntu}' }
+      - name: Tạo bản phát hành nháp
+        run: |
+          version=$(node -p "require('./package.json').version")
+          repository=$(node -p "require('./package.json').updateRepository")
+          test "$GITHUB_REF_NAME" = "v$version" || { echo "Thẻ $GITHUB_REF_NAME khác phiên bản $version trong package.json"; exit 1; }
+          test -n "$repository" || { echo "Chưa điền updateRepository trong package.json"; exit 1; }
+          for name in Windows-Setup.exe Mac.zip Mac-Catalina-den-Monterey.zip Ubuntu.deb; do test -f "files/WebCRM-$version-$name"; done
+          gh release create "v$version" files/WebCRM-"$version"-* --repo "$repository" --draft --title "WebCRM $version" --notes "Bản $version"

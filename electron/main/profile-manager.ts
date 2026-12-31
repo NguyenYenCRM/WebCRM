@@ -1,0 +1,186 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { app, type WebContents } from 'electron';
+import { WebCrmData, type PrivateSession, type Profile } from '../database';
+import type { LibraryTopic } from '../../shared/library';
+import { AVATARS, type Avatar, type ProfileInfo } from '../../shared/privacy';
+import type { ProfileContext } from './data-port';
+import { DownloadTracker, type DownloadView } from './download-tracker';
+import type { PermissionManager } from './permission-manager';
+import { PendingCleanup } from './pending-cleanup';
+import { PreferenceStore } from './preferences';
+import type { SessionManager } from './session-manager';
+import { SqliteProfileData } from './sqlite-data';
+
+export interface ProfileEvents {
+  onChanged(topic: LibraryTopic): void;
+  onDownloaded(profile: ProfileContext, download: DownloadView): void;
+  onDownloadStarted(contents: WebContents): void;
+}
+
+const toInfo = ({ id, name, avatar }: Profile): ProfileInfo => ({
+  id, name, avatar: AVATARS.includes(avatar as Avatar) ? (avatar as Avatar) : 'user'
+});
+
+/** Không mở được dữ liệu thì dùng một file tạm, để người dùng vẫn duyệt web được. */
+function openData(path: string): { data: WebCrmData; problem: string | null } {
+  try {
+    const data = WebCrmData.open(path);
+    const problem = data.corruptFileKeptAt
+      ? `File dữ liệu cũ bị hỏng. WebCRM đã tạo file mới và giữ file cũ tại: ${data.corruptFileKeptAt}`
+      : null;
+    return { data, problem };
+  } catch (error) {
+    console.error('[webcrm] Không mở được dữ liệu:', error);
+    return {
+      data: WebCrmData.open(join(mkdtempSync(join(tmpdir(), 'webcrm-')), 'tam.db')),
+      problem: `${error instanceof Error ? error.message : String(error)}\nDữ liệu cũ vẫn còn nguyên, nhưng những gì bạn làm trong lần mở này sẽ không được giữ lại.`
+    };
+  }
+}
+
+/** Mở, tạo, xóa hồ sơ và phiên riêng tư. Mỗi hồ sơ có session, kho dữ liệu và bộ tải xuống riêng. */
+export class ProfileManager {
+  readonly problem: string | null;
+  private data: WebCrmData;
+  private opened = new Map<string, ProfileContext>();
+  /** Mỗi hồ sơ có tối đa một phiên riêng tư; mọi cửa sổ riêng tư của nó dùng chung. */
+  private privates = new Map<ProfileContext, { context: ProfileContext; session: PrivateSession }>();
+  private pending = new PendingCleanup(app.getPath('userData'));
+
+  constructor(path: string, private sessions: SessionManager, private permissions: PermissionManager, private events: ProfileEvents) {
+    this.pending.run();
+    ({ data: this.data, problem: this.problem } = openData(path));
+  }
+
+  list(): ProfileInfo[] {
+    return this.data.profiles.list().map(toInfo);
+  }
+
+  last(): ProfileContext {
+    return this.get(this.data.profiles.lastUsed().id);
+  }
+
+  get(id: string): ProfileContext {
+    const existing = this.opened.get(id);
+    if (existing) return existing;
+    const profile = this.data.profiles.get(id);
+    const store = this.data.forProfile(id);
+    const context = this.createContext(toInfo(profile), profile.partition, store, new PreferenceStore(store.settings), false);
+    this.opened.set(id, context);
+    return context;
+  }
+
+  touch(profile: ProfileContext): void {
+    if (!profile.isPrivate) this.data.profiles.touch(profile.id);
+  }
+
+  create(name: string, avatar: Avatar): ProfileContext {
+    return this.get(this.data.profiles.create({ name, avatar }).id);
+  }
+
+  update(id: string, name: string, avatar: Avatar): void {
+    const info = toInfo(this.data.profiles.update(id, { name, avatar }));
+    const contexts = [...this.opened.values(), ...[...this.privates.values()].map((p) => p.context)];
+    for (const context of contexts) {
+      if (context.id === id) Object.assign(context, { name: info.name, avatar: info.avatar });
+    }
+  }
+
+  /** Cài đặt mới có tác dụng ngay, kể cả với phiên riêng tư đang mở của hồ sơ. */
+  applyPreferences(profile: ProfileContext): void {
+    const owner = this.normal(profile);
+    for (const context of [owner, this.privates.get(owner)?.context]) {
+      if (context) this.sessions.applyPreferences(this.sessions.getProfileSession(context.partition), owner.prefs.all());
+    }
+  }
+
+  /** Hồ sơ thường đứng sau một cửa sổ riêng tư. */
+  normal(profile: ProfileContext): ProfileContext {
+    return profile.isPrivate ? this.get(profile.id) : profile;
+  }
+
+  privateFor(profile: ProfileContext): ProfileContext {
+    const owner = this.normal(profile);
+    let entry = this.privates.get(owner);
+    if (!entry) {
+      const session = this.data.beginPrivate(owner.id);
+      // Không có "persist:" nên cookie, cache và storage chỉ nằm trong bộ nhớ.
+      const context = this.createContext(owner, `incognito-${randomUUID()}`, session.store, owner.prefs, true);
+      entry = { context, session };
+      this.privates.set(owner, entry);
+    }
+    return entry.context;
+  }
+
+  /** Gọi khi cửa sổ riêng tư cuối cùng đóng. */
+  endPrivate(context: ProfileContext): void {
+    for (const [owner, entry] of this.privates) {
+      if (entry.context !== context) continue;
+      this.privates.delete(owner);
+      const session = this.sessions.getProfileSession(context.partition);
+      context.downloads.dispose();
+      entry.session.end();
+      void Promise.all([session.clearStorageData(), session.clearCache(), session.clearAuthCache(), session.closeAllConnections()])
+        .catch((error: unknown) => console.error('[webcrm] Không dọn hết phiên riêng tư:', error));
+    }
+  }
+
+  /** Mọi cửa sổ của hồ sơ phải đã đóng. */
+  async remove(id: string): Promise<void> {
+    const context = this.opened.get(id);
+    if (context) {
+      for (const d of context.downloads.list({ limit: 1000 })) if (d.state !== 'completed') context.downloads.cancel(d.id);
+      context.downloads.dispose();
+      this.opened.delete(id);
+    }
+    const { partition } = this.data.deleteProfile(id);
+    const session = this.sessions.getProfileSession(partition);
+    // Chromium còn giữ thư mục đang mở, nên phần vỏ được xóa ở lần khởi động sau.
+    this.pending.add('folders', partitionFolder(partition));
+    await Promise.all([session.clearStorageData(), session.clearCache(), session.clearAuthCache()]);
+  }
+
+  close(): void {
+    for (const { context } of [...this.privates.values()]) this.endPrivate(context);
+    // Chromium xóa file tải dở khi thoát; dispose() giữ lại để lần sau tải tiếp.
+    for (const { downloads } of this.opened.values()) downloads.dispose();
+    this.data.close();
+  }
+
+  private createContext(info: ProfileInfo, partition: string, store: ProfileContext['store'], prefs: PreferenceStore, isPrivate: boolean): ProfileContext {
+    const session = this.sessions.getProfileSession(partition);
+    this.sessions.applyPreferences(session, prefs.all());
+    this.permissions.attach(session, store, prefs);
+    const announced = new Set<number>();
+    const downloads = new DownloadTracker({
+      session, store, defaultDirectory: app.getPath('downloads'),
+      onChange: (download) => {
+        this.events.onChanged('downloads');
+        if (download.state !== 'completed' || announced.has(download.id)) return;
+        announced.add(download.id);
+        this.events.onDownloaded(context, download);
+      },
+      onRemove: () => this.events.onChanged('downloads')
+    });
+    session.on('will-download', (_e, _item, contents) => {
+      if (contents) this.events.onDownloadStarted(contents);
+    });
+    const context: ProfileContext = {
+      id: info.id, name: info.name, avatar: info.avatar, partition, isPrivate, data: new SqliteProfileData(store), store, downloads, prefs
+    };
+    return context;
+  }
+
+  /**
+   * Chromium giữ mức thu phóng kèm tên website và không có lệnh xóa khi đang chạy,
+   * nên việc này được ghi lại để làm ở lần mở ứng dụng kế tiếp.
+   */
+  forgetZoomLater(profile: ProfileContext): void {
+    if (!profile.isPrivate) this.pending.add('zoom', partitionFolder(profile.partition));
+  }
+}
+
+const partitionFolder = (partition: string): string => partition.replace(/^persist:/, '');

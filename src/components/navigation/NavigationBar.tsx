@@ -1,0 +1,30 @@
+import { ArrowLeft, ArrowRight, EllipsisVertical, House, PanelLeft, RotateCw, Settings, X } from 'lucide-react';
+import { DownloadButton } from '../downloads/DownloadButton';
+import { setPreference, usePreference } from '../../stores/preferences';
+import { useActiveTab } from '../../stores/browser-store';
+import { IconButton } from '../browser/IconButton';
+import { ProfileButton } from '../profiles/ProfileButton';
+import { AddressBar } from './AddressBar';
+
+/** Nút tiện ích chỉ xuất hiện khi chức năng đã có thật. */
+export function NavigationBar() {
+  const tab = useActiveTab();
+  const { command } = window.webcrm;
+  const sidebar = usePreference('sidebar.show');
+  return (
+    <nav aria-label="Điều hướng" className="flex h-12 items-center gap-1 px-2">
+      <IconButton icon={PanelLeft} label={sidebar ? 'Ẩn thanh bên' : 'Hiện thanh bên'} onClick={() => void setPreference('sidebar.show', !sidebar)} />
+      <IconButton icon={ArrowLeft} label="Quay lại" disabled={!tab?.canGoBack} onClick={() => void command('back')} />
+      <IconButton icon={ArrowRight} label="Tiến tới" disabled={!tab?.canGoForward} onClick={() => void command('forward')} />
+      {tab?.loading
+        ? <IconButton icon={X} label="Dừng tải" onClick={() => void command('stop')} />
+        : <IconButton icon={RotateCw} label="Tải lại" onClick={() => void command('reload')} />}
+      <IconButton icon={House} label="Trang chủ" onClick={() => void command('home')} />
+      <AddressBar />
+      <DownloadButton />
+      <ProfileButton />
+      <IconButton icon={Settings} label="Cài đặt" onClick={() => void command('open-settings')} />
+      <IconButton icon={EllipsisVertical} label="Menu WebCRM" onClick={() => void command('show-main-menu')} />
+    </nav>
+  );
+}

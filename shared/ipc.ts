@@ -1,0 +1,74 @@
+import type { BookmarkNode, LibraryApi } from './library';
+import type { NewsApi } from './news';
+import type { PrivacyApi } from './privacy';
+import type { SettingsApi } from './settings-api';
+import type { UpdateApi } from './update-api';
+import type { ContentInsets, Platform, SearchEngineList, Suggestion, WindowState } from './types';
+
+/** Lệnh không cần tham số, gọi qua kênh `command`. */
+export const COMMANDS = [
+  'ui-ready',
+  'new-tab', 'new-window', 'new-private-window', 'restore-tab', 'back', 'forward', 'reload', 'stop', 'home',
+  'minimize', 'toggle-maximize', 'close-window', 'show-main-menu', 'focus-page', 'toggle-bookmarks-bar',
+  'open-settings', 'zoom-in', 'zoom-out', 'zoom-reset', 'print', 'save-pdf', 'view-source', 'toggle-dev-tools', 'toggle-fullscreen'
+] as const;
+export type Command = (typeof COMMANDS)[number];
+
+/** Lệnh áp dụng cho một tab, gọi qua kênh `tab-command`. */
+export const TAB_COMMANDS = ['activate', 'close', 'toggle-mute', 'show-menu'] as const;
+export type TabCommand = (typeof TAB_COMMANDS)[number];
+
+export type UiEvent =
+  | 'focus-address' | 'edit-bookmark' | 'open-find' | 'find-next' | 'find-previous'
+  | 'open-profiles' | 'open-clear-data'
+  | 'panel-bookmarks' | 'panel-history' | 'panel-downloads'
+  | `edit-node:${BookmarkNode['type']}:${number}`;
+
+export const CHANNELS = {
+  getState: 'webcrm:get-state',
+  command: 'webcrm:command',
+  tabCommand: 'webcrm:tab-command',
+  moveTab: 'webcrm:move-tab',
+  navigate: 'webcrm:navigate',
+  suggest: 'webcrm:suggest',
+  setInsets: 'webcrm:set-insets',
+  setOverlay: 'webcrm:set-overlay',
+  dismissNotice: 'webcrm:dismiss-notice',
+  openPopup: 'webcrm:open-popup',
+  enginesList: 'webcrm:engines-list',
+  enginesSetDefault: 'webcrm:engines-set-default',
+  enginesSave: 'webcrm:engines-save',
+  enginesRemove: 'webcrm:engines-remove',
+  stateChanged: 'webcrm:state-changed',
+  uiEvent: 'webcrm:ui-event'
+} as const;
+
+export interface EngineInput {
+  /** Bỏ trống khi thêm mới. */
+  id?: string;
+  name: string;
+  searchUrl: string;
+}
+
+/** API duy nhất mà giao diện điều khiển nhìn thấy. Trang web KHÔNG có API này. */
+export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi {
+  platform: Platform;
+  getState(): Promise<WindowState>;
+  command(name: Command): Promise<void>;
+  tabCommand(name: TabCommand, tabId: string): Promise<void>;
+  moveTab(tabId: string, index: number): Promise<void>;
+  navigate(input: string, newTab?: boolean): Promise<void>;
+  suggest(input: string): Promise<Suggestion[]>;
+  setInsets(insets: ContentInsets): Promise<void>;
+  setOverlay(open: boolean): Promise<void>;
+  dismissNotice(id: string): Promise<void>;
+  openPopup(noticeId: string): Promise<void>;
+  engines: {
+    list(): Promise<SearchEngineList>;
+    setDefault(id: string): Promise<SearchEngineList>;
+    save(input: EngineInput): Promise<SearchEngineList>;
+    remove(id: string): Promise<SearchEngineList>;
+  };
+  onState(listener: (state: WindowState) => void): () => void;
+  onUiEvent(listener: (event: UiEvent) => void): () => void;
+}

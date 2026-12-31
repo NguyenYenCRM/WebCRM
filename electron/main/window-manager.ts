@@ -1,0 +1,207 @@
+import { app, BaseWindow, nativeTheme, type WebContents } from 'electron';
+import type { LibraryTopic } from '../../shared/library';
+import type { UpdateState } from '../../shared/update-api';
+import { BrowserWindowController } from './browser-window';
+import type { ProfileContext, SavedWindow } from './data-port';
+import type { PermissionManager } from './permission-manager';
+import type { ProfileManager } from './profile-manager';
+import type { SessionManager } from './session-manager';
+import type { ShortcutAction } from './shortcuts';
+
+const SAVE_DELAY_MS = 800;
+const LIBRARY_DELAY_MS = 150;
+
+/** Quản lý mọi cửa sổ, việc lưu phiên của từng hồ sơ và việc thoát ứng dụng. */
+export class WindowManager {
+  private windows = new Set<BrowserWindowController>();
+  private saveTimer: NodeJS.Timeout | null = null;
+  /** Hồ sơ có cửa sổ cuối đang đóng: phiên đã lưu không được bị ghi đè bằng danh sách tab vơi dần. */
+  private frozen = new Set<ProfileContext>();
+  /** Hồ sơ đã đọc phiên cũ trong lần chạy này. */
+  private restored = new Set<ProfileContext>();
+  private quitting = false;
+  private pendingTopics = new Set<LibraryTopic>();
+
+  constructor(
+    private sessions: SessionManager,
+    private profiles: ProfileManager,
+    private permissions: PermissionManager,
+    private icon: string,
+    private update: () => UpdateState
+  ) {
+    app.on('before-quit', () => {
+      this.saveNow(true);
+      for (const w of this.windows) this.frozen.add(w.profile);
+      this.quitting = true;
+    });
+  }
+
+  get count(): number {
+    return this.windows.size;
+  }
+
+  open(profile: ProfileContext, initial: { url?: string; saved?: SavedWindow } = {}): BrowserWindowController {
+    this.frozen.delete(profile);
+    this.profiles.touch(profile);
+    this.applyTheme(profile);
+    const controller = new BrowserWindowController(
+      profile,
+      {
+        uiSession: this.sessions.getUiSession(),
+        profileSession: this.sessions.getProfileSession(profile.partition),
+        permissions: this.permissions,
+        profiles: this.profiles,
+        icon: this.icon,
+        update: this.update,
+        openWindow: (p, url) => void this.open(p, url ? { url } : {}),
+        openProfile: (id) => this.openProfile(this.profiles.get(id)),
+        removeProfile: (id) => this.removeProfile(id),
+        forgetOpenHistory: (p) => {
+          for (const w of this.of(p)) for (const tab of w.tabs.all) tab.forgetHistory();
+          this.saveNow();
+        },
+        onPreferencesChanged: (changed) => {
+          this.profiles.applyPreferences(changed);
+          this.applyTheme(changed);
+          this.windows.forEach((w) => w.push());
+        },
+        onSessionChanged: () => this.scheduleSave(),
+        onLibraryChanged: (topic) => this.libraryChanged(topic),
+        onSharedChanged: () => this.windows.forEach((w) => w.push()),
+        onClosing: () => {
+          if (!this.frozen.has(profile)) {
+            if (this.of(profile).length > 1) return false;
+            this.saveNow(true);
+            this.frozen.add(profile);
+          }
+          return profile.prefs.get('general.startup') === 'restore';
+        },
+        onCloseCancelled: () => {
+          this.quitting = false;
+          this.frozen.clear();
+        }
+      },
+      initial
+    );
+    this.windows.add(controller);
+    controller.window.on('focus', () => {
+      this.profiles.touch(profile);
+      this.applyTheme(profile);
+    });
+    controller.window.once('closed', () => {
+      this.windows.delete(controller);
+      this.saveNow();
+      if (profile.isPrivate && this.of(profile).length === 0) this.profiles.endPrivate(profile);
+      if (this.windows.size === 0 && (this.quitting || process.platform !== 'darwin')) app.quit();
+    });
+    return controller;
+  }
+
+  /** Đưa hồ sơ ra trước; lần đầu trong phiên chạy thì mở lại các tab cũ của nó. */
+  openProfile(profile: ProfileContext): void {
+    const existing = this.of(profile).at(-1);
+    if (existing) return this.show(existing);
+    if (this.restored.has(profile)) return void this.open(profile);
+    this.restored.add(profile);
+    const saved = profile.data.loadSession().filter((w) => w.tabs.length > 0);
+    const home = profile.prefs.get('general.startup') === 'home' ? profile.prefs.get('general.homepage') : '';
+    if (saved.length === 0) this.open(profile, home ? { url: home } : {});
+    else for (const window of saved) this.open(profile, { saved: window });
+  }
+
+  /** Đóng ngay mọi cửa sổ của hồ sơ rồi xóa nó. Nơi gọi phải đã hỏi người dùng. */
+  async removeProfile(id: string): Promise<void> {
+    const profile = this.profiles.get(id);
+    const other = this.profiles.list().find((p) => p.id !== id);
+    if (!other) throw new Error('Phải còn ít nhất một hồ sơ.');
+    const closing = [...this.windows].filter((w) => w.profile.id === id);
+    // Mở hồ sơ khác trước, để ứng dụng không thoát vì hết cửa sổ.
+    if (closing.length === this.windows.size) this.openProfile(this.profiles.get(other.id));
+    this.frozen.add(profile);
+    for (const w of closing) w.window.destroy();
+    await this.profiles.remove(id);
+    this.windows.forEach((w) => w.push());
+  }
+
+  pushAll(): void {
+    this.windows.forEach((w) => w.push());
+  }
+
+  /** Báo ở mọi cửa sổ mà hồ sơ của nó cho phép tự tìm bản mới. */
+  announceUpdate(version: string): void {
+    for (const w of this.windows) if (w.profile.prefs.get('general.checkUpdates')) w.notify(`Có bản WebCRM mới: ${version}`, { update: true });
+  }
+
+  get mayCheckUpdates(): boolean {
+    return [...this.windows].some((w) => w.profile.prefs.get('general.checkUpdates'));
+  }
+
+  /** Gộp các thay đổi liền nhau (tiến độ tải, tiêu đề trang) thành một lần báo cho mọi cửa sổ. */
+  libraryChanged(topic: LibraryTopic): void {
+    if (this.pendingTopics.size === 0) {
+      setTimeout(() => {
+        for (const t of this.pendingTopics) this.windows.forEach((w) => w.sendLibraryChanged(t));
+        this.pendingTopics.clear();
+      }, LIBRARY_DELAY_MS);
+    }
+    this.pendingTopics.add(topic);
+  }
+
+  /** Tìm cửa sổ theo giao diện điều khiển của nó; dùng để xác thực IPC. */
+  byUi(contents: WebContents): BrowserWindowController | undefined {
+    return [...this.windows].find((w) => w.ui.webContents === contents);
+  }
+
+  byTab(contents: WebContents): BrowserWindowController | undefined {
+    return [...this.windows].find((w) => w.tabs.all.some((t) => t.contents === contents));
+  }
+
+  of(profile: ProfileContext): BrowserWindowController[] {
+    return [...this.windows].filter((w) => w.profile === profile);
+  }
+
+  focused(): BrowserWindowController | undefined {
+    const window = BaseWindow.getFocusedWindow();
+    return [...this.windows].find((w) => w.window === window) ?? [...this.windows].at(-1);
+  }
+
+  showLast(): void {
+    const controller = this.focused();
+    if (controller) this.show(controller);
+    else this.open(this.profiles.last());
+  }
+
+  runShortcut(action: ShortcutAction): void {
+    const controller = this.focused();
+    if (controller) return controller.runShortcut(action);
+    const profile = this.profiles.last();
+    if (action.type === 'new-private-window') this.open(this.profiles.privateFor(profile));
+    else if (action.type === 'new-tab' || action.type === 'new-window') this.open(profile);
+  }
+
+  /** Sáng/tối là cài đặt của cả ứng dụng trong Electron, nên theo hồ sơ của cửa sổ đang dùng. */
+  private applyTheme(profile: ProfileContext): void {
+    const theme = profile.prefs.get('appearance.theme');
+    if (nativeTheme.themeSource !== theme) nativeTheme.themeSource = theme;
+  }
+
+  private show(controller: BrowserWindowController): void {
+    if (controller.window.isMinimized()) controller.window.restore();
+    controller.window.focus();
+  }
+
+  private scheduleSave(): void {
+    this.saveTimer ??= setTimeout(() => this.saveNow(), SAVE_DELAY_MS);
+  }
+
+  private saveNow(cleanExit = false): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    const profiles = new Set([...this.windows].map((w) => w.profile));
+    for (const profile of profiles) {
+      if (!profile.isPrivate && !this.frozen.has(profile)) {
+        profile.data.saveSession(this.of(profile).map((w) => w.saved()), cleanExit);
+      }
+    }
+  }
+}
