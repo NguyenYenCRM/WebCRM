@@ -25,7 +25,7 @@ jobs:
           mkdir "$RUNNER_TEMP/moi"
           cp resources/blocklist.bin resources/blocklist-version.txt "$RUNNER_TEMP/moi/"
           # Nhánh này luôn chỉ có một commit, để kho không phình ra theo từng ngày.
-          git switch --orphan danh-sach-chan
+          git switch --discard-changes --orphan danh-sach-chan
           cp "$RUNNER_TEMP"/moi/* .
           git add blocklist.bin blocklist-version.txt
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Danh sách chặn $(cat blocklist-version.txt)"
