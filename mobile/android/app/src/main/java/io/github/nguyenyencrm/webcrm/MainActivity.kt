@@ -14,6 +14,7 @@ import android.print.PrintManager
 import android.util.AtomicFile
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
@@ -334,6 +335,10 @@ class MainActivity : ComponentActivity() {
         // Nhiều website khai báo đuôi file (.pdf) thay cho kiểu MIME, bộ chọn của Android không hiểu nên cho chọn mọi file.
         if (intent.type.isNullOrEmpty() || !intent.type!!.contains('/')) intent.type = "*/*"
         return runCatching { filePicker.launch(intent) }.onFailure { fileCallback = null }.isSuccess
+    }
+
+    fun hideKeyboard() {
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)
     }
 
     /** Hỏi quyền của hệ điều hành nếu chưa có. */

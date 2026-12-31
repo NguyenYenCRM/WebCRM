@@ -62,6 +62,8 @@ async function open(text: string): Promise<void> {
   await page.locator('.address input').fill(text);
   adb('shell', 'input', 'keyevent', 'ENTER');
 }
+const TABS = 'button[aria-label$="tab đang mở"]';
+const tabCount = async (): Promise<number> => parseInt((await (await ui()).locator(TABS).getAttribute('aria-label'))!, 10);
 let failed = 0;
 let count = 0;
 async function test(name: string, body: () => Promise<void>): Promise<void> {
@@ -97,6 +99,7 @@ await test('bấm liên kết, nút Quay lại của giao diện và của Andro
   await touch(await site('/a'), 'a[href="/b"]');
   await site('/b');
   await touch(await ui(), button('Quay lại'));
+  await sleep(500);
   await site('/a');
   await touch(await site('/a'), 'a[href="/b"]');
   await site('/b');
@@ -119,8 +122,11 @@ await test('liên kết mở tab mới; Quay lại thì đóng tab đó', async 
 });
 await test('cửa sổ tự bật lên bị chặn', async () => {
   await open(`${SITE}/tu-mo`);
-  await until('bị chặn', async () => (await (await site('/tu-mo')).title()) === 'Bị chặn');
-  assert.ok(await (await ui()).locator(button('1 tab đang mở')).isVisible());
+  const before = await tabCount();
+  const page = await site('/tu-mo');
+  await sleep(1500);
+  assert.equal(await page.title(), 'Bị chặn');
+  assert.equal(await tabCount(), before);
 });
 await test('hộp thoại của trang', async () => {
   await open(`${SITE}/a`);
@@ -129,13 +135,14 @@ await test('hộp thoại của trang', async () => {
   await tapText('OK');
 });
 await test('nhấn giữ liên kết để mở tab mới', async () => {
+  const before = await tabCount();
   const page = await site('/a');
   const box = await page.evaluate(() => { const r = document.querySelector('a')!.getBoundingClientRect(); return { x: (r.x + 60) * devicePixelRatio, y: (r.y + r.height / 2) * devicePixelRatio }; });
   const top = await (await ui()).evaluate(() => document.querySelector('.content')!.getBoundingClientRect().y * devicePixelRatio);
   const at = [String(Math.round(box.x)), String(Math.round(box.y + top))] as const;
   adb('shell', 'input', 'swipe', ...at, ...at, '1200');
   await tapText('Mở trong tab mới');
-  await until('2 tab', async () => (await ui()).locator(button('2 tab đang mở')).isVisible());
+  await until('thêm một tab', async () => (await tabCount()) === before + 1);
 });
 await test('tải file vào thư mục Download', async () => {
   await touch(await site('/a'), 'a[href="/file"]');
@@ -168,7 +175,7 @@ await test('tab riêng tư có cookie riêng và cookie mất khi đóng', async
     if (time === 'một') { await sleep(500); shot('5-rieng-tu'); }
     await open(`${SITE}/cookie`);
     await until(`riêng tư lần ${time}`, async () => (await title()).split('|').sort().join('|') === 'Chưa có cookie|Đã có cookie');
-    await touch(await ui(), button('3 tab đang mở'));
+    await touch(await ui(), TABS);
     const page = await ui();
     await page.getByRole('button', { name: 'Riêng tư (1)' }).waitFor();
     await page.getByLabel('Đóng tab Chưa có cookie').click();
@@ -185,6 +192,8 @@ await test('ứng dụng khác nhờ mở địa chỉ; tắt hẳn rồi mở l
   adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `http://${SITE}/b`, APP);
   await site('/b');
   await sleep(1500);
+  const before = await tabCount();
+  assert.ok(before > 1);
   adb('shell', 'input', 'keyevent', 'HOME');
   await sleep(1000);
   adb('shell', 'am', 'force-stop', APP);
@@ -192,7 +201,7 @@ await test('ứng dụng khác nhờ mở địa chỉ; tắt hẳn rồi mở l
   start();
   await site('/b');
   const page = await ui();
-  await until('đủ tab', () => page.locator(button('3 tab đang mở')).isVisible());
+  await until('đủ tab', async () => (await tabCount()) === before);
   await menu('Lịch sử');
   await page.getByText('Trang B').first().waitFor();
   assert.equal(await page.getByText('khong-co-trang-nay').count(), 0);

@@ -86,7 +86,11 @@ class TabManager(val activity: MainActivity, private val container: FrameLayout,
     fun show(id: String?) {
         shown = id
         for (tab in tabs.values) tab.web.visibility = if (tab.id == id) View.VISIBLE else View.GONE
-        if (id != null) tabs[id]?.web?.requestFocus()
+        if (id != null) {
+            // Vừa gõ xong ở thanh địa chỉ: Android giữ bàn phím lại khi chuyển sang khung khác, nên phải tự đóng.
+            activity.hideKeyboard()
+            tabs[id]?.web?.requestFocus()
+        }
     }
 
     fun setZoom(value: Int) {

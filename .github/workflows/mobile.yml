@@ -102,7 +102,7 @@ jobs:
       - name: TAM in ảnh
         if: always()
         run: |
-          command -v sips >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null
+          command -v sips >/dev/null || (sudo apt-get update && sudo apt-get install -y -qq imagemagick) >/dev/null
           for f in anh-chup/*.png; do o=/tmp/$(basename "$f" .png).jpg; if command -v sips >/dev/null; then sips -Z 760 -s format jpeg -s formatOptions 55 "$f" --out "$o" >/dev/null; else convert "$f" -resize 760x760 -quality 55 "$o"; fi; echo "ANH>$(basename "$o")"; base64 < "$o" | fold -w 1000 | sed 's/^/B64>/'; echo; done
       - uses: actions/upload-artifact@v7
         if: always()
@@ -173,7 +173,7 @@ jobs:
       - name: TAM in ảnh
         if: always()
         run: |
-          command -v sips >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null
+          command -v sips >/dev/null || (sudo apt-get update && sudo apt-get install -y -qq imagemagick) >/dev/null
           for f in anh-chup/*.png; do o=/tmp/$(basename "$f" .png).jpg; if command -v sips >/dev/null; then sips -Z 760 -s format jpeg -s formatOptions 55 "$f" --out "$o" >/dev/null; else convert "$f" -resize 760x760 -quality 55 "$o"; fi; echo "ANH>$(basename "$o")"; base64 < "$o" | fold -w 1000 | sed 's/^/B64>/'; echo; done
       - uses: actions/upload-artifact@v7
         if: always()
