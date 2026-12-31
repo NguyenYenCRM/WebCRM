@@ -72,10 +72,13 @@ export function url(
 
 export const WEB_PROTOCOLS = ['http:', 'https:'] as const;
 
+/** Biểu tượng dạng data: dài hơn mức này không được lưu; máy chủ đồng bộ cũng từ chối. */
+export const MAX_FAVICON = 32_768;
+
 /** Favicon: nhận http(s) hoặc ảnh data: nhỏ. Giá trị lạ thì bỏ qua, không báo lỗi. */
 export function favicon(value: unknown): string | null {
   if (typeof value !== 'string' || !value) return null;
-  if (/^data:image\//i.test(value)) return value.length <= MAX_URL ? value : null;
+  if (/^data:image\//i.test(value)) return value.length <= MAX_FAVICON ? value : null;
   try {
     return url(value, 'Favicon', WEB_PROTOCOLS);
   } catch {

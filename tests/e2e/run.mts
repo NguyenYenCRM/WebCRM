@@ -304,6 +304,50 @@ await test('menu tab: nhân bản, ghim, tắt tiếng, đóng các tab khác', 
   await ui.evaluate(() => window.webcrm.command('restore-tab'));
   await until('khôi phục', async () => (await state()).tabs.length === 2);
 });
+await test('chuột phải để dán địa chỉ chép từ nơi khác: thanh địa chỉ, ô trong trang, chỗ trống', async () => {
+  const labels = () => app.evaluate(() => (globalThis as never as { lastMenu?: Electron.Menu }).lastMenu?.items.map((i) => i.label) ?? []);
+  const copy = (text: string) => app.evaluate(async ({ clipboard }, t) => { await clipboard.writeText(t); (globalThis as never as { lastMenu?: unknown }).lastMenu = undefined; }, text);
+  await ui.evaluate(() => window.webcrm.command('new-tab'));
+  await until('tab mới', async () => (await active()).page === 'newtab');
+
+  await copy(`${base}/hai`);
+  await address.click({ button: 'right' });
+  await until('menu', async () => (await labels()).includes('Dán'));
+  assert.deepEqual(await labels(), ['Hoàn tác', 'Cắt', 'Sao chép', 'Dán', 'Dán và mở địa chỉ', 'Chọn tất cả']);
+  await choose('Dán');
+  await until('đã dán', async () => (await address.inputValue()) === `${base}/hai`);
+  await copy('kinh lạy cha');
+  await address.click({ button: 'right' });
+  await until('menu tìm', async () => (await labels()).includes('Dán và tìm kiếm'));
+  await copy(`${base}/hai`);
+  await address.click({ button: 'right' });
+  await until('menu mở', async () => (await labels()).includes('Dán và mở địa chỉ'));
+  await choose('Dán và mở địa chỉ');
+  await until('đã mở', async () => { const t = await active(); return t.title === 'Trang hai' && !t.loading; });
+  await until('thanh địa chỉ theo trang', async () => (await address.inputValue()).includes('/hai'));
+
+  await go(`${base}/chua-luu`);
+  const w = await web('/chua-luu');
+  await copy('https://vi.wikipedia.org/');
+  await w.click('#o', { button: 'right' });
+  await until('menu ô nhập', async () => (await labels()).includes('Dán'));
+  await choose('Dán');
+  await until('dán vào trang', async () => (await w.inputValue('#o')) === 'https://vi.wikipedia.org/');
+  await w.evaluate(() => { onbeforeunload = null; });
+
+  await ui.evaluate(() => window.webcrm.command('new-tab'));
+  await until('tab mới', async () => (await active()).page === 'newtab');
+  await copy(`${base}/hai`);
+  await ui.getByRole('heading', { name: 'WebCRM' }).click({ button: 'right' });
+  await until('menu chỗ trống', async () => (await labels()).includes('Dán và mở địa chỉ'));
+  await choose('Dán và mở địa chỉ');
+  await until('đã mở', async () => { const t = await active(); return t.title === 'Trang hai' && !t.loading; });
+  const s = await state();
+  await ui.evaluate((id) => window.webcrm.tabCommand('close', id), s.activeTabId!);
+  await until('đóng', async () => (await state()).tabs.length === s.tabs.length - 1);
+  await ui.evaluate((id) => window.webcrm.tabCommand('close', id), (await active()).id);
+  await until('đóng', async () => (await state()).tabs.length === s.tabs.length - 2);
+});
 await test('menu trang: mở liên kết trong tab nền và cửa sổ mới', async () => {
   await go(base);
   await until('một', async () => { const t = await active(); return t.title === 'Trang một' && !t.loading; });

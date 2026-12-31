@@ -1,5 +1,5 @@
-import { app, clipboard, Menu, MenuItem, type ContextMenuParams, type MenuItemConstructorOptions } from 'electron';
-import { buildSearchUrl } from '../../shared/address';
+import { app, clipboard, Menu, MenuItem, type ContextMenuParams, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import { buildSearchUrl, resolveInput } from '../../shared/address';
 import type { Anchor } from '../../shared/extensions';
 import type { FolderItem, NodeRef } from '../../shared/library';
 import { findFolder, toFolderItem } from './bookmark-view';
@@ -102,9 +102,63 @@ export function popupTabMenu(controller: BrowserWindowController, tab: Tab): voi
   ]);
 }
 
-export function popupPageMenu(controller: BrowserWindowController, tab: Tab, params: ContextMenuParams): void {
+const CLIPBOARD_WAIT_MS = 500;
+const MAX_PASTE = 10_000;
+
+/** Chữ đang được sao chép. Trên Linux ứng dụng giữ nó có thể không trả lời, nên không chờ lâu. */
+async function copiedText(): Promise<string> {
+  const text = await Promise.race([
+    Promise.resolve(clipboard.readText()).catch(() => ''),
+    new Promise<string>((done) => setTimeout(done, CLIPBOARD_WAIT_MS, ''))
+  ]);
+  return text.length <= MAX_PASTE ? text.trim() : '';
+}
+
+/** Mục mở thẳng địa chỉ vừa sao chép ở nơi khác. `search`: chữ thường thì đem đi tìm. */
+async function pasteAndGo(controller: BrowserWindowController, search: boolean): Promise<MenuItemConstructorOptions[]> {
+  const text = await copiedText();
+  const target = resolveInput(text);
+  if (!target || (target.kind === 'url' ? !isWebUrl(target.url) : !search)) return [];
+  return [{
+    label: target.kind === 'url' ? 'Dán và mở địa chỉ' : 'Dán và tìm kiếm',
+    click: () => {
+      controller.sendUiEvent('reset-address');
+      controller.navigate(text);
+    }
+  }];
+}
+
+/** Gọi thẳng lệnh của trang được bấm, không dựa vào việc hệ điều hành còn nhớ ô nào đang được chọn khi menu mở. */
+function editItems(contents: WebContents, { editFlags }: ContextMenuParams): MenuItemConstructorOptions[] {
+  return [
+    { label: 'Hoàn tác', ...hint('CmdOrCtrl+Z'), enabled: editFlags.canUndo, click: () => contents.undo() },
+    { label: 'Cắt', ...hint('CmdOrCtrl+X'), enabled: editFlags.canCut, click: () => contents.cut() },
+    { label: 'Sao chép', ...hint('CmdOrCtrl+C'), enabled: editFlags.canCopy, click: () => contents.copy() },
+    { label: 'Dán', ...hint('CmdOrCtrl+V'), enabled: editFlags.canPaste, click: () => contents.paste() },
+    { label: 'Chọn tất cả', ...hint('CmdOrCtrl+A'), enabled: editFlags.canSelectAll, click: () => contents.selectAll() }
+  ];
+}
+
+/** Chuột phải trong giao diện của WebCRM: thanh địa chỉ, các ô nhập và chỗ trống của trang tab mới. */
+export async function popupUiMenu(controller: BrowserWindowController, params: ContextMenuParams, area: 'top' | 'newtab' | 'other'): Promise<void> {
+  const { webContents } = controller.ui;
+  let items: MenuItemConstructorOptions[] = [];
+  if (params.isEditable) {
+    items = editItems(webContents, params);
+    if (area === 'top') items.splice(4, 0, ...(await pasteAndGo(controller, true)));
+  } else if (params.selectionText.trim()) {
+    items = [{ label: 'Sao chép', ...hint('CmdOrCtrl+C'), click: () => webContents.copy() }];
+  } else if (area === 'newtab') {
+    items = await pasteAndGo(controller, false);
+  }
+  if (items.length && !controller.window.isDestroyed()) popup(controller, items);
+}
+
+export async function popupPageMenu(controller: BrowserWindowController, tab: Tab, params: ContextMenuParams): Promise<void> {
+  const paste = params.isEditable ? [] : await pasteAndGo(controller, false);
+  if (tab.destroyed || controller.window.isDestroyed()) return;
   const items: MenuItemConstructorOptions[] = [];
-  const { linkURL, selectionText, isEditable, editFlags } = params;
+  const { linkURL, selectionText, isEditable } = params;
 
   if (isWebUrl(linkURL)) {
     items.push(
@@ -120,19 +174,12 @@ export function popupPageMenu(controller: BrowserWindowController, tab: Tab, par
     items.push({ label: 'Tải ảnh xuống', click: () => tab.contents.downloadURL(params.srcURL) }, SEPARATOR);
   }
   if (isEditable) {
-    items.push(
-      { label: 'Hoàn tác', role: 'undo', enabled: editFlags.canUndo },
-      { label: 'Cắt', role: 'cut', enabled: editFlags.canCut },
-      { label: 'Sao chép', role: 'copy', enabled: editFlags.canCopy },
-      { label: 'Dán', role: 'paste', enabled: editFlags.canPaste },
-      { label: 'Chọn tất cả', role: 'selectAll', enabled: editFlags.canSelectAll },
-      SEPARATOR
-    );
+    items.push(...editItems(tab.contents, params), SEPARATOR);
   } else if (selectionText.trim()) {
     const { engines, defaultId } = controller.profile.data.listEngines();
     const engine = engines.find((e) => e.id === defaultId) ?? engines[0];
     const query = selectionText.trim().slice(0, 500);
-    items.push({ label: 'Sao chép', role: 'copy' });
+    items.push({ label: 'Sao chép', ...hint('CmdOrCtrl+C'), click: () => tab.contents.copy() });
     if (engine) {
       items.push({
         label: `Tìm bằng ${engine.name}`,
@@ -148,6 +195,7 @@ export function popupPageMenu(controller: BrowserWindowController, tab: Tab, par
     { label: 'Tiến tới', enabled: canGoForward, click: () => tab.forward() },
     { label: 'Tải lại', click: () => tab.reload() },
     SEPARATOR,
+    ...paste,
     { label: 'Sao chép địa chỉ trang', click: () => void clipboard.writeText(tab.currentUrl) },
     { label: 'In…', click: () => controller.command('print') },
     { label: 'Lưu thành PDF…', click: () => controller.command('save-pdf') },

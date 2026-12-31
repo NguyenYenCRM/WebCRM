@@ -57,10 +57,11 @@ export function AddressBar() {
   });
 
   useEffect(() => window.webcrm.onUiEvent((event) => {
+    if (event === 'reset-address') return reset();
     if (event !== 'focus-address') return;
     input.current?.focus();
     input.current?.select();
-  }), []);
+  }), [reset]);
 
   const change = (value: string): void => {
     setDraft(value);

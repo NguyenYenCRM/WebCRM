@@ -65,8 +65,21 @@ class Machine {
       safeStorage.decryptString = (sealed) => Buffer.from(sealed.map((b) => b ^ 90)).toString();
       return false;
     });
+    await this.answer(0);
     return this;
   }
+  /** Câu trả lời có sẵn cho hộp thoại; `asked` là những câu đã được hỏi. */
+  answer = (response: number) => this.app.evaluate(({ dialog }, r) => {
+    const box = globalThis as never as { asked: string[] };
+    box.asked = [];
+    dialog.showMessageBox = (async (_w: unknown, options: { message: string }) => { box.asked.push(options.message); return { response: r, checkboxChecked: false }; }) as never;
+  }, response);
+  asked = () => this.app.evaluate(() => (globalThis as never as { asked: string[] }).asked);
+  /** Giao diện của cửa sổ thuộc hồ sơ khác hồ sơ đầu tiên. */
+  other = () => until('cửa sổ của hồ sơ riêng', async () => {
+    for (const w of this.app.windows()) if (w !== this.ui && w.url().startsWith('webcrm://ui') && (await w.evaluate(() => window.webcrm.sync.state())).status === 'synced') return w;
+    return null;
+  });
   async open(): Promise<void> {
     await this.ui.evaluate(() => window.webcrm.command('open-settings'));
     await this.ui.getByRole('button', { name: 'Đăng nhập, đồng bộ' }).click();
@@ -210,19 +223,36 @@ await test('mở lại khi không có mạng: dấu trang còn đủ; mật kh�
   const { email, status } = await a.state();
   assert.deepEqual([email, status], [EMAIL, 'synced']);
 });
-await test('đăng xuất: dấu trang còn trên máy; đăng nhập tài khoản khác thì hỏi trước khi gộp', async () => {
+const barOf = (w: Page) => w.evaluate(async () => (await window.webcrm.bookmarks.tree())[0]!.children.map((c) => c.title));
+await test('đăng xuất rồi người khác đăng nhập: có hồ sơ riêng, thanh dấu trang trống, không lẫn dữ liệu', async () => {
   await b.ui.getByRole('button', { name: 'Đăng xuất' }).click();
   await b.ui.getByRole('button', { name: 'Tạo tài khoản mới' }).click();
   assert.equal((await b.state()).email, null);
-  const count = (await b.titles()).length;
-  assert.ok(count >= 3);
-  await b.app.evaluate(({ dialog }) => void (dialog.showMessageBox = (async () => ({ response: 1, checkboxChecked: false })) as never));
+  const mine = await b.titles();
+  assert.ok(mine.length >= 3, 'dấu trang còn trên máy');
+  await b.answer(0);
   await b.ui.getByLabel('Email').fill(`khac-${EMAIL}`);
   await b.ui.getByLabel('Mật khẩu').fill(PASSWORD);
   await b.ui.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
-  await b.says('Đã hủy đăng nhập.');
-  assert.equal((await b.state()).email, null);
-  assert.equal((await b.titles()).length, count);
+  const other = await b.other();
+  assert.deepEqual(await barOf(other), []);
+  assert.deepEqual(await b.asked(), [], 'không hỏi gộp');
+  assert.deepEqual([(await b.state()).email, await b.titles()], [null, mine]);
+  await b.says(/trong cửa sổ riêng/);
+  assert.equal(await b.ui.getByLabel('Mật khẩu').inputValue(), '', 'không để lại mật khẩu trong ô');
+  await other.evaluate(async () => {
+    const [bar] = await window.webcrm.bookmarks.tree();
+    await window.webcrm.bookmarks.addPage({ url: 'https://nguoi-khac.example/', title: 'nguoi-khac' }, bar!.id);
+    await window.webcrm.sync.now();
+  });
+  // Chủ cũ đăng nhập lại từ cửa sổ của người kia thì về đúng hồ sơ của mình.
+  await other.evaluate(() => window.webcrm.sync.signOut());
+  assert.equal(await other.evaluate(([e, p]) => window.webcrm.sync.signIn(e!, p!), [EMAIL, PASSWORD]), 'elsewhere');
+  assert.equal((await b.state()).email, EMAIL);
+  assert.deepEqual([await b.titles(), await barOf(other)], [mine, ['nguoi-khac']]);
+  assert.equal((await b.ui.evaluate(() => window.webcrm.profiles.list())).length, 2);
+  await a.now();
+  assert.ok(!(await a.titles()).includes('nguoi-khac'));
 });
 await a.app.close();
 await b.app.close();
@@ -234,6 +264,23 @@ await test('máy chủ gắn sẵn trong bản cài: hiện thẳng ô đăng nh
   await c.onBar('tuoitre');
   assert.equal(await c.ui.getByText('Đổi máy chủ').count(), 0);
   await c.app.close();
+});
+await test('máy đang có dấu trang chưa thuộc ai: hỏi là của ai; của người khác thì để riêng, hủy thì không đổi gì', async () => {
+  const d = await new Machine('may-d', makeApp({ url: URL_, key: KEY })).start();
+  await d.add('cua-chu-may');
+  await d.open();
+  await d.answer(2);
+  await d.signIn();
+  await d.says('Đã hủy đăng nhập.');
+  assert.match((await d.asked())[0]!, /^1 dấu trang đang có trên máy này là của /);
+  assert.deepEqual([(await d.state()).email, await d.titles()], [null, ['cua-chu-may']]);
+  await d.answer(1);
+  await d.signIn();
+  const other = await d.other();
+  const titles = await barOf(other);
+  assert.ok(titles.includes('tuoitre') && !titles.includes('cua-chu-may'));
+  assert.deepEqual([(await d.state()).email, await d.titles()], [null, ['cua-chu-may']]);
+  await d.app.close();
 });
 fake?.close();
 console.log(`${passed} đạt, ${failed} lỗi`);

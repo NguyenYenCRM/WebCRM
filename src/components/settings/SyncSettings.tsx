@@ -38,7 +38,7 @@ function Account({ state }: { state: SyncState }) {
   const label = status === 'syncing' ? 'Đang đồng bộ…' : status === 'synced' ? `Đã đồng bộ lúc ${time}` : 'Chưa đồng bộ xong';
   return (
     <Card title="Tài khoản">
-      <Row label={state.email!} note="Đăng xuất không xóa dấu trang trên máy này.">
+      <Row label={state.email!} note="Hồ sơ này chỉ dành cho tài khoản này. Đăng xuất không xóa dấu trang trên máy; người khác đăng nhập sẽ có hồ sơ riêng.">
         <button type="button" className={BUTTON} disabled={leaving} onClick={() => { setLeaving(true); void window.webcrm.sync.signOut().finally(() => setLeaving(false)); }}>Đăng xuất</button>
       </Row>
       <div role="status">
@@ -58,7 +58,8 @@ function SignIn({ expired }: { expired: string | null }) {
   const [notice, setNotice] = useState('');
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     const email = String(data.get('email'));
     const password = String(data.get('password'));
     setBusy(true);
@@ -67,6 +68,10 @@ function SignIn({ expired }: { expired: string | null }) {
     const { signIn, signUp } = window.webcrm.sync;
     void (creating ? signUp(email, password) : signIn(email, password))
       .then((result) => {
+        if (result === 'elsewhere') {
+          form.reset();
+          setNotice(`Đã mở ${email} trong cửa sổ riêng. Dấu trang ở cửa sổ này không đổi.`);
+        }
         if (result !== 'confirm') return;
         setCreating(false);
         setNotice(`Đã gửi thư tới ${email}. Hãy bấm liên kết trong thư rồi đăng nhập ở đây.`);
@@ -75,7 +80,7 @@ function SignIn({ expired }: { expired: string | null }) {
       .finally(() => setBusy(false));
   };
   return (
-    <Card title={creating ? 'Tạo tài khoản' : 'Đăng nhập'} note="Dấu trang của hồ sơ này và của tài khoản được gộp lại, rồi hiện ngay trên thanh dấu trang.">
+    <Card title={creating ? 'Tạo tài khoản' : 'Đăng nhập'} note="Dấu trang của tài khoản hiện ngay trên thanh dấu trang. Mỗi tài khoản có hồ sơ riêng, không thấy dữ liệu của nhau.">
       <form onSubmit={submit} className="space-y-3 py-3">
         <Field name="email" label="Email" type="email" autoComplete="username" maxLength={320} />
         <Field name="password" label="Mật khẩu" type="password" autoComplete={creating ? 'new-password' : 'current-password'} minLength={creating ? 8 : 1} maxLength={72}

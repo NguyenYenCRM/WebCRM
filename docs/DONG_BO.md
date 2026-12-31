@@ -1,6 +1,12 @@
 # Đăng nhập và đồng bộ dấu trang
 
-Mỗi hồ sơ đăng nhập một tài khoản email. Dấu trang và thư mục được gộp với tài khoản rồi hiện ngay trên thanh dấu trang. Dấu trang luôn nằm trên máy, nên không có mạng hay máy chủ tạm dừng thì vẫn dùng bình thường; thay đổi được giữ lại và gửi sau.
+Mỗi hồ sơ thuộc về một tài khoản email. Dấu trang và thư mục được gộp với tài khoản rồi hiện ngay trên thanh dấu trang. Dấu trang luôn nằm trên máy, nên không có mạng hay máy chủ tạm dừng thì vẫn dùng bình thường; thay đổi được giữ lại và gửi sau.
+
+## Nhiều người dùng chung một máy
+
+- Hồ sơ đã gắn với một tài khoản thì giữ nguyên cho tài khoản đó, kể cả sau khi đăng xuất. Người khác đăng nhập thì WebCRM mở hồ sơ riêng của họ (tạo mới nếu chưa có) trong một cửa sổ khác: dấu trang, lịch sử, cookie, tab, tiện ích đều tách hẳn.
+- Hồ sơ chưa gắn với tài khoản nào mà đã có dấu trang thì WebCRM hỏi chúng là của ai. "Của tôi" thì gộp vào tài khoản, "Của người khác" thì mở hồ sơ riêng.
+- Hồ sơ không có mật khẩu: ai ngồi vào cùng tài khoản Windows hay macOS đều mở được mọi hồ sơ. Muốn kín hẳn thì mỗi người dùng một tài khoản của hệ điều hành.
 
 ## Dựng máy chủ (làm một lần)
 

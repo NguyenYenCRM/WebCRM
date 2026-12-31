@@ -24,6 +24,16 @@ export async function confirm(window: BaseWindow, message: string, detail: strin
   return response === 0;
 }
 
+/** Hồ sơ có dấu trang chưa thuộc tài khoản nào: hỏi chúng là của ai trước khi gửi vào tài khoản vừa đăng nhập. */
+export async function askOwner(window: BaseWindow, email: string, count: number): Promise<'mine' | 'other' | null> {
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'question', message: `${count} dấu trang đang có trên máy này là của ${email}?`,
+    detail: 'Nếu là của bạn, chúng được gộp vào tài khoản. Nếu là của người khác, WebCRM mở một hồ sơ riêng cho bạn: dấu trang, lịch sử và đăng nhập website của hai người tách hẳn nhau.',
+    buttons: ['Của tôi, gộp vào tài khoản', 'Của người khác, mở hồ sơ riêng', 'Hủy'], defaultId: 2, cancelId: 2, noLink: true
+  });
+  return response === 0 ? 'mine' : response === 1 ? 'other' : null;
+}
+
 export async function importBookmarks(window: BaseWindow, { store }: ProfileContext): Promise<string | null> {
   const { canceled, filePaths } = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: HTML_FILTER });
   const file = filePaths[0];

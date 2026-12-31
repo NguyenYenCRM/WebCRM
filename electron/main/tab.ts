@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { dialog, nativeImage, WebContentsView, type BaseWindow, type NavigationEntry, type Session, type WebContents, type WebPreferences } from 'electron';
+import { dialog, WebContentsView, type BaseWindow, type NavigationEntry, type Session, type WebContents, type WebPreferences } from 'electron';
 import type { InternalPage, Notice, TabError, TabState } from '../../shared/types';
 import type { ClosedTab, ProfileContext } from './data-port';
 import { decideNavigation, httpFallback, isWebUrl, type Target } from './navigation-manager';
 import { INTERNAL_TITLES, internalPage, NEW_TAB_URL } from './internal-pages';
 import { nextZoom } from './page-tools';
+import { fetchIcon } from './site-icon';
 import { isPdfContent, isPdfViewer, showsPdf, zoomPdf } from './pdf-viewer';
 import { decisionFor, webOrigin } from './permission-manager';
 import { allEntries, restoreEntries } from './tab-history';
 
-const FAVICON_MAX_BYTES = 256 * 1024;
 const USER_ACTIVATION_MS = 5000;
 const UNLOAD_TIMEOUT_MS = 3000;
 const ERR_ABORTED = -3;
@@ -394,7 +394,7 @@ export class Tab {
   private async fetchFavicon(urls: string[]): Promise<void> {
     const request = ++this.faviconRequest;
     for (const url of urls.slice(0, 4)) {
-      const icon = await this.readIcon(url).catch(() => null);
+      const icon = await fetchIcon(this.host.session, url);
       if (request !== this.faviconRequest || this.destroyed) return;
       if (icon) {
         this.favicon = icon;
@@ -404,19 +404,5 @@ export class Tab {
         return;
       }
     }
-  }
-
-  private async readIcon(url: string): Promise<string | null> {
-    if (/^data:image\/[a-z.+-]+[;,]/i.test(url)) return url.length <= FAVICON_MAX_BYTES ? url : null;
-    if (!isWebUrl(url)) return null;
-    const response = await this.host.session.fetch(url, { signal: AbortSignal.timeout(10_000) });
-    const type = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
-    if (!response.ok || Number(response.headers.get('content-length') ?? 0) > FAVICON_MAX_BYTES) return null;
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length === 0 || bytes.length > FAVICON_MAX_BYTES) return null;
-    if (/^image\/[a-z0-9.+-]+$/.test(type)) return `data:${type};base64,${bytes.toString('base64')}`;
-    // Máy chủ khai sai kiểu: chỉ nhận nếu giải mã được thành ảnh.
-    const image = nativeImage.createFromBuffer(bytes);
-    return image.isEmpty() ? null : image.toDataURL();
   }
 }

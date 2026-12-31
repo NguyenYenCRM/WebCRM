@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, safeStorage, session } from 'electron';
 import type { LibraryTopic } from '../../shared/library';
-import type { SyncState } from '../../shared/sync/api';
+import type { SignInResult, SyncState } from '../../shared/sync/api';
 import { SyncBusyError, syncOnce } from '../../shared/sync/engine';
 import { parseServer, SupabaseClient, SyncError, type AuthSession, type ServerConfig } from '../../shared/sync/supabase';
 import type { ProfileStore } from '../database';
@@ -26,6 +26,16 @@ function builtinServer(): ServerConfig | null {
     return null;
   }
 }
+
+export interface Newcomer {
+  email: string;
+  /** Tài khoản, dạng dùng để so với SyncRepository.account(). */
+  account: string;
+  /** Hồ sơ này đã thuộc về một tài khoản khác. */
+  taken: boolean;
+}
+/** Chọn hồ sơ cho một tài khoản chưa gắn với hồ sơ đang mở; null là hủy đăng nhập. */
+export type ChoosePlace = (newcomer: Newcomer) => Promise<ProfileSync | null>;
 
 /** Mỗi hồ sơ đăng nhập và đồng bộ riêng. Phiên riêng tư không bao giờ có ở đây. */
 export class SyncManager {
@@ -94,17 +104,15 @@ export class ProfileSync {
     };
   }
 
-  async signIn(email: string, password: string, mayMerge: (email: string) => Promise<boolean>): Promise<void> {
+  async signIn(email: string, password: string, choose: ChoosePlace): Promise<SignInResult> {
     const client = this.client();
-    await this.begin(client, await client.signIn(email, password), mayMerge);
+    return this.begin(client, await client.signIn(email, password), choose);
   }
 
-  async signUp(email: string, password: string, mayMerge: (email: string) => Promise<boolean>): Promise<'signed-in' | 'confirm'> {
+  async signUp(email: string, password: string, choose: ChoosePlace): Promise<SignInResult | 'confirm'> {
     const client = this.client();
     const auth = await client.signUp(email, password);
-    if (!auth) return 'confirm';
-    await this.begin(client, auth, mayMerge);
-    return 'signed-in';
+    return auth ? this.begin(client, auth, choose) : 'confirm';
   }
 
   /** Dấu trang trên máy vẫn còn. Sổ ghi nhớ cũng còn, để đăng nhập lại cùng tài khoản thì gộp đúng. */
@@ -191,16 +199,33 @@ export class ProfileSync {
     }
   }
 
-  private async begin(client: SupabaseClient, auth: AuthSession, mayMerge: (email: string) => Promise<boolean>): Promise<void> {
+  /** Một hồ sơ chỉ thuộc về một tài khoản: dấu trang của hai tài khoản không bao giờ nằm chung một chỗ. */
+  private async begin(client: SupabaseClient, auth: AuthSession, choose: ChoosePlace): Promise<SignInResult> {
     const account = `${client.config.url}#${auth.userId}`;
-    const { sync } = this.store;
-    const previous = sync.account();
-    if (previous !== null && previous !== account && !(await mayMerge(auth.email))) {
+    const current = this.store.sync.account();
+    let place: ProfileSync | null = this;
+    if (current !== account) {
+      try {
+        place = await choose({ email: auth.email, account, taken: current !== null });
+      } catch (error) {
+        await client.signOut(auth).catch(() => undefined);
+        throw error;
+      }
+    }
+    if (!place || place.disposed) {
       await client.signOut(auth).catch(() => undefined);
       throw new Error('Đã hủy đăng nhập.');
     }
-    if (this.disposed) return;
-    sync.link(account);
+    await place.accept(client.config, account, auth);
+    return place === this ? 'signed-in' : 'elsewhere';
+  }
+
+  private async accept(server: ServerConfig, account: string, auth: AuthSession): Promise<void> {
+    if (!this.builtin) {
+      this.server = server;
+      this.store.settings.set(SERVER_KEY, server);
+    }
+    this.store.sync.link(account);
     this.keep(auth);
     this.lastSyncedAt = null;
     await this.run();

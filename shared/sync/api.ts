@@ -15,12 +15,15 @@ export interface SyncState {
   error: string | null;
 }
 
+/** `elsewhere`: tài khoản được mở trong cửa sổ của hồ sơ riêng, hồ sơ này giữ nguyên. */
+export type SignInResult = 'signed-in' | 'elsewhere';
+
 export interface SyncApi {
   sync: {
     state(): Promise<SyncState>;
-    signIn(email: string, password: string): Promise<void>;
+    signIn(email: string, password: string): Promise<SignInResult>;
     /** `confirm`: phải bấm liên kết trong thư rồi mới đăng nhập được. */
-    signUp(email: string, password: string): Promise<'signed-in' | 'confirm'>;
+    signUp(email: string, password: string): Promise<SignInResult | 'confirm'>;
     signOut(): Promise<void>;
     now(): Promise<void>;
     /** Địa chỉ rỗng để gỡ máy chủ. */

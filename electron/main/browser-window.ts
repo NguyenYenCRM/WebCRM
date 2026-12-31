@@ -8,10 +8,11 @@ import { NO_EXTENSIONS, storeId, type Anchor, type ExtensionsState } from '../..
 import type { UpdateState } from '../../shared/update-api';
 import type { PreferenceKey } from '../../shared/settings';
 import type { ContentInsets, Notice, WindowState } from '../../shared/types';
+import { applyIcon } from './bookmark-icons';
 import type { ProfileContext, SavedWindow } from './data-port';
 import { SETTINGS_URL } from './internal-pages';
 import type { MediaService } from './media/media-service';
-import { popupMainMenu, popupPageMenu, popupTabMenu } from './menu';
+import { popupMainMenu, popupPageMenu, popupTabMenu, popupUiMenu } from './menu';
 import { rememberIcon } from './new-tab-data';
 import { choosePdfs, printPage, savePdf } from './page-tools';
 import { isWebUrl, resolveTarget } from './navigation-manager';
@@ -116,6 +117,7 @@ export class BrowserWindowController implements TabHost {
       if (!this.window.isDestroyed()) this.ui.webContents.reload();
     });
     this.bindShortcuts(this.ui.webContents);
+    this.ui.webContents.on('context-menu', (_e, params) => void popupUiMenu(this, params, this.areaAt(params.x, params.y)));
     void this.ui.webContents.loadURL(profile.isPrivate ? `${UI_URL}?private` : UI_URL);
 
     this.tabs = new TabManager(this, {
@@ -207,6 +209,15 @@ export class BrowserWindowController implements TabHost {
       tab.view.setBounds(bounds);
       tab.view.setVisible(visible);
     }
+  }
+
+  /** Phần của giao diện nằm ở điểm này: khung phía trên, trang tab mới, hoặc chỗ khác. */
+  private areaAt(x: number, y: number): 'top' | 'newtab' | 'other' {
+    const { top, left, right, bottom } = this.insets;
+    if (y < top) return 'top';
+    const { width, height } = this.ui.getBounds();
+    const inPage = x >= left && x < width - right && y < height - bottom;
+    return inPage && !this.overlay && this.tabs.activeTab?.page === 'newtab' ? 'newtab' : 'other';
   }
 
   setInsets(insets: ContentInsets): void {
@@ -381,10 +392,7 @@ export class BrowserWindowController implements TabHost {
     // Cửa sổ riêng tư không được để lại dấu vết trong dấu trang chung.
     if (this.profile.isPrivate) return;
     rememberIcon(this.profile, url, icon);
-    const { bookmarks } = this.profile.store;
-    const outdated = bookmarks.findByUrl(url).filter((b) => b.faviconUrl !== icon);
-    for (const { id } of outdated) bookmarks.update(id, { faviconUrl: icon });
-    if (outdated.length) this.libraryChanged('bookmarks');
+    if (applyIcon(this.profile, url, icon)) this.libraryChanged('bookmarks');
   }
 
   closeIfBlank(contents: WebContents): void {
@@ -620,7 +628,7 @@ export class BrowserWindowController implements TabHost {
   attachPageHandlers(tab: Tab): void {
     this.bindShortcuts(tab.contents);
     this.services.media.detector.watch(tab.contents, () => this.push());
-    tab.contents.on('context-menu', (_e, params) => popupPageMenu(this, tab, params));
+    tab.contents.on('context-menu', (_e, params) => void popupPageMenu(this, tab, params));
   }
 
   onTabChanged(tab: Tab): void {

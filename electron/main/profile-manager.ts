@@ -93,6 +93,11 @@ export class ProfileManager {
     if (!profile.isPrivate) this.data.profiles.touch(profile.id);
   }
 
+  /** Hồ sơ trên máy này đã gắn với tài khoản đồng bộ, kể cả khi đã đăng xuất. */
+  ownedBy(account: string): string | null {
+    return this.data.profiles.list().find(({ id }) => this.data.forProfile(id).sync.account() === account)?.id ?? null;
+  }
+
   create(name: string, avatar: Avatar): ProfileContext {
     return this.get(this.data.profiles.create({ name, avatar }).id);
   }
