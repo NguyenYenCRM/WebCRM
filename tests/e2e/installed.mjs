@@ -39,6 +39,10 @@ async function until(what, probe, ms = 20_000) {
 function diagnose(pid) {
   if (process.platform !== 'darwin') return;
   try {
+    shoot('treo');
+    console.log('Chữ trên màn hình:\n' + execFileSync('swift', ['tests/e2e/doc-chu.swift', resolve(shots, 'treo.png')], { encoding: 'utf8' }));
+  } catch (error) { console.log(`Không đọc được màn hình: ${error.message}`); }
+  try {
     const text = execFileSync('sample', [String(pid), '2'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1e8 });
     console.log(text.split('\n').slice(0, 90).join('\n'));
     console.log(execFileSync('ps', ['-axo', 'pid,ppid,etime,command'], { encoding: 'utf8' }).split('\n').filter((line) => /WebCRM|SecurityAgent|CoreServicesUIAgent/.test(line)).join('\n'));
@@ -55,7 +59,7 @@ async function open(port) {
   const target = await until('cửa sổ WebCRM', async () => {
     const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
     return pages.find((page) => page.url.startsWith('webcrm://ui'));
-  }, 120_000).catch((error) => {
+  }, Number(process.env.WEBCRM_CHO_MO ?? 120) * 1000).catch((error) => {
     if (!exit) diagnose(child.pid);
     throw new Error(`${error.message}; ứng dụng ${exit ? `đã thoát: ${exit}` : 'vẫn đang chạy'}`);
   });
