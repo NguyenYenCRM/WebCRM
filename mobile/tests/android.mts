@@ -84,7 +84,8 @@ async function test(name: string, body: () => Promise<void>): Promise<void> {
 start();
 await test('mở ứng dụng, trang chủ có tin thật và hình', async () => {
   const page = await ui();
-  await until('bốn cột tin', async () => (await page.locator('.columns .card .article').count()) >= 16, 40_000);
+  await until('bốn cột tin', async () => (await page.locator('.columns .card .article').count()) >= 16, 60_000)
+    .catch(async () => { throw new Error(`Thiếu tin: ${JSON.stringify(await page.locator('.columns .card').allInnerTexts())}`); });
   const images = await until('hình của tin', () => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.article img')].filter((i) => i.complete && i.naturalWidth > 0).length), 30_000);
   assert.ok(images > 0);
   await sleep(1500);

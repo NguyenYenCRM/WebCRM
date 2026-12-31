@@ -45,6 +45,9 @@ function fakeNative(options: { platform: string; state: string | null; launchUrl
         if (method === 'fetchText') result = { ok: false, status: 503, text: '' };
         if (method === 'fetchText' && String(args['url']).includes('/complete/search')) result = { ok: true, status: 200, text: '["x",["lịch phụng vụ 2027","lịch công giáo"]]' };
         if (method === 'fetchText' && String(args['url']).endsWith('.rss')) result = { ok: true, status: 200, text: `<rss>${[1, 2, 3, 4, 5, 6].map((n) => `<item><title>Tin ${n} ${args['url']}</title><link>https://bao.vn/${n}?${args['url']}</link><pubDate>${new Date(Date.now() - n * 3.6e6).toUTCString()}</pubDate></item>`).join('')}</rss>` };
+        const news = method === 'fetchText' && /rss|feed/.test(String(args['url']));
+        if (news && w['offline']) result = { ok: false, status: 0, text: '' };
+        if (news && w['hang'] && String(args['url']).includes('vnexpress')) return;
         answer({ id, result });
         if (method === 'tabOpen' || method === 'tabLoad') page(args['id'], args['url']);
       }
@@ -97,6 +100,18 @@ await test('trang chủ có bốn cột tin và không hiện khung web', PHONE,
   await page.getByText(/^Tin 1 .*the-gioi/).first().waitFor();
   assert.equal((await last(page, 'tabShow'))['id'], null);
   await shot(page, 'trang-chu');
+});
+await test('một nguồn tin treo thì các nguồn khác vẫn hiện ngay', PHONE, async (page) => {
+  await page.addInitScript(() => { (window as unknown as Record<string, unknown>)['hang'] = true; });
+  await page.reload();
+  await page.getByText(/^Tin 1 .*tuoitre.*the-gioi/).first().waitFor();
+});
+await test('mở lúc chưa có mạng thì tự lấy lại tin', PHONE, async (page) => {
+  await page.addInitScript(() => { (window as unknown as Record<string, unknown>)['offline'] = true; });
+  await page.reload();
+  await page.getByText(/Chưa lấy được tin/).first().waitFor();
+  await page.evaluate(() => { (window as unknown as Record<string, unknown>)['offline'] = false; });
+  await page.getByText(/^Tin 1 .*the-gioi/).first().waitFor({ timeout: 9000 });
 });
 await test('gõ địa chỉ thì mở trang, gõ chữ thì tìm; khung web nằm đúng giữa hai thanh', PHONE, async (page) => {
   await open(page, 'vatican.va');

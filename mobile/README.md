@@ -31,4 +31,4 @@ Tab, tab riêng tư (cookie riêng, bị xóa khi đóng tab riêng tư cuối c
 
 `tests/android.mts` và `ios/WebCRMUITests` chạy ứng dụng thật trên máy giả lập với website của `tests/site-server.mjs`. GitHub chạy cả hai trong `.github/workflows/mobile.yml`.
 
-Kết quả ngày 31/12/2026: iPhone 17 giả lập (iOS 26) đạt 6/6 bài; iPad giả lập chạy tới bài thứ 5 thì lượt chạy bị dừng, chưa có kết quả cuối. Android 16 giả lập đạt 13/15 bước; hai bước hỏng do chữ gõ tự động vào thanh địa chỉ bị mất, nên nút Quay lại sau khi bấm liên kết và liên kết tự mở tab mới chưa được xác nhận trên Android. Chưa thử trên máy thật.
+Kết quả từng lần chạy nằm ở mục Checks của đề xuất trên GitHub. Chưa thử trên máy thật.
