@@ -156,6 +156,11 @@ jobs:
           xcodebuild build-for-testing -quiet -project mobile/ios/WebCRM.xcodeproj -scheme WebCRM -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/gia-lap"
           xcrun simctl boot "$DEVICE" || true
           xcrun simctl bootstatus "$DEVICE" -b > /dev/null
+          # Mở ứng dụng một lần trước khi thử: lần mở đầu trên máy vừa khởi động còn phải nạp WebKit, có khi quá giờ của XCTest.
+          xcrun simctl install "$DEVICE" "$RUNNER_TEMP/gia-lap/Build/Products/Debug-iphonesimulator/WebCRM.app"
+          xcrun simctl launch "$DEVICE" io.github.nguyenyencrm.webcrm
+          sleep 30
+          xcrun simctl terminate "$DEVICE" io.github.nguyenyencrm.webcrm
           result=0
           xcodebuild test-without-building -project mobile/ios/WebCRM.xcodeproj -scheme WebCRM -destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath "$RUNNER_TEMP/gia-lap" > test.log 2>&1 || result=1
           grep -E "Test Case.*(passed|failed)|error:|TEST (EXECUTE )?(SUCCEEDED|FAILED)" test.log || tail -50 test.log
