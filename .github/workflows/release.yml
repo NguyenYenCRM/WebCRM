@@ -1,12 +1,14 @@
-# Đẩy một thẻ phiên bản (ví dụ v0.7.0) thì GitHub tự tạo bộ cài cho mọi hệ máy và một bản phát hành nháp.
+# Chạy tay: Actions > Phát hành > Run workflow. GitHub tạo bộ cài cho mọi hệ máy, mở thử, rồi lập bản phát hành nháp.
 # Bản nháp chỉ tới người dùng sau khi bạn bấm Publish. Hướng dẫn: docs/PHAT_HANH.md
 name: Phát hành
-# Chạy tay (workflow_dispatch) hoặc trong pull request thì chỉ tạo và mở thử bộ cài, không tạo bản phát hành.
 on:
-  push:
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      ban_nhap:
+        description: Lập bản phát hành nháp (bỏ chọn nếu chỉ muốn thử)
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -94,13 +96,12 @@ jobs:
           retention-days: 7
   release:
     needs: [build, mo-thu-mac]
-    if: github.ref_type == 'tag'
+    if: inputs.ban_nhap
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
-      # Bộ cài đặt ở kho khác thì cần khóa RELEASE_TOKEN có quyền ghi vào kho đó.
-      GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -109,8 +110,7 @@ jobs:
       - name: Tạo bản phát hành nháp
         run: |
           version=$(node -p "require('./package.json').version")
-          repository=$(node -p "require('./package.json').updateRepository")
-          test "$GITHUB_REF_NAME" = "v$version" || { echo "Thẻ $GITHUB_REF_NAME khác phiên bản $version trong package.json"; exit 1; }
-          test -n "$repository" || { echo "Chưa điền updateRepository trong package.json"; exit 1; }
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Đã có bản $version trong Releases. Tăng version trong package.json, hoặc xóa bản nháp cũ rồi chạy lại."; exit 1; fi
           for name in Windows-Setup.exe Mac.zip Mac-Catalina-den-Monterey.zip Ubuntu.deb; do test -f "files/WebCRM-$version-$name"; done
-          gh release create "v$version" files/WebCRM-"$version"-* --repo "$repository" --draft --title "WebCRM $version" --notes "Bản $version"
+          # Thẻ v<phiên bản> được GitHub tạo ở đúng bản mã này khi bạn bấm Publish.
+          gh release create "v$version" files/WebCRM-"$version"-* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "WebCRM $version" --notes "Bản $version"

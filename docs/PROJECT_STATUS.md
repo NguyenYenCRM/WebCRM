@@ -54,22 +54,22 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Trang tab mới có bốn cột tin RSS dưới ô tìm kiếm: Giáo hội, Việt Nam, Quốc tế, Sức khỏe. Nguồn khai báo trong `electron/main/news.ts`. Main tải tin bằng session riêng trong bộ nhớ, không cookie, giữ 15 phút, chỉ chuyển chữ thuần và liên kết http(s) cho giao diện. Nguồn lỗi thì giữ tin cũ và ghi tên nguồn. Tắt được trong Cài đặt, Trang tab mới; cửa sổ riêng tư không có. Đã chạy với tin thật từ cả 11 địa chỉ RSS ngày 31/12/2026.
 - Bản 0.7.1: mỗi tin có hình. Hình lấy từ RSS, nếu RSS không có thì lấy hình đại diện của trang bài viết. Main tải hộ hình (https, tên miền công khai, không SVG, tối đa 5 MB, không cookie) và đưa cho giao diện qua `webcrm://ui/news-image/`. Đã thử với tin thật ngày 31/12/2026: 80/80 tin có hình.
 - Cập nhật qua GitHub Releases: `electron/main/updater.ts`, `shared/update.ts`, `src/components/settings/AboutSettings.tsx`. Kho đang đặt là `NguyenYenCRM/WebCRM`. Mới thử với GitHub giả lập, chưa thử với kho thật; bước Windows tự chạy bộ cài chưa được thử.
-- Quy trình phát hành `.github/workflows/release.yml` và `docs/PHAT_HANH.md`, chưa chạy lần nào trên GitHub.
+- Quy trình phát hành `.github/workflows/release.yml` và `docs/PHAT_HANH.md`, chạy trên GitHub từ ngày 31/12/2026.
 
 ## Kết quả kiểm thử (Linux, Electron 45.8.3)
 
-- Bộ cài `.exe`: cài, tạo lối tắt và gỡ đều được trong Wine (đã bỏ PowerShell giả của Wine). WebCRM không mở được trong Wine, và bản Electron gốc cũng vậy, nên chưa biết kết quả trên Windows.
+- Bộ cài `.exe`: cài, tạo lối tắt và gỡ đều được trong Wine (đã bỏ PowerShell giả của Wine). WebCRM không mở được trong Wine, và bản Electron gốc cũng vậy; trên Windows thật của GitHub thì cài và mở được.
 - Bản đóng gói cho Linux với cùng cấu hình: mở được, vào được website, nhớ tab, cookie trên đĩa không ở dạng chữ thường.
-- Bản Mac: mọi file chạy có đủ hai loại chip, chữ ký tạm và mã niêm phong khớp, giữ đúng liên kết và quyền chạy file; chưa mở được vì không có máy Mac.
+- Bản Mac: mở được trên macOS 26 (chip Apple) và macOS 15 (chip Intel) của GitHub.
 - Bản cho Mac cũ: chạy cùng mã trên Electron 32 cho Linux, 104 bước thử đạt (đã điều chỉnh phần Electron 32 không có), 31 kiểm thử dữ liệu đạt trên better-sqlite3.
-- Bộ cài `.deb`: cài, mở, vào website, nhớ tab và gỡ được trên Ubuntu 24.04. Chưa thử 22.04.
+- Bộ cài `.deb`: cài, mở, vào website, nhớ tab và gỡ được trên Ubuntu 24.04; trên 22.04 cài và mở được (máy của GitHub).
 - Unit test: 119 đạt. Kiểm tra kiểu: không lỗi.
 - Thử tự động trên ứng dụng thật: 104 đạt trên Electron 45 và cả trên Electron 32 (7 về cập nhật, 8 về tin RSS, 30 về tab và điều hướng, 18 về dấu trang, lịch sử, tải xuống, 20 về hồ sơ, cửa sổ riêng tư, quyền và xóa dữ liệu, 21 về cài đặt, trang tab mới và công cụ trang), với website chạy trên máy cục bộ.
 - Thử bằng chuột và bàn phím thật của hệ điều hành: kéo cửa sổ, phóng to, khôi phục, đổi kích thước, gõ địa chỉ, toàn màn hình, lưu dấu trang bằng phím và kéo dấu trang vào thư mục, bấm Cho phép camera, mở cửa sổ riêng tư từ menu hồ sơ, Ctrl+F, Ctrl và lăn chuột, F11, F12.
 
 ## Chưa kiểm chứng
 
-- Chưa cài và chạy trên Windows hoặc macOS thật: cảnh báo khi mở lần đầu, lời hỏi Chuỗi khóa của Mac, nút đèn giao thông, phím Cmd, thanh menu macOS, viền cửa sổ Windows, bộ gõ tiếng Việt.
+- GitHub đã cài và mở bản 0.7.1 trên Windows và macOS thật (mở, tin mới, vào website, lịch sử, mở lại tab). Chưa có người thử bằng tay trên hai hệ này: cảnh báo khi mở lần đầu, lời hỏi Chuỗi khóa của Mac, nút đèn giao thông, phím Cmd, thanh menu macOS, viền cửa sổ Windows, bộ gõ tiếng Việt.
 - Camera và micrô được thử bằng thiết bị giả của Chromium. Lời hỏi quyền camera, micrô của macOS chưa được thử.
 - Vị trí: đã thử hỏi và từ chối, chưa thử lấy được tọa độ thật. Trên Windows và Mac có thể cần dịch vụ định vị của hệ điều hành hoặc khóa API.
 - Thông báo: đã thử cấp quyền, chưa thấy thông báo hiện trên Windows và Mac thật.
