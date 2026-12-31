@@ -99,18 +99,46 @@ jobs:
           path: anh-chup
           if-no-files-found: ignore
           retention-days: 7
+  # Các chức năng khó hỏng giống nhau trên mọi hệ máy, thử lại trên Windows và Mac thật.
+  thu-chuc-nang:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Cài ffmpeg để tạo video mẫu
+        shell: bash
+        run: if [ "$RUNNER_OS" = Windows ]; then choco install ffmpeg -y --no-progress; else brew install --quiet ffmpeg; fi
+      - run: npm ci
+      - run: npx electron-vite build
+      - run: node tests/e2e/pdf.mts
+        if: '!cancelled()'
+      - run: node tests/e2e/sync.mts
+        if: '!cancelled()'
+      - run: node tests/e2e/extensions.mts
+        if: '!cancelled()'
+      - run: node tests/e2e/media.mts
+        if: '!cancelled()'
   dien-thoai:
     if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/mobile.yml
     secrets: inherit
   release:
-    needs: [build, mo-thu-mac, dien-thoai]
-    if: inputs.ban_nhap
+    needs: [build, mo-thu-mac, thu-chuc-nang, dien-thoai]
+    # Phần điện thoại hỏng hoặc chưa có khóa ký thì vẫn ra bản cho máy tính, chỉ không kèm ba file điện thoại.
+    if: ${{ !cancelled() && inputs.ban_nhap && needs.build.result == 'success' && needs.mo-thu-mac.result == 'success' && needs.thu-chuc-nang.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
+      PHONE: ${{ needs.dien-thoai.result == 'success' && 'Android.apk iPhone-iPad-Xcode.zip iPhone-iPad-chua-ky.ipa' || '' }}
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -118,16 +146,17 @@ jobs:
         with: { path: files, merge-multiple: true, pattern: '{windows,mac,mac-cu,ubuntu}' }
       # Ba file điện thoại được lưu nguyên dạng; .apk, .ipa và .zip không được giải nén ra.
       - uses: actions/download-artifact@v8
+        if: needs.dien-thoai.result == 'success'
         with: { path: files, merge-multiple: true, pattern: 'WebCRM-*', skip-decompress: true }
       - name: Tạo bản phát hành nháp
         run: |
           version=$(node -p "require('./package.json').version")
-          for name in Windows-Setup.exe Mac.dmg Mac.zip Mac-Catalina-den-Monterey.dmg Mac-Catalina-den-Monterey.zip Ubuntu.deb Android.apk iPhone-iPad-Xcode.zip iPhone-iPad-chua-ky.ipa; do test -f "files/WebCRM-$version-$name"; done
+          for name in Windows-Setup.exe Mac.dmg Mac.zip Mac-Catalina-den-Monterey.dmg Mac-Catalina-den-Monterey.zip Ubuntu.deb $PHONE; do test -f "files/WebCRM-$version-$name"; done
           draft=$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || echo none)
           # Thẻ v<phiên bản> được GitHub tạo ở đúng bản mã này khi bạn bấm Publish.
           case "$draft" in
-            none) gh release create "v$version" files/WebCRM-"$version"-* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "WebCRM $version" --notes "Bản $version" ;;
+            none) gh release create "v$version" files/WebCRM-"$version"-* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "WebCRM $version" --notes-file docs/GHI_CHU_BAN_MOI.md ;;
             true) gh release upload "v$version" files/WebCRM-"$version"-* --repo "$GITHUB_REPOSITORY" --clobber
-                  gh release edit "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft ;;
+                  gh release edit "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --notes-file docs/GHI_CHU_BAN_MOI.md --draft ;;
             *) echo "Bản $version đã được phát hành. Tăng version trong package.json rồi chạy lại."; exit 1 ;;
           esac

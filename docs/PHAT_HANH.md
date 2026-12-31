@@ -21,11 +21,11 @@ Không đổi các tên này, vì bản đang cài trên máy người dùng tì
 
 ## Khóa ký Android
 
-Android chỉ cho cài đè khi bản mới được ký bằng cùng một khóa. Khóa nằm ở secret `ANDROID_SIGNING_KEY` của kho (Settings > Secrets and variables > Actions), là file PKCS12 đổi sang base64. Giữ một bản sao ở nơi riêng tư, không đưa vào kho mã. Thiếu secret này thì quy trình phát hành dừng lại.
+Android chỉ cho cài đè khi bản mới được ký bằng cùng một khóa. Khóa nằm ở secret `ANDROID_SIGNING_KEY` của kho (Settings > Secrets and variables > Actions), là file PKCS12 đổi sang base64. Giữ một bản sao ở nơi riêng tư, không đưa vào kho mã. Thiếu secret này thì bản phát hành chỉ có file cho máy tính.
 
 ## Ra bản mới
 
-1. Tăng `version` trong `package.json` (chạy `npm version 0.9.0 --no-git-tag-version`), và `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` trong `mobile/ios/WebCRM.xcodeproj/project.pbxproj` (0.9.0 là 900), rồi đưa thay đổi lên GitHub.
+1. Tăng `version` trong `package.json` (chạy `npm version 0.9.0 --no-git-tag-version`), và `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` trong `mobile/ios/WebCRM.xcodeproj/project.pbxproj` (0.9.0 là 900), rồi đưa thay đổi lên GitHub.  Viết lại `docs/GHI_CHU_BAN_MOI.md`: đây là ghi chú người dùng đọc trong ứng dụng khi có bản mới.
 2. Trên trang kho, mở **Actions > Phát hành > Run workflow** và bấm nút xanh.
 3. GitHub chạy `.github/workflows/release.yml`: kiểm thử, tạo bộ cài trên máy Windows, Mac và Ubuntu, cài và mở thử từng bản (`tests/e2e/installed.mjs`, ảnh chụp nằm trong mục Artifacts của lần chạy), rồi lập bản phát hành **nháp**. Mất khoảng 10 phút, lâu hơn khi GitHub thiếu máy Mac.
 4. Mở mục Releases, sửa phần ghi chú (người dùng đọc được trong ứng dụng), thử bộ cài, rồi bấm **Publish release**. Từ lúc này WebCRM trên các máy mới thấy bản mới.
