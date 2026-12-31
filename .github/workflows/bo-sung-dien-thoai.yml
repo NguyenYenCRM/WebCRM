@@ -1,0 +1,40 @@
+# Thêm ba file điện thoại vào một bản đã công bố mà chưa có chúng. Chỉ thêm, không thay file nào đang có.
+# Lấy đúng file mà một lượt "Phát hành" đã tạo và thử đạt. Số lượt chạy nằm ở cuối địa chỉ trang của lượt đó.
+name: Bổ sung file điện thoại
+on:
+  workflow_dispatch:
+    inputs:
+      luot_chay:
+        description: Số của lượt "Phát hành" có phần điện thoại đã đạt
+        required: true
+permissions:
+  actions: read
+  contents: write
+jobs:
+  them:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ inputs.luot_chay }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Kiểm tra lượt chạy
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "Số lượt chạy không hợp lệ"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | select(.name | startswith("dien-thoai /")) | "\(.name): \(.conclusion)"' | tee jobs.txt
+          test "$(grep -c . jobs.txt)" -ge 5
+          ! grep -v ': success$' jobs.txt || { echo "Phần điện thoại của lượt này chưa đạt"; exit 1; }
+          version=$(node -p "require('./package.json').version")
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .head_sha)
+          # Mã ứng dụng phải y hệt bản đã công bố; chỉ bài thử và quy trình được khác.
+          git diff --quiet "v$version" "$commit" -- . ':!.github' ':!docs' ':!tests' ':!mobile/tests' ':!mobile/ios/WebCRMUITests' || { echo "Mã của lượt này khác bản $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v8
+        with: { path: files, merge-multiple: true, pattern: 'WebCRM-*', skip-decompress: true, run-id: '${{ inputs.luot_chay }}', github-token: '${{ github.token }}' }
+      - name: Thêm file
+        run: |
+          set -- "files/WebCRM-$version-Android.apk" "files/WebCRM-$version-iPhone-iPad-Xcode.zip" "files/WebCRM-$version-iPhone-iPad-chua-ky.ipa"
+          for file; do test -s "$file"; done
+          gh release upload "v$version" "$@" --repo "$GITHUB_REPOSITORY"
