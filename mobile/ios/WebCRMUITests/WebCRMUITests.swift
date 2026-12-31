@@ -19,16 +19,23 @@ final class WebCRMUITests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(folder)/\(tablet ? "ipad" : "iphone")-\(name).png"))
     }
 
+    /// Những gì đang hiện, để đọc được trong nhật ký khi một bước hỏng.
+    private var state: String {
+        let buttons = app.buttons.allElementsBoundByIndex.prefix(25).map(\.label).joined(separator: " | ")
+        let texts = app.staticTexts.allElementsBoundByIndex.prefix(25).map(\.label).joined(separator: " | ")
+        return "Địa chỉ: \(address.exists ? "\(address.value ?? "") \(address.frame)" : "không có"); bàn phím: \(app.keyboards.count); nút: \(buttons); chữ: \(texts)".replacingOccurrences(of: "\n", with: " ")
+    }
+
     private func open(_ text: String) {
         address.tap()
-        XCTAssertTrue(app.buttons["Hủy"].waitForExistence(timeout: 5))
+        if !app.buttons["Hủy"].waitForExistence(timeout: 5) { XCTFail("Chạm thanh địa chỉ không ăn. \(state)") }
         address.typeText(text + "\n")
     }
 
     private func wait(_ text: String, _ timeout: TimeInterval = 20, file: StaticString = #filePath, line: UInt = #line) {
         let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.waitForExistence(timeout: timeout)
         if !found { shot("hong-\(line)") }
-        XCTAssertTrue(found, "Không thấy: \(text)", file: file, line: line)
+        if !found { XCTFail("Không thấy: \(text). \(state)", file: file, line: line) }
     }
 
     private func press(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
