@@ -4,18 +4,15 @@ name: Bản điện thoại
 on:
   workflow_call:
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-s5w6ro]
   pull_request:
     paths: ['mobile/**', 'shared/**', 'electron/main/news-*.ts', 'electron/database/bookmark-html.ts', 'package.json', '.github/workflows/mobile.yml']
 permissions:
   contents: read
 concurrency:
-  group: tam-${{ github.run_id }}
+  group: mobile-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   android:
-    if: contains(github.event.head_commit.message, '[android]')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -99,17 +96,11 @@ jobs:
           adb shell dumpsys package com.google.android.webview | grep versionName | head -1
           node mobile/tests/site-server.mjs 8123 &
           node mobile/tests/android.mts "$(find apk -name 'app-debug.apk')" "$(find apk -name 'WebCRM-*-Android.apk')" anh-chup
-      - name: TAM in ảnh
-        if: always()
-        run: |
-          command -v sips >/dev/null || (sudo apt-get update && sudo apt-get install -y -qq imagemagick) >/dev/null
-          for f in anh-chup/*.png; do o=/tmp/$(basename "$f" .png).jpg; if command -v sips >/dev/null; then sips -Z 760 -s format jpeg -s formatOptions 55 "$f" --out "$o" >/dev/null; else convert "$f" -resize 760x760 -quality 55 "$o"; fi; echo "ANH>$(basename "$o")"; base64 < "$o" | fold -w 1000 | sed 's/^/B64>/'; echo; done
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: anh-chup-android, path: anh-chup, if-no-files-found: ignore, retention-days: 7 }
 
   ios:
-    if: contains(github.event.head_commit.message, '[ios]')
     runs-on: macos-26
     timeout-minutes: 50
     steps:
@@ -140,7 +131,6 @@ jobs:
         with: { path: dist-mobile/*.ipa, archive: false, retention-days: 30, if-no-files-found: error }
 
   thu-ios:
-    if: contains(github.event.head_commit.message, '[ios]')
     strategy:
       fail-fast: false
       matrix:
@@ -170,11 +160,6 @@ jobs:
           xcodebuild test-without-building -project mobile/ios/WebCRM.xcodeproj -scheme WebCRM -destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath "$RUNNER_TEMP/gia-lap" > test.log 2>&1 || result=1
           grep -E "Test Case.*(passed|failed)|error:|TEST (EXECUTE )?(SUCCEEDED|FAILED)" test.log || tail -50 test.log
           exit $result
-      - name: TAM in ảnh
-        if: always()
-        run: |
-          command -v sips >/dev/null || (sudo apt-get update && sudo apt-get install -y -qq imagemagick) >/dev/null
-          for f in anh-chup/*.png; do o=/tmp/$(basename "$f" .png).jpg; if command -v sips >/dev/null; then sips -Z 760 -s format jpeg -s formatOptions 55 "$f" --out "$o" >/dev/null; else convert "$f" -resize 760x760 -quality 55 "$o"; fi; echo "ANH>$(basename "$o")"; base64 < "$o" | fold -w 1000 | sed 's/^/B64>/'; echo; done
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: 'anh-chup-ios-${{ matrix.name }}', path: anh-chup, if-no-files-found: ignore, retention-days: 7 }
