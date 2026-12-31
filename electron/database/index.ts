@@ -1,5 +1,5 @@
 import { existsSync, renameSync, rmSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from './sqlite';
 import { exportBookmarks, importBookmarks, type ImportResult } from './bookmark-html';
 import { APPLICATION_ID, Database, moveDatabase } from './db';
 import { DataError, toDataError } from './errors';

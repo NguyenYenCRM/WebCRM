@@ -17,6 +17,7 @@ const output = legacy ? 'dist-legacy' : 'dist';
 
 if (legacy) run('node', ['scripts/fetch-sqlite.mjs']);
 run('npx', ['electron-vite', 'build']);
+if (legacy && readFileSync('out-legacy/main/main.js', 'utf8').includes('require("node:sqlite")')) throw new Error('Bản cho Mac cũ còn nạp node:sqlite, Electron 32 sẽ không mở được.');
 run('npx', ['electron-builder', '--config', 'electron-builder.cjs', '--mac', '--publish', 'never']);
 
 const arm = join(output, 'mac-arm64/WebCRM.app');

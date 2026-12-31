@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 const legacy = process.env['WEBCRM_LEGACY'] === '1';
 const outDir = (part: string): string => `${legacy ? 'out-legacy' : 'out'}/${part}`;
 const nodeTarget = legacy ? { target: 'node20.18' } : {};
-const alias: Record<string, string> = legacy ? { 'node:sqlite': resolve('electron/legacy/sqlite.ts') } : {};
+const alias: Record<string, string> = legacy ? { './sqlite': resolve('electron/legacy/sqlite.ts') } : {};
 
 export default defineConfig({
   main: {
