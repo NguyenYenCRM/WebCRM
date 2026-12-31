@@ -321,7 +321,8 @@ await test('hồ sơ khác không có tiện ích của hồ sơ này', async ()
   assert.ok(app.windows().length > before);
   await visit('/ho-so-khac', other);
   assert.equal(await inPage(`${base}/ho-so-khac`, 'document.documentElement.dataset.chen ?? "không"'), 'không');
-  await other.evaluate(() => window.webcrm.command('close-window'));
+  // Cửa sổ có thể đóng xong trước khi lệnh này kịp trả lời.
+  await other.evaluate(() => window.webcrm.command('close-window')).catch((e: Error) => { if (!/has been closed/.test(e.message)) throw e; });
   await until('đóng', () => !app.windows().includes(other));
 });
 await test('gỡ tiện ích: hết nút, hết file', async () => {
