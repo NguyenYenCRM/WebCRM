@@ -47,7 +47,11 @@ export class BookmarkIcons {
   private slots = AT_ONCE;
   private readonly waiting: (() => void)[] = [];
 
-  constructor(private readonly onChanged: (profile: ProfileContext) => void) {}
+  constructor(
+    private readonly onChanged: (profile: ProfileContext) => void,
+    /** Trang nằm trong danh sách chặn thì không được gọi tới, dù chỉ để lấy hình. */
+    private readonly blocked: (url: string, profile: ProfileContext) => boolean
+  ) {}
 
   open(profile: ProfileContext): void {
     this.profiles.set(profile.id, profile);
@@ -80,11 +84,12 @@ export class BookmarkIcons {
       const { host, origin } = new URL(bookmarks[0]!.url);
       const seen = profile.store.siteIcons.get(host);
       if (seen && this.save(profile, site, seen)) continue;
+      if (this.blocked(origin, profile)) continue;
       let asked = this.asked.get(site);
       if (!asked || (asked.failed && Date.now() - asked.at > RETRY_MS)) {
         if (!asked && this.asked.size >= MAX_SITES) continue;
         // File nhập từ trình duyệt khác có thể ghi sẵn địa chỉ của biểu tượng.
-        const entry = { at: Date.now(), icon: this.find(origin, bookmarks.map((b) => b.faviconUrl).find((u) => u !== null) ?? null), failed: false };
+        const entry = { at: Date.now(), icon: this.find(origin, bookmarks.map((b) => b.faviconUrl).find((u) => u !== null) ?? null, (url) => this.blocked(url, profile)), failed: false };
         void entry.icon.then((icon) => { entry.failed = icon === null; });
         this.asked.set(site, asked = entry);
       }
@@ -104,7 +109,7 @@ export class BookmarkIcons {
     return saved;
   }
 
-  private async find(origin: string, known: string | null): Promise<string | null> {
+  private async find(origin: string, known: string | null, blocked: (url: string) => boolean): Promise<string | null> {
     if (this.slots > 0) this.slots--;
     else await new Promise<void>((go) => this.waiting.push(go));
     try {
@@ -112,6 +117,7 @@ export class BookmarkIcons {
       const network = this.getNetwork();
       const candidates = [...(known ? [known] : []), ...(await this.links(network, origin)), `${origin}/favicon.ico`];
       for (const url of candidates.slice(0, 6)) {
+        if (blocked(url)) continue;
         const icon = await fetchIcon(network, url, { credentials: 'omit' });
         if (icon) return icon;
       }

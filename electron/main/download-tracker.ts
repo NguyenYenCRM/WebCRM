@@ -31,6 +31,8 @@ export interface DownloadTrackerOptions {
   defaultDirectory: string;
   onChange: (download: DownloadView) => void;
   onRemove?: (id: number) => void;
+  /** Trả về true để không tải, dựa trên mọi địa chỉ mà file đi qua. */
+  refuses?: (urls: string[]) => boolean;
   external?: ExternalDownloads;
 }
 
@@ -42,7 +44,10 @@ export class DownloadTracker {
   readonly #resuming = new Map<string, number>();
   /** Địa chỉ → tên file mong muốn, thay cho tên máy chủ đặt. */
   readonly #names = new Map<string, string>();
-  readonly #onWillDownload = (_event: unknown, item: DownloadItem) => this.#start(item);
+  readonly #onWillDownload = (event: { preventDefault(): void }, item: DownloadItem) => {
+    if (this.#options.refuses?.(item.getURLChain())) event.preventDefault();
+    else this.#start(item);
+  };
 
   constructor(options: DownloadTrackerOptions) {
     if (options.session.isPersistent() === options.store.isPrivate) {

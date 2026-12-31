@@ -130,6 +130,21 @@ final class WebCRMUITests: XCTestCase {
         wait("Không tìm thấy website này", 30)
     }
 
+    func test7ChanTrangXau() {
+        open("\(site)/a")
+        wait("Bình an cho các con.")
+        settle()
+        app.links["Sang trang xấu"].tap()
+        wait("Trang này đã bị chặn")
+        shot("10-trang-bi-chan")
+        press("Quay lại")
+        wait("Bình an cho các con.")
+        open("pornhub.com")
+        wait("Trang này đã bị chặn")
+        press("Quay lại")
+        wait("Bình an cho các con.")
+    }
+
     func test6WebsiteThat() {
         open("vi.wikipedia.org")
         wait("Wikipedia", 40)

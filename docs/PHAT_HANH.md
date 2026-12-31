@@ -25,6 +25,7 @@ Android chỉ cho cài đè khi bản mới được ký bằng cùng một khó
 
 ## Ra bản mới
 
+0. Chạy `npm run blocklist` để danh sách chặn kèm trong bộ cài là mới nhất.
 1. Tăng `version` trong `package.json` (chạy `npm version 0.9.0 --no-git-tag-version`), và `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` trong `mobile/ios/WebCRM.xcodeproj/project.pbxproj` (0.9.0 là 900), rồi đưa thay đổi lên GitHub.  Viết lại `docs/GHI_CHU_BAN_MOI.md`: đây là ghi chú người dùng đọc trong ứng dụng khi có bản mới.
 2. Trên trang kho, mở **Actions > Phát hành > Run workflow** và bấm nút xanh.
 3. GitHub chạy `.github/workflows/release.yml`: kiểm thử, tạo bộ cài trên máy Windows, Mac và Ubuntu, cài và mở thử từng bản (`tests/e2e/installed.mjs`, ảnh chụp nằm trong mục Artifacts của lần chạy), rồi lập bản phát hành **nháp**. Mất khoảng 10 phút, lâu hơn khi GitHub thiếu máy Mac.

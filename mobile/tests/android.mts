@@ -33,9 +33,19 @@ const tapText = async (text: string): Promise<void> => {
 
 adb('reverse', 'tcp:8123', 'tcp:8123');
 adb('install', '-r', debugApk);
-const device = (await _android.devices())[0]!;
+let device = (await _android.devices())[0]!;
 const start = (): void => { adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`); };
-const pages = async (): Promise<Page[]> => (await (await device.webView({ pkg: APP })).page()).context().pages();
+/** Playwright nối tới WebView không có giới hạn thời gian và nhớ luôn kết nối bị treo, nên quá 15 giây thì nối lại từ đầu. */
+async function pages(): Promise<Page[]> {
+  const connecting = device.webView({ pkg: APP }).then((view) => view.page());
+  connecting.catch(() => undefined);
+  const page = await Promise.race([connecting, sleep(15_000)]);
+  if (page) return page.context().pages();
+  console.log(`Kết nối tới WebView bị treo, nối lại. Màn hình đang có: ${[...screen().matchAll(/text="([^"]+)"/g)].slice(0, 20).map((m) => m[1]).join(' | ')}`);
+  void device.close().catch(() => undefined);
+  device = (await _android.devices())[0]!;
+  throw new Error('Kết nối tới WebView bị treo');
+}
 const ui = (): Promise<Page> => until('giao diện', async () => (await pages()).find((p) => p.url().includes('appassets')), 40_000);
 const site = (path: string): Promise<Page> => until(`trang ${path}`, async () => (await pages()).find((p) => p.url().endsWith(`${SITE}${path}`)));
 /** Chạm bằng tay thật (qua hệ điều hành), nên nếu khung web che nhầm giao diện thì thử nghiệm sẽ hỏng. */
@@ -187,6 +197,25 @@ await test('tab riêng tư có cookie riêng và cookie mất khi đóng', async
     if (await page.locator('.panel').isVisible()) await touch(page, button('Đóng'));
   }
 });
+await test('trang người lớn bị chặn, kể cả khi trang tốt tự chuyển sang; Quay lại về trang cũ', async () => {
+  const page = await ui();
+  const heading = page.getByRole('heading', { name: 'Trang này đã bị chặn' });
+  await open(`${SITE}/a`);
+  await touch(await site('/a'), 'a[href="/chuyen"]');
+  await heading.waitFor();
+  shot('13-trang-bi-chan');
+  await touch(page, button('Quay lại'));
+  await heading.waitFor({ state: 'detached' });
+  // Thanh địa chỉ chỉ hiện tên miền, nên chạm vào liên kết để chắc trang A đang hiện và dùng được.
+  await until('địa chỉ của trang A', () => page.evaluate(() => document.querySelector<HTMLInputElement>('.address input')!.value.startsWith('localhost')));
+  await touch(await site('/a'), 'a[href="/b"]');
+  await site('/b');
+  await open('pornhub.com');
+  await heading.waitFor();
+  assert.ok(!(await pages()).some((p) => /xnxx|pornhub/.test(p.url())));
+  await touch(page, button('Quay lại'));
+  await heading.waitFor({ state: 'detached' });
+});
 await test('trang lỗi khi tên miền không có', async () => {
   await open('khong-co-trang-nay-webcrm.vn');
   await (await ui()).getByText('Không tìm thấy website này').waitFor({ timeout: 20_000 });
@@ -238,7 +267,7 @@ await test('màn hình máy tính bảng', async () => {
   for (const what of ['size', 'density']) adb('shell', 'wm', what, 'reset');
   adb('shell', 'settings', 'put', 'system', 'user_rotation', '0');
 });
-await device.close();
+await Promise.race([device.close(), sleep(5000)]);
 
 await test('bản phát hành (.apk gửi cho người dùng) mở được và vào được website', async () => {
   adb('uninstall', APP);

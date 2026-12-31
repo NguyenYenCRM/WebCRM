@@ -2,6 +2,7 @@
 import { parseBookmarkHtml } from '../../../electron/database/bookmark-html';
 import { normalizeForSearch, searchTextFor } from '../../../electron/database/search-text';
 import { isValidSearchTemplate } from '../../../shared/address';
+import { parseSites, type SafetyCategory } from '../../../shared/safety';
 import type { DownloadItem, PageError } from './native';
 
 export interface Tab {
@@ -35,6 +36,11 @@ export interface Settings {
   suggestions: boolean;
   checkUpdates: boolean;
   zoom: number;
+  blockDanger: boolean;
+  blockAdult: boolean;
+  blockGambling: boolean;
+  /** Các trang luôn được mở. */
+  allowed: string[];
 }
 export type Accent = (typeof ACCENTS)[number][0];
 export interface Saved {
@@ -59,9 +65,11 @@ export const BUILTIN_ENGINES: readonly Engine[] = [
   { id: 'duckduckgo', name: 'DuckDuckGo', search: 'https://duckduckgo.com/?q=%s', suggest: 'https://duckduckgo.com/ac/?q=%s&type=list' },
   { id: 'yahoo', name: 'Yahoo', search: 'https://search.yahoo.com/search?p=%s', suggest: 'https://ff.search.yahoo.com/gossip?output=fxjson&command=%s' }
 ];
-export const DEFAULT_SETTINGS: Settings = { theme: 'auto', accent: 'blue', engine: 'google', restoreTabs: true, news: true, suggestions: true, checkUpdates: true, zoom: 100 };
+export const DEFAULT_SETTINGS: Settings = { theme: 'auto', accent: 'blue', engine: 'google', restoreTabs: true, news: true, suggestions: true, checkUpdates: true, zoom: 100, blockDanger: true, blockAdult: true, blockGambling: true, allowed: [] };
 
 export const newId = (): string => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+/** Loại trang bị chặn, đọc từ mã lỗi mà phần chạy trên máy gửi lên. */
+export const blockedAs = (error: PageError | null): SafetyCategory | null => (error?.code.startsWith('BLOCKED_') ? error.code.slice(8) as SafetyCategory : null);
 export const isWeb = (url: string): boolean => /^https?:\/\//i.test(url);
 
 export function hostOf(url: string): string {
@@ -103,13 +111,15 @@ export function readSaved(json: string | null): Saved {
     const engine = readEngine(text(o['name']), text(o['search']));
     return engine && { ...engine, id: text(o['id']) || engine.id };
   });
-  const flag = (key: 'restoreTabs' | 'news' | 'suggestions' | 'checkUpdates'): boolean => (typeof s[key] === 'boolean' ? s[key] as boolean : DEFAULT_SETTINGS[key]);
+  const flag = (key: 'restoreTabs' | 'news' | 'suggestions' | 'checkUpdates' | 'blockDanger' | 'blockAdult' | 'blockGambling'): boolean => (typeof s[key] === 'boolean' ? s[key] as boolean : DEFAULT_SETTINGS[key]);
   const settings: Settings = {
     theme: s['theme'] === 'light' || s['theme'] === 'dark' ? s['theme'] : 'auto',
     accent: ACCENTS.find(([id]) => id === s['accent'])?.[0] ?? 'blue',
     engine: [...BUILTIN_ENGINES, ...engines].find((e) => e.id === s['engine'])?.id ?? 'google',
     restoreTabs: flag('restoreTabs'), news: flag('news'), suggestions: flag('suggestions'), checkUpdates: flag('checkUpdates'),
-    zoom: ZOOMS.includes(s['zoom'] as number) ? s['zoom'] as number : 100
+    zoom: ZOOMS.includes(s['zoom'] as number) ? s['zoom'] as number : 100,
+    blockDanger: flag('blockDanger'), blockAdult: flag('blockAdult'), blockGambling: flag('blockGambling'),
+    allowed: Array.isArray(s['allowed']) ? parseSites(s['allowed'].filter((x) => typeof x === 'string').join('\n')) : []
   };
   return {
     settings, engines,

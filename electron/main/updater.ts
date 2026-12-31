@@ -24,7 +24,7 @@ export interface UpdaterEvents {
 }
 
 /** Tên kho nằm ở "updateRepository" trong package.json, ví dụ "ten/webcrm-tai-ve". */
-function configuredRepository(): string | null {
+export function configuredRepository(): string | null {
   try {
     const value = (JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as { updateRepository?: unknown }).updateRepository;
     return isRepository(value) ? value : null;

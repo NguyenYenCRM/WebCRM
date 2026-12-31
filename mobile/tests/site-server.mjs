@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 
 const page = (title, body) => `<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><style>body{font:20px sans-serif;padding:16px}a,button{display:block;margin:22px 0;font-size:22px}</style><h1>${title}</h1>${body}`;
 const pages = {
-  '/a': () => page('Trang A', '<a href="/b">Sang trang B</a><a href="/b" target="_blank">Mở B ở tab mới</a><a href="/file">Tải file thử</a><button onclick="alert(\'Xin chào\')">Hiện hộp thoại</button><p id="cau">Bình an cho các con.</p>'),
+  '/a': () => page('Trang A', '<a href="/b">Sang trang B</a><a href="/b" target="_blank">Mở B ở tab mới</a><a href="/file">Tải file thử</a><button onclick="alert(\'Xin chào\')">Hiện hộp thoại</button><a href="/chuyen">Sang trang xấu</a><p id="cau">Bình an cho các con.</p>'),
   '/b': () => page('Trang B', '<p>Nội dung trang B</p>'),
   '/tu-mo': () => page('Trang tự mở', '<script>setTimeout(()=>{document.title=window.open("/b")?"Mở được":"Bị chặn"},300)</script>'),
   '/cookie': (req) => page(/bi-mat=1/.test(req.headers.cookie ?? '') ? 'Đã có cookie' : 'Chưa có cookie', `<p>${typeof req.headers['user-agent']}</p>`),
@@ -15,6 +15,7 @@ createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="thu-tai.bin"', 'Content-Length': 300_000 });
     return res.end(Buffer.alloc(300_000, 7));
   }
+  if (path === '/chuyen') return res.writeHead(302, { Location: 'http://xnxx.com/' }).end();
   const body = pages[path]?.(req);
   const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
   if (path === '/cookie') headers['Set-Cookie'] = 'bi-mat=1; Max-Age=3600; Path=/';

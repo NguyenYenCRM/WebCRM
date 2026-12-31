@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var ui: WebView
     private lateinit var pages: FrameLayout
     private lateinit var downloads: Downloads
+    lateinit var safety: Safety
+        private set
     lateinit var tabs: TabManager
         private set
     private var port: JavaScriptReplyProxy? = null
@@ -109,6 +111,7 @@ class MainActivity : ComponentActivity() {
         root.addView(ui, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(pages, FrameLayout.LayoutParams(0, 0))
         downloads = Downloads(this)
+        safety = Safety(applicationContext)
         tabs = TabManager(this, pages, downloads)
         watchInsets()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -178,6 +181,7 @@ class MainActivity : ComponentActivity() {
                 val url = launchUrl
                 launchUrl = null
                 return later(disk) {
+                    safety.load()
                     JSONObject().put("platform", "android").put("privateTabs", tabs.canBePrivate).put("insets", insets).put("systemDark", systemDark())
                         .put("state", readFile("state") ?: JSONObject.NULL).put("history", readFile("history") ?: JSONObject.NULL).put("launchUrl", url ?: JSONObject.NULL)
                 }
@@ -191,6 +195,12 @@ class MainActivity : ComponentActivity() {
                 val (url, limit) = args.getString("url") to args.getInt("limit")
                 return later(network) { fetchText(url, limit, tabs.mobileAgent) }
             }
+            "safety" -> {
+                safety.configure(args)
+                val source = args.getString("source")
+                network.execute { safety.update(source) }
+            }
+            "tabAccept" -> tabs[id()]?.accept()
             "clearData" -> return clearData(args.getBoolean("cookies"), args.getBoolean("cache")) { answer(null) }
             "layout" -> layoutPages(args)
             "theme" -> applyTheme(args.getString("mode"), args.getBoolean("dark"))

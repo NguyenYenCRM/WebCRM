@@ -81,6 +81,11 @@ small { display: block; font-size: 13px; }
 
 .toast { position: absolute; z-index: 5; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 8px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 11px 18px; border-radius: 14px; background: #0f172a; color: #fff; font-size: 14px; text-align: center; }
 .error-page { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
+.error-page p { max-width: 460px; }
+.error-page .plain { min-height: 46px; padding: 0 16px; border-radius: 12px; color: var(--muted); }
+.blocked-danger { background: #b91c1c; color: #fff; }
+.blocked-danger .primary { background: #fff; color: #991b1b; }
+.blocked-danger .plain { color: #fff; text-decoration: underline; }
 .error-page h1 { font-size: 21px; }
 .primary, .buttons button, .form button { min-height: 46px; padding: 0 20px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; background: var(--press); }
 .primary, .form .primary { background: var(--accent); color: #fff; }

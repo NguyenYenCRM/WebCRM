@@ -13,7 +13,7 @@ export const COMMANDS = [
   'ui-ready',
   'new-tab', 'new-window', 'new-private-window', 'restore-tab', 'back', 'forward', 'reload', 'stop', 'home',
   'minimize', 'toggle-maximize', 'close-window', 'show-main-menu', 'focus-page', 'toggle-bookmarks-bar',
-  'open-settings', 'zoom-in', 'zoom-out', 'zoom-reset', 'print', 'save-pdf', 'open-pdf', 'view-source', 'toggle-dev-tools', 'toggle-fullscreen'
+  'open-settings', 'zoom-in', 'zoom-out', 'zoom-reset', 'print', 'save-pdf', 'open-pdf', 'view-source', 'toggle-dev-tools', 'toggle-fullscreen', 'open-anyway', 'leave-blocked'
 ] as const;
 export type Command = (typeof COMMANDS)[number];
 

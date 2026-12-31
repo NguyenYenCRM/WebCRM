@@ -1,10 +1,11 @@
 **Có gì mới**
 
-- Trang tab mới gọn hơn, thanh địa chỉ gợi ý tốt hơn.
-- Xem file PDF ngay trong WebCRM.
-- Đồng bộ dấu trang giữa các máy bằng email.
-- Tải video và MP3 từ trang đang xem.
-- Cài tiện ích mở rộng (một phần tiện ích của Chrome).
+- Cảnh báo và chặn trang lừa đảo, trang chứa mã độc.
+- Chặn trang khiêu dâm và cờ bạc. Bật sẵn, chỉnh trong Cài đặt, Chặn trang xấu.
+- Danh sách chặn tự cập nhật.
+- Dán địa chỉ bằng chuột phải.
+- Biểu tượng của các trang hiện đủ hơn trên thanh dấu trang.
+- Mỗi tài khoản có hồ sơ riêng, dấu trang của hai người không lẫn vào nhau.
 
 **Chọn đúng file cho máy của bạn**
 

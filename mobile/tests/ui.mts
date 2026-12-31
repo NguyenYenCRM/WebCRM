@@ -29,6 +29,8 @@ function fakeNative(options: { platform: string; state: string | null; launchUrl
   const event = (e: unknown): void => answer({ event: e });
   const page = (id: unknown, url: unknown): void => {
     event({ type: 'tab', id, url, title: '', loading: true, progress: 40, back: false, forward: false, error: null });
+    const category = { 'lua-dao.vn': 'danger', 'nguoi-lon.vn': 'adult' }[new URL(String(url)).host];
+    if (category && !w['accepted']) return event({ type: 'tab', id, url, title: '', loading: false, progress: 0, back: true, forward: false, error: { code: `BLOCKED_${category}`, message: '' } });
     const bad = String(url).includes('hong.vn');
     event({ type: 'tab', id, url, title: bad ? '' : `Trang ${new URL(String(url)).host}`, loading: false, progress: 100, back: false, forward: false, error: bad ? { code: 'DNS', message: 'Không tìm thấy máy chủ.' } : null });
   };
@@ -49,6 +51,7 @@ function fakeNative(options: { platform: string; state: string | null; launchUrl
         if (news && w['offline']) result = { ok: false, status: 0, text: '' };
         if (news && w['hang'] && String(args['url']).includes('vnexpress')) return;
         answer({ id, result });
+        if (method === 'tabAccept') { w['accepted'] = true; page(args['id'], 'https://lua-dao.vn/'); }
         if (method === 'tabOpen' || method === 'tabLoad') page(args['id'], args['url']);
       }
     }
@@ -197,6 +200,34 @@ await test('trang lỗi có nút Thử lại và khung web được ẩn', PHONE
   await page.getByRole('button', { name: 'Thử lại' }).click();
   assert.equal((await calls(page, 'tabReload')).length, 1);
   assert.deepEqual(await saved(page, 'history'), []);
+});
+await test('trang bị chặn: cảnh báo, vẫn mở, cho phép trong Cài đặt', PHONE, async (page) => {
+  const methods = await page.evaluate(() => (window as unknown as { calls: { method: string }[] }).calls.map((c) => c.method));
+  assert.ok(methods.includes('safety') && !methods.slice(0, methods.indexOf('safety')).includes('tabOpen'));
+  await open(page, 'nguoi-lon.vn');
+  await page.getByRole('heading', { name: 'Trang này đã bị chặn' }).waitFor();
+  assert.equal((await last(page, 'tabShow'))['id'], null);
+  assert.equal(await page.getByRole('button', { name: /vẫn mở/ }).count(), 0);
+  await page.getByRole('button', { name: /Mở Cài đặt/ }).click();
+  await page.getByText('Trang luôn được mở').click();
+  await page.getByLabel('Thêm trang bị chặn nhầm').fill('https://www.nguoi-lon.vn/a');
+  await page.getByLabel('Thêm trang bị chặn nhầm').press('Enter');
+  await page.getByRole('switch', { name: 'Chặn trang cờ bạc, cá cược' }).click();
+  await shot(page, 'cai-dat-chan');
+  const { source, ...sent } = await last(page, 'safety');
+  assert.deepEqual(sent, { danger: true, adult: true, gambling: false, allowed: ['nguoi-lon.vn'] });
+  assert.match(String(source), /^https:\/\/raw\.githubusercontent\.com\//);
+  assert.deepEqual((await saved(page, 'state')).settings.allowed, ['nguoi-lon.vn']);
+  await page.getByRole('button', { name: 'Đóng' }).click();
+  await open(page, 'lua-dao.vn');
+  await page.getByRole('heading', { name: 'Trang này có thể nguy hiểm' }).waitFor();
+  await shot(page, 'canh-bao');
+  assert.deepEqual(await saved(page, 'history'), []);
+  await page.getByRole('button', { name: 'Rời khỏi trang này' }).click();
+  assert.equal((await calls(page, 'tabBack')).length, 1);
+  await page.getByRole('button', { name: /vẫn mở/ }).click();
+  await page.getByRole('heading', { name: 'Trang này có thể nguy hiểm' }).waitFor({ state: 'detached' });
+  assert.equal((await calls(page, 'tabAccept')).length, 1);
 });
 await test('nút Quay lại của Android: đóng menu, về trang chủ, rồi thu nhỏ', PHONE, async (page) => {
   await open(page, 'vatican.va');

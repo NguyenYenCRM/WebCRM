@@ -6,6 +6,7 @@ import { CHANNELS, type Command, type TabCommand, type UiEvent } from '../../sha
 import { LIBRARY_CHANNELS, type LibraryTopic, type PageLink } from '../../shared/library';
 import { NO_EXTENSIONS, storeId, type Anchor, type ExtensionsState } from '../../shared/extensions';
 import type { UpdateState } from '../../shared/update-api';
+import type { SafetyCategory } from '../../shared/safety';
 import type { PreferenceKey } from '../../shared/settings';
 import type { ContentInsets, Notice, WindowState } from '../../shared/types';
 import { applyIcon } from './bookmark-icons';
@@ -17,6 +18,7 @@ import { rememberIcon } from './new-tab-data';
 import { choosePdfs, printPage, savePdf } from './page-tools';
 import { isWebUrl, resolveTarget } from './navigation-manager';
 import { webOrigin, type PermissionManager } from './permission-manager';
+import type { SafetyGuard } from './safety/safety-guard';
 import type { ProfileManager } from './profile-manager';
 import { UI_URL } from './protocol';
 import { matchShortcut, type ShortcutAction } from './shortcuts';
@@ -32,6 +34,7 @@ export interface WindowServices {
   icon: string;
   update(): UpdateState;
   media: MediaService;
+  safety: SafetyGuard;
   permissions: PermissionManager;
   profiles: ProfileManager;
   openProfile(id: string): void;
@@ -459,6 +462,14 @@ export class BrowserWindowController implements TabHost {
       case 'view-source': this.viewSource(); break;
       case 'toggle-dev-tools': this.toggleDevTools(); break;
       case 'toggle-fullscreen': this.toggleFullscreen(); break;
+      case 'leave-blocked': tab?.leaveBlocked(); this.focusActive(); break;
+      case 'open-anyway':
+        // Chỉ trang nguy hiểm mới mở được ngay từ trang cảnh báo; hai loại kia phải vào Cài đặt.
+        if (!tab?.isBlocked || this.blockReason(tab.currentUrl) !== 'danger') break;
+        this.services.safety.accept(tab.currentUrl, this.profile);
+        tab.reload();
+        this.focusPage();
+        break;
     }
   }
 
@@ -624,6 +635,10 @@ export class BrowserWindowController implements TabHost {
   }
 
   // ---- TabHost ------------------------------------------------------------
+
+  blockReason(url: string): SafetyCategory | null {
+    return this.services.safety.check(url, this.profile);
+  }
 
   attachPageHandlers(tab: Tab): void {
     this.bindShortcuts(tab.contents);

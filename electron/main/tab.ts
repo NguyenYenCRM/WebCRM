@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { dialog, WebContentsView, type BaseWindow, type NavigationEntry, type Session, type WebContents, type WebPreferences } from 'electron';
+import type { SafetyCategory } from '../../shared/safety';
 import type { InternalPage, Notice, TabError, TabState } from '../../shared/types';
 import type { ClosedTab, ProfileContext } from './data-port';
 import { decideNavigation, httpFallback, isWebUrl, type Target } from './navigation-manager';
@@ -36,6 +37,8 @@ export interface TabHost {
   /** Favicon vừa tải xong, để bổ sung cho dấu trang của chính trang này. */
   onFavicon(url: string, icon: string): void;
   attachPageHandlers(tab: Tab): void;
+  /** Lý do trang này bị chặn, hoặc null khi được mở. */
+  blockReason(url: string): SafetyCategory | null;
 }
 
 /** Cấu hình bảo mật cho mọi trang web. Không có preload: website không nhận API nào của WebCRM. */
@@ -144,7 +147,7 @@ export class Tab {
       url: internal === 'newtab' ? '' : url,
       favicon: internal || this.error ? null : this.favicon,
       loading: wc.isLoadingMainFrame(),
-      canGoBack: this.sleeping ? this.sleeping.index > 0 : wc.navigationHistory.canGoBack(),
+      canGoBack: this.isBlocked || (this.sleeping ? this.sleeping.index > 0 : wc.navigationHistory.canGoBack()),
       canGoForward: wc.navigationHistory.canGoForward(),
       pinned: this.pinned,
       audible: wc.isCurrentlyAudible(),
@@ -156,8 +159,36 @@ export class Tab {
     };
   }
 
+  /**
+   * Trang bị chặn thì không được tải: giao diện vẽ trang cảnh báo lên trên, trang trước đó còn nguyên bên dưới
+   * để quay lại đúng chỗ đang xem.
+   */
+  private blocks(url: string): boolean {
+    const category = this.host.blockReason(url);
+    if (!category) return false;
+    this.host.onPageLeft(this.contents);
+    this.finding = null;
+    this.error = { code: 0, description: '', url, kind: 'blocked', category };
+    this.host.onTabChanged(this);
+    return true;
+  }
+
+  get isBlocked(): boolean {
+    return this.error?.kind === 'blocked';
+  }
+
+  /** Rời trang cảnh báo, về trang đang xem trước đó. */
+  leaveBlocked(): void {
+    if (!this.isBlocked) return;
+    // Trang bên dưới có thể chính là trang vừa bị chặn, ví dụ khi người dùng mới bật lại tính năng.
+    if (!this.committedUrl || this.host.blockReason(this.committedUrl)) return this.loadNewTab();
+    this.error = null;
+    this.host.onTabChanged(this);
+  }
+
   load(target: Target): void {
     this.sleeping = null;
+    if (this.blocks(target.url)) return;
     this.requestedUrl = target.url;
     this.upgradedUrl = target.upgraded ? target.url : null;
     // Lỗi tải được xử lý ở did-fail-load; promise chỉ cần được bắt lại.
@@ -171,6 +202,7 @@ export class Tab {
   restore(entries: NavigationEntry[], index: number): void {
     if (entries.length === 0) return this.loadNewTab();
     const safeIndex = Math.min(Math.max(index, 0), entries.length - 1);
+    if (this.blocks(entries[safeIndex]!.url)) return;
     restoreEntries(this.contents, entries, safeIndex).catch(() => undefined);
   }
 
@@ -208,15 +240,23 @@ export class Tab {
   }
 
   back(): void {
-    if (this.contents.navigationHistory.canGoBack()) this.contents.navigationHistory.goBack();
+    if (this.isBlocked) this.leaveBlocked();
+    else if (!this.blocksOffset(-1) && this.contents.navigationHistory.canGoBack()) this.contents.navigationHistory.goBack();
   }
 
   forward(): void {
-    if (this.contents.navigationHistory.canGoForward()) this.contents.navigationHistory.goForward();
+    if (!this.blocksOffset(1) && this.contents.navigationHistory.canGoForward()) this.contents.navigationHistory.goForward();
+  }
+
+  private blocksOffset(offset: number): boolean {
+    const history = this.contents.navigationHistory;
+    const entry = allEntries(history)[history.getActiveIndex() + offset];
+    return entry !== undefined && this.blocks(entry.url);
   }
 
   reload(ignoreCache = false): void {
     if (this.error) this.load({ url: this.error.url, upgraded: false });
+    else if (this.blocks(this.currentUrl)) return;
     else if (ignoreCache) this.contents.reloadIgnoringCache();
     else this.contents.reload();
   }
@@ -275,6 +315,11 @@ export class Tab {
     this.closeTimer = null;
   }
 
+  /** Khung nhúng bị chặn thì để trống, chỉ khung chính mới hiện trang cảnh báo. */
+  private refuses(url: string, isMainFrame: boolean): boolean {
+    return isMainFrame ? this.blocks(url) : this.host.blockReason(url) !== null;
+  }
+
   private bindEvents(): void {
     const wc = this.contents;
     const changed = (): void => {
@@ -296,6 +341,11 @@ export class Tab {
 
     wc.on('did-start-navigation', (details) => {
       if (!details.isMainFrame || details.isSameDocument) return;
+      // Những đường không qua các bước kiểm tra khác, ví dụ trang tự gọi history.back().
+      if (this.blocks(details.url)) {
+        setImmediate(() => { if (!this.destroyed) wc.stop(); });
+        return;
+      }
       this.host.onPageLeft(wc);
       this.error = null;
       this.finding = null;
@@ -332,12 +382,13 @@ export class Tab {
 
     wc.on('will-frame-navigate', (details) => {
       if (isPdfContent(details.frame?.parent?.url, details.url)) return;
+      if (this.refuses(details.url, details.isMainFrame)) return details.preventDefault();
       if (!isPdfViewer(details.url) && decideNavigation(wc.getURL(), details.url, details.isMainFrame) === 'allow') return;
       details.preventDefault();
       if (details.isMainFrame) this.host.notify('Đã chặn một liên kết không mở được trong trình duyệt.');
     });
     wc.on('will-redirect', (details) => {
-      if (decideNavigation(wc.getURL(), details.url, details.isMainFrame) !== 'allow') details.preventDefault();
+      if (this.refuses(details.url, details.isMainFrame) || decideNavigation(wc.getURL(), details.url, details.isMainFrame) !== 'allow') details.preventDefault();
     });
 
     wc.on('input-event', (_e, input) => {
@@ -357,6 +408,10 @@ export class Tab {
       }
       // Mỗi lần người dùng bấm chỉ mở được một cửa sổ.
       this.lastGestureAt = 0;
+      if (this.host.blockReason(url)) {
+        this.host.openUrl(url, disposition === 'background-tab' ? 'background' : 'foreground', this);
+        return { action: 'deny' };
+      }
       return {
         action: 'allow',
         outlivesOpener: true,

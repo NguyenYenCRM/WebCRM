@@ -21,6 +21,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -31,9 +32,12 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.util.UUID
 
 private const val PRIVATE_PREFIX = "rieng-tu-"
+/** Mã lỗi của trang bị chặn, theo sau là loại; giao diện dựa vào đây để vẽ trang cảnh báo. */
+private const val BLOCKED = "BLOCKED_"
 private const val BLANK = "about:blank"
 private fun isWeb(url: String?) = url != null && (url.startsWith("https://", true) || url.startsWith("http://", true))
 
@@ -165,6 +169,7 @@ class WebTab(private val manager: TabManager, val id: String, profile: String, v
         web.webChromeClient = Chrome()
         web.setFindListener { index, count, _ -> activity.emit("found") { put("id", id).put("index", index).put("count", count) } }
         web.setDownloadListener { url, agent, disposition, mime, _ ->
+            if (activity.safety.check(url) == "danger") return@setDownloadListener activity.toast("Đã chặn một file từ trang nguy hiểm.")
             manager.downloads.start(url, agent, disposition, mime, cookies.getCookie(url), web.url)
             loading = false
             // Tab chỉ được mở ra để tải file thì đóng luôn.
@@ -175,14 +180,37 @@ class WebTab(private val manager: TabManager, val id: String, profile: String, v
 
     fun load(url: String) {
         begin()
-        web.loadUrl(url)
+        if (!blocks(url)) web.loadUrl(url)
     }
-    fun back() { begin(); web.goBack() }
+
+    /** Trang bị chặn không được tải; trang đang xem còn nguyên bên dưới để quay lại. */
+    private fun blocks(url: String): Boolean {
+        val category = activity.safety.check(url) ?: return false
+        fail(url, BLOCKED + category, "")
+        return true
+    }
+    /** Đang che một trang tốt: Quay lại chỉ cần bỏ trang cảnh báo đi. */
+    private val covers get() = error?.first?.startsWith(BLOCKED) == true && isWeb(web.url) && activity.safety.check(web.url!!) == null
+
+    /** Người dùng đã đọc cảnh báo và vẫn muốn mở. Chỉ dùng được cho trang nguy hiểm. */
+    fun accept() {
+        val url = failedUrl ?: return
+        if (error?.first != BLOCKED + "danger") return
+        activity.safety.accept(url)
+        load(url)
+    }
+    fun back() {
+        val covered = covers
+        begin()
+        if (!covered) return web.goBack()
+        loading = false
+        sync()
+    }
     fun forward() { begin(); web.goForward() }
     fun reload() {
         val failed = failedUrl
         begin()
-        if (failed != null) web.loadUrl(failed) else web.reload()
+        if (failed != null) load(failed) else web.reload()
     }
     fun stop() {
         web.stopLoading()
@@ -204,7 +232,7 @@ class WebTab(private val manager: TabManager, val id: String, profile: String, v
 
     private fun sync() {
         val event = JSONObject().put("id", id).put("url", failedUrl ?: web.url ?: "").put("title", if (error == null) web.title?.takeUnless { it == web.url || it == BLANK } ?: "" else "")
-            .put("loading", loading).put("progress", progress).put("back", web.canGoBack()).put("forward", web.canGoForward())
+            .put("loading", loading).put("progress", progress).put("back", covers || web.canGoBack()).put("forward", web.canGoForward())
             .put("error", error?.let { JSONObject().put("code", it.first).put("message", it.second) } ?: JSONObject.NULL)
         val text = event.toString()
         if (text == lastEvent) return
@@ -246,8 +274,20 @@ class WebTab(private val manager: TabManager, val id: String, profile: String, v
             manager.crashed(this@WebTab)
             return true
         }
+        /** Mọi đường còn lại (lùi, tiến, tải lại, tab con, khung nhúng, hình ảnh). Android gọi ở luồng khác. */
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            val url = request.url.toString()
+            if (activity.safety.check(url) == null) return null
+            if (request.isForMainFrame) activity.runOnUiThread { blocks(url) }
+            return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+        }
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url
+            // Gồm cả lúc một trang tốt tự chuyển sang trang xấu. Khung nhúng bị chặn thì để trống.
+            if (activity.safety.check(url.toString()) != null) {
+                if (request.isForMainFrame) blocks(url.toString())
+                return true
+            }
             if (isWeb(url.toString()) || url.scheme in setOf("about", "blob", "data")) return false
             if (request.isForMainFrame && (request.hasGesture() || request.isRedirect)) openExternal(url)
             return true

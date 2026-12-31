@@ -8,6 +8,7 @@ final class BrowserController: UIViewController {
     private let pages = UIView()
     private lazy var tabs = TabManager(controller: self, container: pages)
     private let store = FileStore()
+    private(set) lazy var safety = Safety()
     private var darkInterface = false
     private var keyboardHeight: CGFloat = 0
 
@@ -95,7 +96,11 @@ final class BrowserController: UIViewController {
             pages.isHidden = shown == nil
             tabs.show(shown)
         case "tabClose": tabs.close(id)
-        case "tabBack": tab?.web.goBack()
+        case "tabBack": tab?.back()
+        case "tabAccept": tab?.accept()
+        case "safety":
+            safety.configure(args)
+            safety.update(from: text("source"))
         case "tabForward": tab?.web.goForward()
         case "tabReload": tab?.reload()
         case "tabStop": tab?.web.stopLoading()

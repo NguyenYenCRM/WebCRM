@@ -12,11 +12,17 @@ const classicScript: Plugin = {
   transformIndexHtml: { order: 'post', handler: (html) => html.replace(/<script type="module"( crossorigin)?/g, '<script defer').replace(/<link rel="stylesheet" crossorigin/g, '<link rel="stylesheet"') }
 };
 
+/** Danh sách chặn nằm cạnh giao diện, nên có sẵn trong cả bản Android lẫn iPhone. */
+const blocklist: Plugin = {
+  name: 'webcrm-blocklist',
+  generateBundle() { this.emitFile({ type: 'asset', fileName: 'blocklist.bin', source: readFileSync(new URL('../../resources/blocklist.bin', import.meta.url)) }); }
+};
+
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   base: './',
   define: { __AUTHOR__: JSON.stringify(author), __VERSION__: JSON.stringify(version), __REPOSITORY__: JSON.stringify(updateRepository) },
-  plugins: [react(), classicScript],
+  plugins: [react(), classicScript, blocklist],
   build: {
     outDir: 'dist', emptyOutDir: true, target: ['safari15', 'chrome87'], modulePreload: false, assetsInlineLimit: 0,
     rollupOptions: { output: { format: 'iife', entryFileNames: 'app.js', assetFileNames: '[name][extname]' } }

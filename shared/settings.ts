@@ -1,5 +1,6 @@
 /** Cài đặt của mỗi hồ sơ, trang tab mới và dữ liệu website. */
 import { resolveInput } from './address';
+import { parseSites } from './safety';
 
 export const ACCENTS = ['blue', 'teal', 'green', 'violet', 'rose', 'amber'] as const;
 export const BACKGROUNDS = ['default', 'dawn', 'sea', 'forest', 'night', 'image'] as const;
@@ -31,6 +32,11 @@ const SPEC = {
   'downloads.showNotification': flag(YES),
   'privacy.blockPopups': flag(YES),
   'privacy.doNotTrack': flag(NO),
+  'safety.danger': flag(YES),
+  'safety.adult': flag(YES),
+  'safety.gambling': flag(YES),
+  /** Các trang luôn được mở, mỗi dòng một tên miền. */
+  'safety.allowed': { initial: '' },
   'privacy.camera': oneOf('ask', ASK_OR_DENY),
   'privacy.microphone': oneOf('ask', ASK_OR_DENY),
   'privacy.geolocation': oneOf('ask', ASK_OR_DENY),
@@ -51,6 +57,7 @@ export function parsePreference<K extends PreferenceKey>(key: K, value: unknown)
   const spec: { initial: string | boolean; choices?: readonly string[] } = SPEC[key];
   let parsed: unknown;
   if (key === 'general.homepage') parsed = parseHomepage(value);
+  else if (key === 'safety.allowed') parsed = typeof value === 'string' && value.length <= 60_000 ? parseSites(value).join('\n') : undefined;
   else if (spec.choices) parsed = spec.choices.find((c) => c === value);
   else if (typeof value === 'boolean') parsed = value;
   return parsed as Preferences[K] | undefined;
