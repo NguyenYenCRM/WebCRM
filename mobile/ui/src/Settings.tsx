@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { ACCENTS, BUILTIN_ENGINES, readEngine, type Settings } from './model';
 import { native } from './native';
 import { Screen, show } from './Panels';
-import { allEngines, changeSettings, checkUpdate, clearHistory, notify, openTab, useStore, VERSION } from './store';
+import { allEngines, changeSettings, checkUpdate, clearHistory, notify, openTab, useStore, AUTHOR, VERSION } from './store';
 
 export function SettingsPanel() {
   const s = useStore();
@@ -27,7 +27,7 @@ export function SettingsPanel() {
         <button type="button" className="setting" onClick={() => show('clear')}><span>Xóa dữ liệu duyệt web</span><ChevronRight size={18} aria-hidden /></button>
       </Group>
       <Group title="Giới thiệu và cập nhật">
-        <p className="setting"><span>WebCRM {VERSION}</span></p>
+        <p className="setting"><span>WebCRM {VERSION}<small>Tác giả: {AUTHOR}</small></span></p>
         <Toggle label="Tự kiểm tra bản mới" on={settings.checkUpdates} onChange={(checkUpdates) => changeSettings({ checkUpdates })} />
         {update.status === 'available'
           ? (

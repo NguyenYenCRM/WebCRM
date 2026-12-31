@@ -1,4 +1,5 @@
 const { join } = require('node:path');
+const { author } = require('./package.json');
 
 /** Bản cho macOS 10.15 đến 12: Electron 32 là dòng cuối còn chạy trên Catalina. Tạo bằng scripts/build-mac.mjs. */
 const legacy = process.env.WEBCRM_LEGACY === '1';
@@ -27,7 +28,7 @@ async function lockFuses(context) {
 module.exports = {
   appId: 'com.webcrm.browser',
   productName: 'WebCRM',
-  copyright: 'WebCRM',
+  copyright: author,
   ...(legacy ? { electronVersion: '32.3.3' } : {}),
   directories: { output: legacy ? 'dist-legacy' : 'dist', buildResources: 'build' },
   files: [{ from: legacy ? 'out-legacy' : 'out', to: 'out' }, 'package.json', { from: 'build', to: 'build', filter: ['icon.png'] }],
@@ -53,7 +54,7 @@ module.exports = {
     icon: 'icon-linux',
     category: 'Network;WebBrowser',
     desktop: { entry: { StartupWMClass: 'webcrm' } },
-    maintainer: 'WebCRM <webcrm@webcrm.invalid>',
+    maintainer: `${author} <webcrm@webcrm.invalid>`,
     synopsis: 'Trình duyệt web WebCRM'
   },
   deb: {

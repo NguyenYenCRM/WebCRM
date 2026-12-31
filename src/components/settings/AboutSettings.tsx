@@ -1,5 +1,5 @@
 import type { UpdateState } from '../../../shared/update-api';
-import { version } from '../../../package.json';
+import { author, version } from '../../../package.json';
 import { useBrowserStore } from '../../stores/browser-store';
 import { BUTTON, Card, Row, Toggle } from './Controls';
 
@@ -17,6 +17,7 @@ export function AboutSettings() {
     <>
       <Card>
         <Row label="WebCRM" note="Trình duyệt web cá nhân"><span className="text-sm">Phiên bản {version}</span></Row>
+        <Row label="Tác giả"><span className="text-sm select-text">{author}</span></Row>
       </Card>
       {update.status === 'off' ? (
         <Card title="Cập nhật"><p className="py-3 text-sm">Bản này chưa gắn với kho GitHub nào nên không tự tìm được bản mới.</p></Card>

@@ -45,6 +45,7 @@ async function start(repository: string): Promise<void> {
   }, downloads);
   await ui.evaluate(() => window.webcrm.command('open-settings'));
   await ui.getByRole('button', { name: 'Giới thiệu và cập nhật' }).click();
+  await ui.getByText('WebCRM By Nguyễn Yên CRM', { exact: true }).waitFor();
 }
 interface Fake { status?: number; version?: string; asset?: Record<string, unknown>; body?: string }
 /** Mọi yêu cầu https của phần cập nhật đi vào đây, không ra mạng. */

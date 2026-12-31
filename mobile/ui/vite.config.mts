@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
-const { version, updateRepository } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string; updateRepository: string };
+const { author, version, updateRepository } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { author: string; version: string; updateRepository: string };
 
 /** Giao diện nằm trong ứng dụng và được nạp như file tĩnh, nên dùng script thường (defer) thay cho module. */
 const classicScript: Plugin = {
@@ -15,7 +15,7 @@ const classicScript: Plugin = {
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   base: './',
-  define: { __VERSION__: JSON.stringify(version), __REPOSITORY__: JSON.stringify(updateRepository) },
+  define: { __AUTHOR__: JSON.stringify(author), __VERSION__: JSON.stringify(version), __REPOSITORY__: JSON.stringify(updateRepository) },
   plugins: [react(), classicScript],
   build: {
     outDir: 'dist', emptyOutDir: true, target: ['safari15', 'chrome87'], modulePreload: false, assetsInlineLimit: 0,

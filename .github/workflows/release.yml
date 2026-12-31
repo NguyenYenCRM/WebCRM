@@ -40,6 +40,7 @@ jobs:
           $p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Bộ cài trả mã $($p.ExitCode)" }
           $app = Get-Item "$env:LOCALAPPDATA/Programs/*/WebCRM.exe"
+          foreach ($f in $setup, $app) { "$($f.Name): $($f.VersionInfo.CompanyName) | $($f.VersionInfo.LegalCopyright)"; if ($f.VersionInfo.CompanyName -ne (Get-Content package.json -Raw -Encoding utf8 | ConvertFrom-Json).author) { throw 'Sai tên tác giả' } }
           node tests/e2e/installed.mjs $app.FullName
           exit $LASTEXITCODE
       - name: Cài và mở thử trên Ubuntu

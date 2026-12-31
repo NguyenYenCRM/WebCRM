@@ -8,8 +8,10 @@ import {
 import { native, onNativeEvent, send, type DownloadItem, type Insets, type NativeEvent, type Ready } from './native';
 
 declare const __VERSION__: string;
+declare const __AUTHOR__: string;
 declare const __REPOSITORY__: string;
 export const VERSION = __VERSION__;
+export const AUTHOR = __AUTHOR__;
 
 export type Panel = 'tabs' | 'menu' | 'bookmarks' | 'history' | 'downloads' | 'settings' | 'clear' | 'edit-bookmark' | 'edit-shortcut' | null;
 export interface UpdateInfo { status: 'idle' | 'checking' | 'current' | 'available' | 'error'; version: string; message: string; url: string | null }
