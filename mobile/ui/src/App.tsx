@@ -1,11 +1,14 @@
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Ban, ShieldAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { BottomBar, FindBar, Suggestions, TabStrip, TopBar } from './Bars';
 import { Home } from './Home';
 import { Bookmarks, Downloads, EditBookmark, EditShortcut, History, Menu, Tabs } from './Panels';
 import { ClearData, SettingsPanel } from './Settings';
 import { send } from './native';
-import { activeTab, reload, useStore } from './store';
+import { BLOCK_TEXT, siteOf, type SafetyCategory } from '../../../shared/safety';
+import { blockedAs } from './model';
+import { show } from './Panels';
+import { activeTab, goBack, openAnyway, reload, useStore } from './store';
 
 /** Từ độ rộng này (iPad, máy tính bảng, điện thoại gập đang mở) thì dùng dãy tab phía trên thay cho thanh dưới. */
 const WIDE = '(min-width: 700px) and (min-height: 500px)';
@@ -28,6 +31,7 @@ export function App() {
   const content = useRef<HTMLElement>(null);
   const tab = activeTab(s);
   const isPrivate = tab?.private ?? false;
+  const blocked = blockedAs(tab?.error ?? null);
   const dark = isPrivate || (s.settings.theme === 'auto' ? s.systemDark ?? systemDark : s.settings.theme === 'dark');
   /** Khung web nằm trên giao diện, nên phải ẩn đi khi giao diện cần cả vùng nội dung. */
   const covered = s.typing || (s.panel !== null && s.panel !== 'menu');
@@ -70,7 +74,7 @@ export function App() {
         <TopBar tab={tab} wide={wide} />
         <div className="middle">
           <main ref={content} className="content">
-            {!tab.url ? <Home isPrivate={isPrivate} /> : tab.error ? <ErrorPage url={tab.url} message={tab.error.message} /> : null}
+            {!tab.url ? <Home isPrivate={isPrivate} /> : blocked ? <BlockedPage url={tab.url} category={blocked} /> : tab.error ? <ErrorPage url={tab.url} message={tab.error.message} /> : null}
             {s.typing && <Suggestions isPrivate={isPrivate} />}
           </main>
           {wide && menu}
@@ -94,6 +98,23 @@ export function App() {
         </div>
       )}
     </>
+  );
+}
+
+function BlockedPage({ url, category }: { url: string; category: SafetyCategory }) {
+  const danger = category === 'danger';
+  const Icon = danger ? ShieldAlert : Ban;
+  return (
+    <div className={`error-page${danger ? ' blocked-danger' : ''}`} role="alert">
+      <Icon size={48} aria-hidden />
+      <h1>{BLOCK_TEXT[category].title}</h1>
+      <p className="break"><b>{siteOf(url)}</b></p>
+      <p>{BLOCK_TEXT[category].text}</p>
+      <button type="button" className="primary" onClick={goBack}>Rời khỏi trang này</button>
+      {danger
+        ? <button type="button" className="plain" onClick={openAnyway}>Tôi hiểu rủi ro, vẫn mở</button>
+        : <button type="button" className="plain" onClick={() => show('settings')}>Chặn nhầm? Mở Cài đặt</button>}
+    </div>
   );
 }
 

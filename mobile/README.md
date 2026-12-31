@@ -9,7 +9,7 @@ Giao diện nằm dưới, khung web đè lên đúng vùng giao diện chừa r
 
 ## Có gì
 
-Tab, tab riêng tư (cookie riêng, bị xóa khi đóng tab riêng tư cuối cùng), thanh địa chỉ có gợi ý, bốn cột tin có hình, lối tắt, dấu trang có thư mục, nhập và xuất dấu trang HTML, lịch sử, tải xuống, tìm trong trang, in và lưu PDF, bản máy tính của trang, cỡ chữ, sáng và tối, màu nhấn, công cụ tìm kiếm, xóa dữ liệu, mở lại tab lần trước, kiểm tra bản mới.
+Tab, tab riêng tư (cookie riêng, bị xóa khi đóng tab riêng tư cuối cùng), thanh địa chỉ có gợi ý, bốn cột tin có hình, lối tắt, dấu trang có thư mục, nhập và xuất dấu trang HTML, lịch sử, tải xuống, tìm trong trang, in và lưu PDF, bản máy tính của trang, cỡ chữ, sáng và tối, màu nhấn, công cụ tìm kiếm, xóa dữ liệu, mở lại tab lần trước, chặn trang nguy hiểm, khiêu dâm và cờ bạc (`Safety.kt`, `Safety.swift`, cùng danh sách với bản máy tính), kiểm tra bản mới.
 
 ## Khác bản máy tính
 

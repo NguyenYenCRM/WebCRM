@@ -25,6 +25,8 @@ export interface ProfileEvents {
   onRemoving(id: string): void;
   onDownloaded(profile: ProfileContext, download: DownloadView): void;
   onDownloadStarted(contents: WebContents): void;
+  /** File đi qua một trang nguy hiểm thì không được tải. */
+  refusesDownload(profile: ProfileContext, urls: string[]): boolean;
   /** Video tải bằng công cụ riêng. */
   media: {
     handles(record: DownloadRecord): boolean;
@@ -180,6 +182,7 @@ export class ProfileManager {
         announced.add(download.id);
         this.events.onDownloaded(context, download);
       },
+      refuses: (urls) => this.events.refusesDownload(context, urls),
       onRemove: () => this.events.onChanged('downloads'),
       external: {
         handles: (record) => this.events.media.handles(record),

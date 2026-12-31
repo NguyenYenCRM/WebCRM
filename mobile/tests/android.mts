@@ -187,6 +187,22 @@ await test('tab riêng tư có cookie riêng và cookie mất khi đóng', async
     if (await page.locator('.panel').isVisible()) await touch(page, button('Đóng'));
   }
 });
+await test('trang người lớn bị chặn, kể cả khi trang tốt tự chuyển sang; Quay lại về trang cũ', async () => {
+  const page = await ui();
+  const heading = page.getByRole('heading', { name: 'Trang này đã bị chặn' });
+  await open(`${SITE}/a`);
+  await touch(await site('/a'), 'a[href="/chuyen"]');
+  await heading.waitFor();
+  shot('13-trang-bi-chan');
+  await touch(page, button('Quay lại'));
+  await heading.waitFor({ state: 'detached' });
+  await until('trang A', () => page.evaluate(() => document.querySelector<HTMLInputElement>('.address input')!.value.endsWith('/a')));
+  await open('pornhub.com');
+  await heading.waitFor();
+  assert.ok(!(await pages()).some((p) => /xnxx|pornhub/.test(p.url())));
+  await touch(page, button('Quay lại'));
+  await heading.waitFor({ state: 'detached' });
+});
 await test('trang lỗi khi tên miền không có', async () => {
   await open('khong-co-trang-nay-webcrm.vn');
   await (await ui()).getByText('Không tìm thấy website này').waitFor({ timeout: 20_000 });
