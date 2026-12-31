@@ -5,6 +5,7 @@ import { displayUrl } from '../../utils/display-url';
 import { useOverlay } from '../../hooks/useOverlay';
 import { SiteInfo } from '../privacy/SiteInfo';
 import { BookmarkStar } from '../bookmarks/BookmarkStar';
+import { writePage } from '../bookmarks/bar-drop';
 import { useActiveTab } from '../../stores/browser-store';
 
 const SUGGEST_DELAY_MS = 120;
@@ -107,9 +108,11 @@ export function AddressBar() {
       <div className={`glass flex h-9 items-center gap-2 rounded-full border px-3.5 ${focused ? 'border-blue-500 ring-2 ring-blue-500/25' : 'border-white/70 dark:border-white/10'}`}>
         <button
           type="button"
-          title={isSite ? 'Xem thông tin trang web' : undefined}
+          title={isSite ? 'Bấm để xem thông tin trang web, kéo xuống thanh dấu trang để lưu' : undefined}
           aria-label={tab?.error ? 'Trang bị lỗi' : insecure ? 'Kết nối không được mã hóa' : url ? 'Kết nối được mã hóa' : 'Tìm kiếm'}
           disabled={!isSite}
+          draggable={isSite}
+          onDragStart={(e) => tab && writePage(e.dataTransfer, tab)}
           onClick={() => setSiteInfo(true)}
           className={`-ml-2 grid size-7 shrink-0 place-items-center rounded-full enabled:hover:bg-blue-600/10 ${insecure || tab?.error ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'}`}
         >
@@ -138,6 +141,11 @@ export function AddressBar() {
             const { selectionStart, selectionEnd } = e.currentTarget;
             if (justFocused.current && selectionStart === selectionEnd) e.currentTarget.select();
             justFocused.current = false;
+          }}
+          onDragStart={(e) => {
+            // Kéo cả địa chỉ đang bôi đen cũng là kéo trang.
+            const { selectionStart, selectionEnd, value } = e.currentTarget;
+            if (tab && isSite && value === url && selectionStart === 0 && selectionEnd === value.length) writePage(e.dataTransfer, tab);
           }}
           onBlur={() => {
             setFocused(false);

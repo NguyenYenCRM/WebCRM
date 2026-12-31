@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { TabState } from '../../../shared/types';
 import { useBrowserStore } from '../../stores/browser-store';
+import { markTarget, savePage, targetAt } from '../bookmarks/bar-drop';
 import { IconButton } from '../browser/IconButton';
 import { TabItem } from './TabItem';
 
@@ -28,27 +29,37 @@ export function TabStrip() {
   const startDrag = (event: PointerEvent<HTMLDivElement>, tab: TabState): void => {
     if (event.button !== 0) return;
     void window.webcrm.tabCommand('activate', tab.id);
-    const startX = event.clientX;
+    const { clientX: startX, clientY: startY } = event;
+    const startIndex = tabs.findIndex((t) => t.id === tab.id);
+    const canSave = /^https?:/.test(tab.url) && !tab.error;
     let moving = false;
     let lastIndex = -1;
     const end = new AbortController();
     const finish = (): void => {
       end.abort();
       setDraggingId(null);
+      markTarget(null);
     };
     window.addEventListener('pointermove', (e) => {
-      if (!moving && Math.abs(e.clientX - startX) < DRAG_THRESHOLD) return;
+      if (!moving && Math.hypot(e.clientX - startX, e.clientY - startY) < DRAG_THRESHOLD) return;
       if (!moving) {
         moving = true;
         setDraggingId(tab.id);
       }
-      const index = strip.current ? dropIndex(strip.current, tab.id, e.clientX) : -1;
+      // Trên thanh dấu trang: đánh dấu chỗ thả và trả tab về vị trí cũ.
+      const target = canSave ? targetAt(e.clientX, e.clientY) : null;
+      markTarget(target);
+      const index = target ? startIndex : strip.current ? dropIndex(strip.current, tab.id, e.clientX) : -1;
       if (index >= 0 && index !== lastIndex) {
         lastIndex = index;
         void window.webcrm.moveTab(tab.id, index);
       }
     }, { signal: end.signal });
-    window.addEventListener('pointerup', finish, { signal: end.signal });
+    window.addEventListener('pointerup', (e) => {
+      const target = moving && canSave ? targetAt(e.clientX, e.clientY) : null;
+      finish();
+      if (target) savePage(tab, target);
+    }, { signal: end.signal });
     window.addEventListener('pointercancel', finish, { signal: end.signal });
   };
 

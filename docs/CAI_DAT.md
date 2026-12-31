@@ -4,7 +4,7 @@ Bộ cài chưa có chữ ký của Microsoft và Apple, nên lần đầu mở 
 
 ## Windows 10 hoặc 11 (64-bit)
 
-1. Bấm đúp `WebCRM-0.7.1-Windows-Setup.exe`.
+1. Bấm đúp `WebCRM-0.7.2-Windows-Setup.exe`.
 2. Nếu hiện "Windows đã bảo vệ PC của bạn" (Windows protected your PC), bấm **Thông tin thêm** (More info), rồi **Vẫn chạy** (Run anyway).
 3. WebCRM tự cài cho tài khoản đang dùng, không cần quyền quản trị, rồi tự mở. Biểu tượng nằm ở màn hình nền và menu Start.
 
@@ -15,8 +15,8 @@ Gỡ cài đặt: Cài đặt > Ứng dụng > WebCRM > Gỡ cài đặt.
 ## Mac
 
 1. Chọn file theo phiên bản macOS (menu Apple > Giới thiệu về máy Mac này). Mỗi file chạy được trên cả chip Apple và chip Intel.
-   - macOS 13 Ventura trở lên: `WebCRM-0.7.1-Mac.dmg`
-   - macOS 10.15 Catalina, 11 Big Sur, 12 Monterey: `WebCRM-0.7.1-Mac-Catalina-den-Monterey.dmg`
+   - macOS 13 Ventura trở lên: `WebCRM-0.7.2-Mac.dmg`
+   - macOS 10.15 Catalina, 11 Big Sur, 12 Monterey: `WebCRM-0.7.2-Mac-Catalina-den-Monterey.dmg`
 2. Bấm đúp file .dmg, rồi kéo biểu tượng **WebCRM** sang thư mục **Applications** (Ứng dụng) nằm bên cạnh, thay bản cũ nếu có.
 3. Mở WebCRM. macOS báo không kiểm tra được ứng dụng; bấm **Xong** (Done) hoặc **Hủy**, đừng chọn Chuyển vào thùng rác.
 4. Cho phép mở:
@@ -31,7 +31,7 @@ Gỡ cài đặt: kéo WebCRM trong thư mục Ứng dụng vào thùng rác.
 
 ## Ubuntu (22.04 trở lên, 64-bit Intel/AMD)
 
-1. Mở Terminal tại thư mục chứa file rồi chạy `sudo apt install ./WebCRM-0.7.1-Ubuntu.deb`.
+1. Mở Terminal tại thư mục chứa file rồi chạy `sudo apt install ./WebCRM-0.7.2-Ubuntu.deb`.
 2. Mở WebCRM từ danh sách ứng dụng, hoặc gõ `webcrm`.
 
 Gỡ cài đặt: `sudo apt remove webcrm`.

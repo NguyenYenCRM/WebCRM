@@ -36,7 +36,7 @@ const server = createServer((req, res) => {
     return;
   }
   if (pathname === '/nho.txt' || pathname === '/cai-dat.exe') return void res.writeHead(200, { 'content-disposition': 'attachment' }).end('xin chào');
-  const title = { '/duc-ba': 'Nhà thờ Đức Bà', '/la-vang': 'Đền thánh La Vang' }[pathname] ?? 'Trang chủ';
+  const title = { '/duc-ba': 'Nhà thờ Đức Bà', '/la-vang': 'Đền thánh La Vang', '/tra-kieu': 'Trà Kiệu', '/phu-cam': 'Phủ Cam' }[pathname] ?? 'Trang chủ';
   res.setHeader('content-type', 'text/html; charset=utf-8').end(`<!doctype html><title>${title}</title><link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><circle r='9'/></svg>">
     <h1>${title}</h1><a id="nho" href="/nho.txt" target="_blank">Tải</a>`);
 });
@@ -326,6 +326,28 @@ await test('mở file chạy được phải hỏi; file đã xóa thì báo rõ
   await ui.getByText('File đã bị xóa hoặc chuyển đi.').waitFor();
   await ui.getByRole('button', { name: 'Bỏ cai-dat.exe khỏi danh sách' }).click();
   await until('đã bỏ', async () => (await downloads()).every((d) => d.fileName !== 'cai-dat.exe'));
+});
+await test('kéo ổ khóa và kéo tab vào thanh dấu trang; trang đã lưu thì đổi chỗ', async () => {
+  const titles = async () => (await tree())[0]!.children.map((n) => n.title);
+  const first = bar().getByRole('button').first();
+  const before = await titles();
+  await visit('/tra-kieu', 'Trà Kiệu');
+  await ui.getByRole('button', { name: 'Kết nối không được mã hóa' }).dragTo(first, { targetPosition: { x: 3, y: 12 } });
+  await until('ổ khóa vào đầu thanh', async () => (await titles())[0] === 'Trà Kiệu');
+  assert.equal((await tree())[0]!.children[0]!.type, 'bookmark');
+  await ui.getByRole('button', { name: 'Sửa dấu trang' }).waitFor();
+
+  await visit('/phu-cam', 'Phủ Cam');
+  const order = (await state()).tabs.map((t) => t.id);
+  await ui.locator('[data-tab-id][aria-selected=true]').dragTo(bar(), { targetPosition: { x: 700, y: 12 } });
+  await until('tab vào cuối thanh', async () => (await titles()).at(-1) === 'Phủ Cam');
+  assert.deepEqual((await state()).tabs.map((t) => t.id), order, 'tab giữ nguyên chỗ');
+
+  await visit('/tra-kieu', 'Trà Kiệu');
+  await ui.locator('[data-tab-id][aria-selected=true]').dragTo(bar(), { targetPosition: { x: 700, y: 12 } });
+  await until('đổi chỗ, không lưu trùng', async () => (await titles()).at(-1) === 'Trà Kiệu');
+  assert.deepEqual(await titles(), [...before, 'Phủ Cam', 'Trà Kiệu']);
+  assert.equal(await ui.locator('[class*="ring-2 ring-blue-500 ring-inset"]').count(), 0);
 });
 await test('không có lỗi giao diện', async () => assert.deepEqual(pageErrors, []));
 await test('đóng khi đang tải, mở lại: tải nối tiếp, dữ liệu còn nguyên', async () => {
