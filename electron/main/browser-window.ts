@@ -1,16 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { BaseWindow, nativeTheme, screen, WebContentsView, type Session, type WebContents } from 'electron';
 import { CHANNELS, type Command, type TabCommand, type UiEvent } from '../../shared/ipc';
 import { LIBRARY_CHANNELS, type LibraryTopic, type PageLink } from '../../shared/library';
+import { NO_EXTENSIONS, storeId, type Anchor, type ExtensionsState } from '../../shared/extensions';
 import type { UpdateState } from '../../shared/update-api';
 import type { PreferenceKey } from '../../shared/settings';
 import type { ContentInsets, Notice, WindowState } from '../../shared/types';
 import type { ProfileContext, SavedWindow } from './data-port';
 import { SETTINGS_URL } from './internal-pages';
+import type { MediaService } from './media/media-service';
 import { popupMainMenu, popupPageMenu, popupTabMenu } from './menu';
 import { rememberIcon } from './new-tab-data';
-import { printPage, savePdf } from './page-tools';
+import { choosePdfs, printPage, savePdf } from './page-tools';
 import { isWebUrl, resolveTarget } from './navigation-manager';
 import { webOrigin, type PermissionManager } from './permission-manager';
 import type { ProfileManager } from './profile-manager';
@@ -27,6 +30,7 @@ export interface WindowServices {
   profileSession: Session;
   icon: string;
   update(): UpdateState;
+  media: MediaService;
   permissions: PermissionManager;
   profiles: ProfileManager;
   openProfile(id: string): void;
@@ -117,6 +121,7 @@ export class BrowserWindowController implements TabHost {
     this.tabs = new TabManager(this, {
       onAttach: (tab) => {
         this.window.contentView.addChildView(tab.view);
+        this.profile.extensions?.addTab(tab.contents, this.window);
         if (this.overlay) this.window.contentView.addChildView(this.ui);
         // Electron 32 không có focusOnNavigation: trang vừa tải tự giành con trỏ, kể cả trang trống giữ chỗ và tab nền.
         // Phải đợi hết lượt: chuyển con trỏ ngay trong sự kiện focus sẽ bị chính lần focus đó ghi đè.
@@ -132,6 +137,7 @@ export class BrowserWindowController implements TabHost {
         if (this.htmlFullscreenTab && this.htmlFullscreenTab !== this.tabs.activeTab) this.setHtmlFullscreen(null);
         this.layout();
         this.focusActive();
+        if (this.tabs.activeTab) this.profile.extensions?.selectTab(this.tabs.activeTab.contents);
       },
       onEmpty: () => this.window.destroy(),
       onChange: () => {
@@ -240,8 +246,18 @@ export class BrowserWindowController implements TabHost {
       bookmarkId: this.currentBookmarkId(),
       prefs: this.profile.prefs.all(),
       update: this.services.update(),
-      downloading: this.downloading()
+      downloading: this.downloading(),
+      media: { found: this.websiteTab !== null && this.services.media.detector.found(this.websiteTab.contents), tools: this.services.media.tools.state },
+      extensions: this.extensionsState()
     };
+  }
+
+  private extensionsState(): ExtensionsState {
+    const { extensions } = this.profile;
+    if (!extensions) return NO_EXTENSIONS;
+    const tab = this.tabs.activeTab;
+    const offer = tab && !tab.destroyed ? storeId(tab.currentUrl) : null;
+    return { items: extensions.toolbar(tab && !tab.destroyed ? tab.contents.id : null), offer: offer && !extensions.has(offer) ? offer : null };
   }
 
   /** Gộp nhiều thay đổi trong cùng một lượt thành một lần gửi. */
@@ -431,10 +447,26 @@ export class BrowserWindowController implements TabHost {
       case 'zoom-reset': tab?.setZoom('reset'); break;
       case 'print': void this.print(); break;
       case 'save-pdf': void this.savePdf(); break;
+      case 'open-pdf': void choosePdfs(this.window).then((paths) => paths.forEach((p) => this.openPdf(p))); break;
       case 'view-source': this.viewSource(); break;
       case 'toggle-dev-tools': this.toggleDevTools(); break;
       case 'toggle-fullscreen': this.toggleFullscreen(); break;
     }
+  }
+
+  // ---- Tiện ích mở rộng ----------------------------------------------------
+
+  activateExtension(id: string, anchor: Anchor): void {
+    const tab = this.tabs.activeTab;
+    if (tab && !tab.destroyed) this.profile.extensions?.activate(id, tab.contents, anchor);
+  }
+
+  openExtensionOptions(id: string): void {
+    const url = this.profiles.normal(this.profile).extensions?.optionsUrl(id);
+    if (!url) return;
+    // Trang của tiện ích chỉ mở được ở hồ sơ thường.
+    if (this.profile.isPrivate) this.services.openWindow(this.profiles.normal(this.profile), url);
+    else this.tabs.create({ target: { url, upgraded: false } });
   }
 
   // ---- Cài đặt và công cụ trang --------------------------------------------
@@ -488,9 +520,16 @@ export class BrowserWindowController implements TabHost {
     if (error) this.notify('Không in được trang này. Hãy kiểm tra máy in.');
   }
 
+  /** Mở file PDF trên máy trong một tab mới. */
+  openPdf(path: string): void {
+    if (!this.window.isDestroyed()) this.tabs.create({ target: { url: pathToFileURL(path).href, upgraded: false } });
+  }
+
   private async savePdf(): Promise<void> {
     const tab = this.websiteTab;
     if (!tab) return;
+    // PDF trên web: tải đúng file gốc thay vì tạo lại từ hình ảnh đang hiện.
+    if (tab.isPdf && isWebUrl(tab.currentUrl)) return tab.contents.downloadURL(tab.currentUrl);
     try {
       const path = await savePdf(this.window, tab.contents);
       if (path) this.notify(`Đã lưu PDF vào ${path}`);
@@ -580,6 +619,7 @@ export class BrowserWindowController implements TabHost {
 
   attachPageHandlers(tab: Tab): void {
     this.bindShortcuts(tab.contents);
+    this.services.media.detector.watch(tab.contents, () => this.push());
     tab.contents.on('context-menu', (_e, params) => popupPageMenu(this, tab, params));
   }
 

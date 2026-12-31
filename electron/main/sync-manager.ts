@@ -1,0 +1,274 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { app, safeStorage, session } from 'electron';
+import type { LibraryTopic } from '../../shared/library';
+import type { SyncState } from '../../shared/sync/api';
+import { SyncBusyError, syncOnce } from '../../shared/sync/engine';
+import { parseServer, SupabaseClient, SyncError, type AuthSession, type ServerConfig } from '../../shared/sync/supabase';
+import type { ProfileStore } from '../database';
+import type { ProfileContext } from './data-port';
+
+const CHANGE_DELAY_MS = 2_000;
+const EVERY_MS = 5 * 60_000;
+/** Quay lại cửa sổ sau khoảng này thì hỏi máy chủ ngay, để thấy những gì vừa lưu ở máy khác. */
+const STALE_MS = 30_000;
+const REFRESH_EARLY_MS = 60_000;
+const SESSION_KEY = 'sync.session';
+const SERVER_KEY = 'sync.server';
+
+/** Máy chủ đi kèm bản cài nằm ở "syncServer" trong package.json. Chỉ chứa địa chỉ và khóa công khai. */
+function builtinServer(): ServerConfig | null {
+  try {
+    const { syncServer } = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as { syncServer?: { url?: unknown; key?: unknown } };
+    return syncServer?.url ? parseServer(syncServer.url, syncServer.key) : null;
+  } catch (error) {
+    console.error('[webcrm] Máy chủ đồng bộ trong package.json không dùng được:', error instanceof Error ? error.message : '');
+    return null;
+  }
+}
+
+/** Mỗi hồ sơ đăng nhập và đồng bộ riêng. Phiên riêng tư không bao giờ có ở đây. */
+export class SyncManager {
+  private readonly builtin = builtinServer();
+  private readonly profiles = new Map<string, ProfileSync>();
+  private readonly timer = setInterval(() => this.profiles.forEach((p) => void p.run()), EVERY_MS).unref();
+
+  constructor(private readonly onChanged: (topic: LibraryTopic) => void) {}
+
+  open(profile: ProfileContext): void {
+    const sync = new ProfileSync(profile.store, this.builtin, this.onChanged);
+    this.profiles.set(profile.id, sync);
+    void sync.run();
+  }
+
+  of(profileId: string): ProfileSync {
+    const sync = this.profiles.get(profileId);
+    if (!sync) throw new Error('Hồ sơ chưa được mở.');
+    return sync;
+  }
+
+  changed(profileId: string): void {
+    this.profiles.get(profileId)?.schedule();
+  }
+
+  refresh(): void {
+    this.profiles.forEach((p) => p.refresh());
+  }
+
+  close(profileId: string): void {
+    this.profiles.get(profileId)?.dispose();
+    this.profiles.delete(profileId);
+  }
+
+  closeAll(): void {
+    clearInterval(this.timer);
+    for (const id of [...this.profiles.keys()]) this.close(id);
+  }
+}
+
+export class ProfileSync {
+  private server: ServerConfig | null;
+  private auth: AuthSession | null = null;
+  private status: SyncState['status'] = 'signed-out';
+  private error: string | null = null;
+  private lastSyncedAt: number | null = null;
+  private lastTriedAt = 0;
+  private timer: NodeJS.Timeout | null = null;
+  private running: Promise<void> | null = null;
+  private refreshing: Promise<AuthSession> | null = null;
+  private again = false;
+  private disposed = false;
+
+  constructor(private readonly store: ProfileStore, private readonly builtin: ServerConfig | null, private readonly onChanged: (topic: LibraryTopic) => void) {
+    this.server = builtin ?? this.savedServer();
+    const saved = this.server ? this.savedSession(this.server) : null;
+    if (!saved) return;
+    this.auth = saved;
+    this.status = 'waiting';
+  }
+
+  state(): SyncState {
+    return {
+      server: this.server && { url: this.server.url, builtin: this.builtin !== null },
+      email: this.auth?.email ?? null, status: this.status, lastSyncedAt: this.lastSyncedAt, error: this.error
+    };
+  }
+
+  async signIn(email: string, password: string, mayMerge: (email: string) => Promise<boolean>): Promise<void> {
+    const client = this.client();
+    await this.begin(client, await client.signIn(email, password), mayMerge);
+  }
+
+  async signUp(email: string, password: string, mayMerge: (email: string) => Promise<boolean>): Promise<'signed-in' | 'confirm'> {
+    const client = this.client();
+    const auth = await client.signUp(email, password);
+    if (!auth) return 'confirm';
+    await this.begin(client, auth, mayMerge);
+    return 'signed-in';
+  }
+
+  /** Dấu trang trên máy vẫn còn. Sổ ghi nhớ cũng còn, để đăng nhập lại cùng tài khoản thì gộp đúng. */
+  async signOut(): Promise<void> {
+    const auth = this.auth;
+    if (!auth) return;
+    const client = this.client();
+    this.forgetSession('signed-out', null);
+    // Không có mạng thì phiên trên máy chủ tự hết hạn; máy này đã quên khóa của nó.
+    await client.signOut(auth).catch(() => undefined);
+  }
+
+  setServer(url: string, key: string): void {
+    if (this.builtin) throw new Error('Bản cài này đã có sẵn máy chủ đồng bộ.');
+    if (this.auth) throw new Error('Hãy đăng xuất trước khi đổi máy chủ.');
+    this.server = url.trim() ? parseServer(url, key) : null;
+    if (this.server) this.store.settings.set(SERVER_KEY, this.server);
+    else this.store.settings.reset(SERVER_KEY);
+    this.update({ error: null });
+  }
+
+  /** Dấu trang vừa đổi: chờ một chút để gộp các thay đổi liền nhau. */
+  schedule(): void {
+    if (!this.auth || this.disposed) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.run(), CHANGE_DELAY_MS);
+  }
+
+  refresh(): void {
+    if (Date.now() - this.lastTriedAt > STALE_MS) void this.run();
+  }
+
+  /** Không bao giờ ném lỗi; kết quả nằm trong state(). Gọi khi đang chạy thì chạy thêm đúng một lượt nữa. */
+  run(): Promise<void> {
+    if (this.running) {
+      this.again = true;
+      return this.running;
+    }
+    if (!this.auth || this.disposed) return Promise.resolve();
+    this.running = (async () => {
+      do {
+        this.again = false;
+        await this.cycle();
+      } while (this.again && this.auth && !this.disposed);
+    })().finally(() => (this.running = null));
+    return this.running;
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    if (this.timer) clearTimeout(this.timer);
+  }
+
+  private async cycle(): Promise<void> {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.lastTriedAt = Date.now();
+    this.update({ status: 'syncing' });
+    const owner = this.auth;
+    /** Đăng xuất, đổi tài khoản hay xóa hồ sơ giữa chừng thì không ghi gì thêm vào máy. */
+    const stillMine = (): void => {
+      if (this.disposed || !this.auth || this.auth.userId !== owner?.userId) throw new Stopped();
+    };
+    try {
+      const client = this.client();
+      const server = client.bookmarks(async () => {
+        stillMine();
+        return (await this.validSession(client)).accessToken;
+      });
+      const { sync } = this.store;
+      await syncOnce({
+        cursor: () => { stillMine(); return sync.cursor(); },
+        merge: (rows, cursor) => { stillMine(); return sync.merge(rows, cursor); },
+        pushed: (items, seq) => { stillMine(); sync.pushed(items, seq); }
+      }, server, () => this.onChanged('bookmarks'));
+      this.lastSyncedAt = Date.now();
+      this.update({ status: 'synced', error: null });
+    } catch (error) {
+      if (error instanceof Stopped || this.disposed || !this.auth) return;
+      if (error instanceof SyncError && error.kind === 'signed-out') return this.forgetSession('expired', error.message);
+      const known = error instanceof SyncError || error instanceof SyncBusyError;
+      if (!known) console.error('[webcrm] Đồng bộ không xong:', error);
+      this.update({ status: 'waiting', error: known ? error.message : 'Đồng bộ gặp lỗi. WebCRM sẽ thử lại sau.' });
+    }
+  }
+
+  private async begin(client: SupabaseClient, auth: AuthSession, mayMerge: (email: string) => Promise<boolean>): Promise<void> {
+    const account = `${client.config.url}#${auth.userId}`;
+    const { sync } = this.store;
+    const previous = sync.account();
+    if (previous !== null && previous !== account && !(await mayMerge(auth.email))) {
+      await client.signOut(auth).catch(() => undefined);
+      throw new Error('Đã hủy đăng nhập.');
+    }
+    if (this.disposed) return;
+    sync.link(account);
+    this.keep(auth);
+    this.lastSyncedAt = null;
+    await this.run();
+  }
+
+  /** Mã làm mới chỉ dùng được một lần, nên mọi nơi cần nó phải chờ chung một yêu cầu. */
+  private validSession(client: SupabaseClient): Promise<AuthSession> {
+    const auth = this.auth;
+    if (!auth) return Promise.reject(new Stopped());
+    if (auth.expiresAt - Date.now() > REFRESH_EARLY_MS) return Promise.resolve(auth);
+    this.refreshing ??= client.refresh(auth)
+      .then((next) => {
+        if (this.auth !== auth || this.disposed) throw new Stopped();
+        this.keep(next);
+        return next;
+      })
+      .finally(() => (this.refreshing = null));
+    return this.refreshing;
+  }
+
+  private client(): SupabaseClient {
+    if (!this.server) throw new Error('Chưa có máy chủ đồng bộ.');
+    // Không có "persist:" nên không ghi gì xuống đĩa và tách khỏi cookie của mọi hồ sơ.
+    const network = session.fromPartition('webcrm-sync');
+    return new SupabaseClient(this.server, (url, init) => network.fetch(url, { ...init, credentials: 'omit', cache: 'no-store', redirect: 'error' }));
+  }
+
+  private keep(auth: AuthSession): void {
+    this.auth = auth;
+    // Máy không có nơi giữ khóa thì không ghi phiên xuống đĩa; lần mở sau phải đăng nhập lại.
+    if (!safeStorage.isEncryptionAvailable()) return this.store.settings.reset(SESSION_KEY);
+    const sealed = safeStorage.encryptString(JSON.stringify({ server: this.server?.url, auth })).toString('base64');
+    this.store.settings.set(SESSION_KEY, sealed);
+  }
+
+  private savedSession(server: ServerConfig): AuthSession | null {
+    const sealed = this.store.settings.get<unknown>(SESSION_KEY, null);
+    if (typeof sealed !== 'string') return null;
+    try {
+      const saved = JSON.parse(safeStorage.decryptString(Buffer.from(sealed, 'base64'))) as { server: string; auth: AuthSession };
+      return saved.server === server.url ? saved.auth : null;
+    } catch {
+      return null; // Khóa của hệ điều hành đã đổi: đăng nhập lại.
+    }
+  }
+
+  private savedServer(): ServerConfig | null {
+    const saved = this.store.settings.get<{ url?: unknown; key?: unknown } | null>(SERVER_KEY, null);
+    try {
+      return saved && parseServer(saved.url, saved.key);
+    } catch {
+      return null;
+    }
+  }
+
+  private forgetSession(status: 'signed-out' | 'expired', error: string | null): void {
+    this.auth = null;
+    this.lastSyncedAt = null;
+    if (this.timer) clearTimeout(this.timer);
+    this.store.settings.reset(SESSION_KEY);
+    this.update({ status, error });
+  }
+
+  private update(changes: { status?: SyncState['status']; error?: string | null }): void {
+    if (changes.status) this.status = changes.status;
+    if (changes.error !== undefined) this.error = changes.error;
+    if (!this.disposed) this.onChanged('sync');
+  }
+}
+
+class Stopped extends Error {}

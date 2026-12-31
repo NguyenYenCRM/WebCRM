@@ -266,14 +266,14 @@ await test('gợi ý phủ lên trang web, chọn bằng phím', async () => {
   await address.press('Enter');
   await until('mở mục lịch sử', async () => /Trang/.test((await active()).title) && !(await active()).url.includes('/tim'));
 });
-await test('ô tìm kiếm của trang tab mới', async () => {
+await test('mở tab mới là gõ tìm kiếm được ngay ở thanh địa chỉ', async () => {
   await press('t', [mod]);
   await until('tải xong', async () => { const t = await active(); return t.page === 'newtab' && !t.loading; });
   await until('con trỏ ở thanh địa chỉ sau khi trang tab mới tải xong', () =>
     app.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.getURL().startsWith('webcrm://ui')));
-  const box = ui.getByRole('main').getByLabel('Tìm kiếm hoặc nhập địa chỉ');
-  await box.fill('chúa nhật');
-  await box.press('Enter');
+  assert.equal(await ui.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Thanh địa chỉ');
+  await address.pressSequentially('chúa nhật');
+  await address.press('Enter');
   await until('kết quả', async () => (await active()).title === 'Kết quả: chúa nhật');
 });
 /** Mở menu gốc rồi chọn một mục theo nhãn, không cần vẽ menu của hệ điều hành. */

@@ -9,6 +9,21 @@ export interface DownloadView extends DownloadRecord {
   canResume: boolean;
 }
 
+/** Phần của DownloadItem mà bộ này dùng, để việc tải bằng công cụ khác cũng vào chung danh sách. */
+export interface DownloadSource extends Pick<DownloadItem,
+  'getState' | 'isPaused' | 'canResume' | 'pause' | 'resume' | 'cancel' | 'getURL' | 'getURLChain' | 'getFilename' | 'getSavePath' | 'getMimeType' |
+  'getETag' | 'getLastModifiedTime' | 'getStartTime' | 'getCurrentBytesPerSecond' | 'getReceivedBytes' | 'getTotalBytes'> {
+  on(event: 'updated', listener: () => void): unknown;
+  once(event: 'done', listener: (event: unknown, state: 'completed' | 'cancelled' | 'interrupted') => void): unknown;
+}
+
+/** Cách làm lại những mục không do Chromium tải. */
+export interface ExternalDownloads {
+  handles(record: DownloadRecord): boolean;
+  restart(record: DownloadRecord): void;
+  discard(record: DownloadRecord): void;
+}
+
 export interface DownloadTrackerOptions {
   session: Session;
   store: ProfileStore;
@@ -16,14 +31,17 @@ export interface DownloadTrackerOptions {
   defaultDirectory: string;
   onChange: (download: DownloadView) => void;
   onRemove?: (id: number) => void;
+  external?: ExternalDownloads;
 }
 
 /** Nối sự kiện tải xuống thật của Electron Session với bảng downloads. Mỗi hồ sơ một bộ. */
 export class DownloadTracker {
   readonly #options: DownloadTrackerOptions;
-  readonly #live = new Map<number, DownloadItem>();
+  readonly #live = new Map<number, DownloadSource>();
   /** Đường dẫn → mã, cho các mục đang được nối lại sau khi khởi động lại ứng dụng. */
   readonly #resuming = new Map<string, number>();
+  /** Địa chỉ → tên file mong muốn, thay cho tên máy chủ đặt. */
+  readonly #names = new Map<string, string>();
   readonly #onWillDownload = (_event: unknown, item: DownloadItem) => this.#start(item);
 
   constructor(options: DownloadTrackerOptions) {
@@ -36,6 +54,22 @@ export class DownloadTracker {
 
   list(query?: { text?: string; limit?: number }): DownloadView[] {
     return this.#downloads.list(query).map((record) => this.#view(record));
+  }
+
+  /** Tải một địa chỉ bằng Chromium với tên file cho trước. */
+  downloadAs(url: string, fileName: string): void {
+    this.#names.set(url, fileName);
+    this.#options.session.downloadURL(url);
+  }
+
+  /** Nhận một việc tải không do Chromium thực hiện; nơi gọi đã chọn chỗ lưu. */
+  adopt(item: DownloadSource): void {
+    this.#track(this.#add(item), item);
+  }
+
+  /** Đường dẫn còn trống cho tên file này, trong thư mục người dùng đã chọn. */
+  destination(fileName: string): string {
+    return this.#freePath(this.#directory(), fileName);
   }
 
   pause(id: number): void {
@@ -55,6 +89,10 @@ export class DownloadTracker {
     }
     const record = this.#downloads.get(id);
     if (record.state !== 'interrupted') throw new DataError('CONFLICT', 'Mục này không tiếp tục được.');
+    if (this.#options.external?.handles(record)) {
+      this.retry(id);
+      return;
+    }
     const partial = restorePartial(record.savePath) ? fileSize(record.savePath) : 0;
     // Không đủ thông tin để tải nối (hoặc file trên máy không khớp) thì tải lại từ đầu.
     if (partial === 0 || partial >= record.totalBytes || !(record.etag || record.lastModified)) {
@@ -80,10 +118,15 @@ export class DownloadTracker {
     if (this.#live.has(id) || record.state === 'completed') {
       throw new DataError('CONFLICT', 'Mục này không cần tải lại.');
     }
+    if (this.#options.external?.handles(record)) {
+      this.#options.external.restart(record);
+      this.#remove(id);
+      return;
+    }
     if (!/^(https?|ftp):/.test(record.url)) {
       throw new DataError('CONFLICT', 'Hãy tải lại file này từ trang web.');
     }
-    removePartial(record);
+    this.#removePartial(record);
     this.#remove(id);
     this.#options.session.downloadURL(record.url);
   }
@@ -92,14 +135,14 @@ export class DownloadTracker {
     const item = this.#live.get(id);
     if (item) item.cancel(); // 'done' cập nhật cơ sở dữ liệu
     else if (this.#downloads.get(id).state === 'interrupted') {
-      removePartial(this.#downloads.get(id));
+      this.#removePartial(this.#downloads.get(id));
       this.#options.onChange(this.#view(this.#downloads.update(id, { state: 'cancelled' })));
     }
   }
 
   /** Chỉ xóa khỏi danh sách; file đã tải xong vẫn còn trên máy. */
   remove(id: number): void {
-    removePartial(this.#downloads.get(id));
+    this.#removePartial(this.#downloads.get(id));
     this.#downloads.remove(id);
     this.#options.onRemove?.(id);
   }
@@ -109,6 +152,11 @@ export class DownloadTracker {
     for (const record of this.#downloads.list({ limit: 1000 })) {
       if (!this.#live.has(record.id)) this.remove(record.id);
     }
+  }
+
+  /** Đường dẫn của file đã tải xong và còn trên máy. */
+  pathOf(id: number): string {
+    return this.#finishedPath(id);
   }
 
   async openFile(id: number): Promise<void> {
@@ -143,6 +191,11 @@ export class DownloadTracker {
     }
   }
 
+  #removePartial(record: DownloadRecord): void {
+    if (this.#options.external?.handles(record)) this.#options.external.discard(record);
+    else removePartial(record);
+  }
+
   get #downloads() {
     return this.#options.store.downloads;
   }
@@ -156,40 +209,55 @@ export class DownloadTracker {
       id = resumedId;
     } else {
       this.#chooseDestination(item);
-      id = this.#downloads.add({
-        url: item.getURL(),
-        urlChain: item.getURLChain(),
-        fileName: basename(item.getSavePath()) || item.getFilename() || 'download',
-        savePath: item.getSavePath(),
-        mimeType: item.getMimeType(),
-        totalBytes: item.getTotalBytes(),
-        receivedBytes: item.getReceivedBytes(),
-        state: 'progressing',
-        etag: item.getETag(),
-        lastModified: item.getLastModifiedTime(),
-        startedAt: Math.round(item.getStartTime() * 1000),
-      }).id;
+      id = this.#add(item);
     }
-
-    this.#live.set(id, item);
-    item.on('updated', () => this.#sync(id, item));
-    item.once('done', (_event, state) => this.#finish(id, item, state));
+    this.#track(id, item);
     if (resumedId !== undefined) item.resume();
     this.#sync(id, item);
   }
 
+  #add(item: DownloadSource): number {
+    return this.#downloads.add({
+      url: item.getURL(),
+      urlChain: item.getURLChain(),
+      fileName: basename(item.getSavePath()) || item.getFilename() || 'download',
+      savePath: item.getSavePath(),
+      mimeType: item.getMimeType(),
+      totalBytes: item.getTotalBytes(),
+      receivedBytes: item.getReceivedBytes(),
+      state: 'progressing',
+      etag: item.getETag(),
+      lastModified: item.getLastModifiedTime(),
+      startedAt: Math.round(item.getStartTime() * 1000),
+    }).id;
+  }
+
+  #track(id: number, item: DownloadSource): void {
+    this.#live.set(id, item);
+    item.on('updated', () => this.#sync(id, item));
+    item.once('done', (_event, state) => this.#finish(id, item, state));
+    this.#sync(id, item);
+  }
+
   #chooseDestination(item: DownloadItem): void {
+    const requested = item.getURLChain()[0] ?? item.getURL();
+    const name = this.#names.get(requested) ?? basename(item.getFilename());
+    this.#names.delete(requested);
+    const path = this.#freePath(this.#directory(), name || 'download');
+    // Không gọi setSavePath thì Electron tự hiện hộp thoại chọn chỗ lưu.
+    if (this.#options.store.settings.get('downloads.askBeforeSave')) item.setSaveDialogOptions({ defaultPath: path });
+    else item.setSavePath(path);
+  }
+
+  #directory(): string {
     const { store, defaultDirectory } = this.#options;
-    let directory = store.settings.get('downloads.directory') ?? defaultDirectory;
+    const directory = store.settings.get('downloads.directory') ?? defaultDirectory;
     try {
       mkdirSync(directory, { recursive: true });
     } catch {
-      directory = defaultDirectory; // Thư mục đã chọn không còn dùng được, ví dụ ổ USB đã rút.
+      return defaultDirectory; // Thư mục đã chọn không còn dùng được, ví dụ ổ USB đã rút.
     }
-    const path = this.#freePath(directory, basename(item.getFilename()) || 'download');
-    // Không gọi setSavePath thì Electron tự hiện hộp thoại chọn chỗ lưu.
-    if (store.settings.get('downloads.askBeforeSave')) item.setSaveDialogOptions({ defaultPath: path });
-    else item.setSavePath(path);
+    return directory;
   }
 
   /** "báo cáo.pdf" đã có thì dùng "báo cáo (1).pdf"; không ghi đè file của người dùng. */
@@ -203,14 +271,14 @@ export class DownloadTracker {
     }
   }
 
-  #sync(id: number, item: DownloadItem): void {
+  #sync(id: number, item: DownloadSource): void {
     if (this.#live.get(id) !== item) return;
     const raw = item.getState();
     const state: DownloadState = raw === 'progressing' && item.isPaused() ? 'paused' : raw;
     this.#apply(id, item, state);
   }
 
-  #finish(id: number, item: DownloadItem, state: 'completed' | 'cancelled' | 'interrupted'): void {
+  #finish(id: number, item: DownloadSource, state: 'completed' | 'cancelled' | 'interrupted'): void {
     if (this.#live.get(id) !== item) return;
     if (state === 'cancelled' && !item.getSavePath()) {
       // Người dùng đóng hộp thoại chọn chỗ lưu: coi như chưa từng tải.
@@ -223,7 +291,7 @@ export class DownloadTracker {
     this.#options.onChange(this.#view(this.#downloads.get(id)));
   }
 
-  #apply(id: number, item: DownloadItem, state: DownloadState): void {
+  #apply(id: number, item: DownloadSource, state: DownloadState): void {
     const record = this.#downloads.update(id, {
       state,
       receivedBytes: item.getReceivedBytes(),

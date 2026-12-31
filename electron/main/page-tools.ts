@@ -16,6 +16,14 @@ export function safeFileName(title: string): string {
   return !clean || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(clean) ? 'trang-web' : clean;
 }
 
+/** Cho người dùng chọn các file PDF trên máy để mở trong tab. */
+export async function choosePdfs(window: BaseWindow): Promise<string[]> {
+  const { filePaths } = await dialog.showOpenDialog(window, {
+    properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF', extensions: ['pdf'] }]
+  });
+  return filePaths;
+}
+
 /** Trả về đường dẫn đã lưu, hoặc null khi người dùng hủy. */
 export async function savePdf(window: BaseWindow, contents: WebContents): Promise<string | null> {
   const { canceled, filePath } = await dialog.showSaveDialog(window, {

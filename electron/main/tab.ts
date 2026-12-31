@@ -5,6 +5,7 @@ import type { ClosedTab, ProfileContext } from './data-port';
 import { decideNavigation, httpFallback, isWebUrl, type Target } from './navigation-manager';
 import { INTERNAL_TITLES, internalPage, NEW_TAB_URL } from './internal-pages';
 import { nextZoom } from './page-tools';
+import { isPdfContent, isPdfViewer, showsPdf, zoomPdf } from './pdf-viewer';
 import { decisionFor, webOrigin } from './permission-manager';
 import { allEntries, restoreEntries } from './tab-history';
 
@@ -112,6 +113,11 @@ export class Tab {
   /** Favicon đang hiện, chỉ khi thuộc về trang hiện tại. */
   get icon(): string | null {
     return this.favicon;
+  }
+
+  /** Tab đang hiện một file PDF bằng trình đọc của Chromium. */
+  get isPdf(): boolean {
+    return !this.destroyed && !this.error && showsPdf(this.contents);
   }
 
   get showsError(): boolean {
@@ -231,6 +237,8 @@ export class Tab {
   /** Chromium nhớ mức thu phóng theo từng website. */
   setZoom(change: 'in' | 'out' | 'reset'): void {
     if (this.page) return;
+    // Thu phóng của trang không tác động tới nội dung PDF; phải dùng thu phóng của trình đọc.
+    if (this.isPdf) return zoomPdf(this.contents, change);
     this.contents.setZoomFactor((change === 'reset' ? 100 : nextZoom(this.zoom, change)) / 100);
     this.host.onTabChanged(this);
   }
@@ -323,7 +331,8 @@ export class Tab {
     wc.on('page-favicon-updated', (_e, urls) => void this.fetchFavicon(urls));
 
     wc.on('will-frame-navigate', (details) => {
-      if (decideNavigation(wc.getURL(), details.url, details.isMainFrame) === 'allow') return;
+      if (isPdfContent(details.frame?.parent?.url, details.url)) return;
+      if (!isPdfViewer(details.url) && decideNavigation(wc.getURL(), details.url, details.isMainFrame) === 'allow') return;
       details.preventDefault();
       if (details.isMainFrame) this.host.notify('Đã chặn một liên kết không mở được trong trình duyệt.');
     });

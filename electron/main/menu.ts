@@ -1,5 +1,6 @@
-import { app, clipboard, Menu, type ContextMenuParams, type MenuItemConstructorOptions } from 'electron';
+import { app, clipboard, Menu, MenuItem, type ContextMenuParams, type MenuItemConstructorOptions } from 'electron';
 import { buildSearchUrl } from '../../shared/address';
+import type { Anchor } from '../../shared/extensions';
 import type { FolderItem, NodeRef } from '../../shared/library';
 import { findFolder, toFolderItem } from './bookmark-view';
 import type { BrowserWindowController } from './browser-window';
@@ -30,6 +31,7 @@ export function popupMainMenu(controller: BrowserWindowController): void {
       label: 'Khôi phục tab vừa đóng', ...hint('CmdOrCtrl+Shift+T'),
       enabled: controller.profile.data.closedTabCount() > 0, click: () => controller.command('restore-tab')
     },
+    { label: 'Mở file PDF…', ...hint('CmdOrCtrl+O'), click: () => controller.command('open-pdf') },
     SEPARATOR,
     { label: 'Đóng tất cả tab', click: () => controller.tabs.closeAll() },
     SEPARATOR,
@@ -41,6 +43,7 @@ export function popupMainMenu(controller: BrowserWindowController): void {
     },
     { label: 'Lịch sử', ...hint(process.platform === 'darwin' ? 'Cmd+Y' : 'Ctrl+H'), click: () => controller.sendUiEvent('panel-history') },
     { label: 'Tải xuống', ...hint('CmdOrCtrl+J'), click: () => controller.sendUiEvent('panel-downloads') },
+    { label: 'Tiện ích mở rộng', click: () => controller.sendUiEvent('open-extensions') },
     SEPARATOR,
     {
       label: 'Xóa dữ liệu duyệt web…', ...hint(process.platform === 'darwin' ? 'Cmd+Shift+Backspace' : 'Ctrl+Shift+Delete'),
@@ -74,6 +77,7 @@ export function popupProfileMenu(controller: BrowserWindowController): void {
       label: menuText(name), type: 'radio', checked: !profile.isPrivate && id === profile.id, click: () => controller.openProfile(id)
     })),
     SEPARATOR,
+    { label: 'Đăng nhập và đồng bộ…', click: () => controller.sendUiEvent('open-sync') },
     { label: 'Quản lý hồ sơ…', click: () => controller.sendUiEvent('open-profiles') },
     { label: 'Cửa sổ riêng tư mới', ...hint('CmdOrCtrl+Shift+N'), click: () => controller.command('new-private-window') }
   ]);
@@ -137,6 +141,7 @@ export function popupPageMenu(controller: BrowserWindowController, tab: Tab, par
     }
     items.push(SEPARATOR);
   }
+  const extensionItems = controller.profile.extensions?.menuItems(tab.contents, params) ?? [];
   const { canGoBack, canGoForward } = tab.state();
   items.push(
     { label: 'Quay lại', enabled: canGoBack, click: () => tab.back() },
@@ -157,7 +162,33 @@ export function popupPageMenu(controller: BrowserWindowController, tab: Tab, par
       }
     });
   }
-  popup(controller, items);
+  const menu = Menu.buildFromTemplate(items);
+  if (extensionItems.length) menu.append(new MenuItem(SEPARATOR));
+  for (const item of extensionItems) menu.append(item);
+  menu.popup({ window: controller.window });
+}
+
+/** Không có `id`: danh sách mọi tiện ích đang bật, mở từ nút hình mảnh ghép. */
+export function popupExtensionMenu(controller: BrowserWindowController, id: string | null, anchor: Anchor): void {
+  const { extensions } = controller.profile;
+  if (!extensions) return;
+  const manage: MenuItemConstructorOptions = { label: 'Quản lý tiện ích…', click: () => controller.sendUiEvent('open-extensions') };
+  const list = extensions.list().filter((i) => i.enabled);
+  const item = list.find((i) => i.id === id);
+  if (!item) {
+    return popup(controller, [
+      ...list.map((i): MenuItemConstructorOptions => ({ label: menuText(i.name), click: () => controller.activateExtension(i.id, anchor) })),
+      ...(list.length ? [SEPARATOR] : []),
+      manage
+    ]);
+  }
+  popup(controller, [
+    { label: menuText(item.name), enabled: false },
+    SEPARATOR,
+    { label: 'Tùy chọn', enabled: item.hasOptions, click: () => controller.openExtensionOptions(item.id) },
+    { label: 'Hiện nút trên thanh công cụ', type: 'checkbox', checked: item.pinned, click: () => extensions.setPinned(item.id, !item.pinned) },
+    manage
+  ]);
 }
 
 function folderEntries(controller: BrowserWindowController, folder: FolderItem): MenuItemConstructorOptions[] {
@@ -226,6 +257,7 @@ export function installApplicationMenu(run: (action: ShortcutAction) => void): v
           item('Cửa sổ riêng tư mới', 'Cmd+Shift+N', 'new-private-window'),
           item('Khôi phục tab vừa đóng', 'Cmd+Shift+T', 'restore-tab'),
           item('Mở địa chỉ', 'Cmd+L', 'focus-address'),
+          item('Mở file PDF…', 'Cmd+O', 'open-pdf'),
           SEPARATOR,
           item('In…', 'Cmd+P', 'print'),
           item('Cài đặt', 'Cmd+,', 'open-settings'),

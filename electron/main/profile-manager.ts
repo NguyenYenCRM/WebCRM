@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -7,7 +7,10 @@ import { WebCrmData, type PrivateSession, type Profile } from '../database';
 import type { LibraryTopic } from '../../shared/library';
 import { AVATARS, type Avatar, type ProfileInfo } from '../../shared/privacy';
 import type { ProfileContext } from './data-port';
+import type { DownloadRecord } from '../database';
 import { DownloadTracker, type DownloadView } from './download-tracker';
+import type { ExtensionBrowser } from './extensions/host';
+import { ExtensionManager } from './extensions/manager';
 import type { PermissionManager } from './permission-manager';
 import { PendingCleanup } from './pending-cleanup';
 import { PreferenceStore } from './preferences';
@@ -16,8 +19,20 @@ import { SqliteProfileData } from './sqlite-data';
 
 export interface ProfileEvents {
   onChanged(topic: LibraryTopic): void;
+  /** Hồ sơ thường vừa được mở lần đầu trong lần chạy này. */
+  onOpened(profile: ProfileContext): void;
+  /** Sắp xóa hồ sơ: dừng mọi việc còn dùng tới dữ liệu của nó. */
+  onRemoving(id: string): void;
   onDownloaded(profile: ProfileContext, download: DownloadView): void;
   onDownloadStarted(contents: WebContents): void;
+  /** Video tải bằng công cụ riêng. */
+  media: {
+    handles(record: DownloadRecord): boolean;
+    restart(profile: ProfileContext, record: DownloadRecord): void;
+    discard(record: DownloadRecord): void;
+  };
+  /** Cửa sổ và tab mà tiện ích của hồ sơ được thấy. */
+  browserFor(profile: () => ProfileContext): ExtensionBrowser;
 }
 
 const toInfo = ({ id, name, avatar }: Profile): ProfileInfo => ({
@@ -70,6 +85,7 @@ export class ProfileManager {
     const store = this.data.forProfile(id);
     const context = this.createContext(toInfo(profile), profile.partition, store, new PreferenceStore(store.settings), false);
     this.opened.set(id, context);
+    this.events.onOpened(context);
     return context;
   }
 
@@ -130,6 +146,7 @@ export class ProfileManager {
 
   /** Mọi cửa sổ của hồ sơ phải đã đóng. */
   async remove(id: string): Promise<void> {
+    this.events.onRemoving(id);
     const context = this.opened.get(id);
     if (context) {
       for (const d of context.downloads.list({ limit: 1000 })) if (d.state !== 'completed') context.downloads.cancel(d.id);
@@ -138,6 +155,7 @@ export class ProfileManager {
     }
     const { partition } = this.data.deleteProfile(id);
     const session = this.sessions.getProfileSession(partition);
+    rmSync(this.extensionFolder(id), { recursive: true, force: true });
     // Chromium còn giữ thư mục đang mở, nên phần vỏ được xóa ở lần khởi động sau.
     this.pending.add('folders', partitionFolder(partition));
     await Promise.all([session.clearStorageData(), session.clearCache(), session.clearAuthCache()]);
@@ -152,7 +170,6 @@ export class ProfileManager {
 
   private createContext(info: ProfileInfo, partition: string, store: ProfileContext['store'], prefs: PreferenceStore, isPrivate: boolean): ProfileContext {
     const session = this.sessions.getProfileSession(partition);
-    this.sessions.applyPreferences(session, prefs.all());
     this.permissions.attach(session, store, prefs);
     const announced = new Set<number>();
     const downloads = new DownloadTracker({
@@ -163,15 +180,33 @@ export class ProfileManager {
         announced.add(download.id);
         this.events.onDownloaded(context, download);
       },
-      onRemove: () => this.events.onChanged('downloads')
+      onRemove: () => this.events.onChanged('downloads'),
+      external: {
+        handles: (record) => this.events.media.handles(record),
+        restart: (record) => this.events.media.restart(context, record),
+        discard: (record) => this.events.media.discard(record)
+      }
     });
     session.on('will-download', (_e, _item, contents) => {
       if (contents) this.events.onDownloadStarted(contents);
     });
     const context: ProfileContext = {
-      id: info.id, name: info.name, avatar: info.avatar, partition, isPrivate, data: new SqliteProfileData(store), store, downloads, prefs
+      id: info.id, name: info.name, avatar: info.avatar, partition, isPrivate, data: new SqliteProfileData(store), store, downloads, prefs, extensions: null
     };
+    if (!isPrivate) {
+      context.extensions = new ExtensionManager({
+        session, store, directory: this.extensionFolder(info.id),
+        browser: this.events.browserFor(() => context),
+        onFiltering: (on) => this.sessions.setExtensionFiltering(session, on)
+      });
+    }
+    // Sau tiện ích, để không gắn bộ nghe rồi lại phải gỡ ngay.
+    this.sessions.applyPreferences(session, prefs.all());
     return context;
+  }
+
+  private extensionFolder(id: string): string {
+    return join(app.getPath('userData'), 'extensions', id);
   }
 
   /**

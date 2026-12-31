@@ -10,6 +10,7 @@ import { toSitePermissions, webOrigin } from '../../electron/main/permission-man
 import { nextZoom, safeFileName } from '../../electron/main/page-tools';
 import { parsePreference } from '../../shared/settings';
 import { matchShortcut } from '../../electron/main/shortcuts';
+import { isPdfContent } from '../../electron/main/pdf-viewer';
 import { parseOpenSearch } from '../../electron/main/suggestions';
 
 const key = (k: string, code: string, mods: Partial<Record<'control' | 'meta' | 'shift' | 'alt', boolean>>) => ({
@@ -22,6 +23,7 @@ describe('phím tắt theo hệ máy', () => {
     expect(matchShortcut(key('t', 'KeyT', { meta: true }), 'darwin')).toEqual({ type: 'new-tab' });
     expect(matchShortcut(key('t', 'KeyT', { control: true }), 'darwin')).toBeNull();
     expect(matchShortcut(key('t', 'KeyT', { meta: true }), 'win32')).toBeNull();
+    expect(matchShortcut(key('o', 'KeyO', { control: true }), 'win32')).toEqual({ type: 'open-pdf' });
   });
   it('Ctrl+Tab trên cả hai hệ máy', () => {
     for (const os of ['win32', 'darwin'] as const) {
@@ -119,6 +121,13 @@ describe('xác thực IPC', () => {
     expect(() => asInsets({ top: -1, left: 0, right: 0, bottom: 0 })).toThrow();
     expect(() => asInsets({ top: NaN, left: 0, right: 0, bottom: 0 })).toThrow();
     expect(() => asEngineInput({ name: 'x', searchUrl: 'javascript:%s' })).toThrow();
+  });
+  it('chỉ trình đọc PDF được nạp nội dung của chính nó', () => {
+    const viewer = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/';
+    expect(isPdfContent(`${viewer}index.html`, `${viewer}88d055ab`)).toBe(true);
+    expect(isPdfContent('https://web.vn/', `${viewer}index.html`)).toBe(false);
+    expect(isPdfContent(`${viewer}index.html`, 'chrome-extension://khac/a.html')).toBe(false);
+    expect(isPdfContent(undefined, `${viewer}index.html`)).toBe(false);
   });
   it('đọc gợi ý OpenSearch an toàn', () => {
     expect(parseOpenSearch(['a', ['b', 3, '']])).toEqual(['b']);

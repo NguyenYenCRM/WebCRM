@@ -1,9 +1,12 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { CHANNELS, type UiEvent, type WebCrmApi } from '../../shared/ipc';
 import { LIBRARY_CHANNELS as LIB, type LibraryTopic } from '../../shared/library';
+import { MEDIA_CHANNELS as MEDIA } from '../../shared/media';
+import { EXTENSION_CHANNELS as EXT } from '../../shared/extensions';
 import { NEWS_CHANNELS } from '../../shared/news';
 import { PRIVACY_CHANNELS as PRIV } from '../../shared/privacy';
 import { SETTINGS_CHANNELS as SET } from '../../shared/settings-api';
+import { SYNC_CHANNELS as SYNC } from '../../shared/sync/api';
 import { UPDATE_CHANNELS as UPD } from '../../shared/update-api';
 import type { Platform, WindowState } from '../../shared/types';
 
@@ -21,7 +24,7 @@ const api: WebCrmApi = {
   tabCommand: (name, tabId) => ipcRenderer.invoke(CHANNELS.tabCommand, name, tabId),
   moveTab: (tabId, index) => ipcRenderer.invoke(CHANNELS.moveTab, tabId, index),
   navigate: (input, newTab = false) => ipcRenderer.invoke(CHANNELS.navigate, input, newTab),
-  suggest: (input) => ipcRenderer.invoke(CHANNELS.suggest, input),
+  suggest: (input, online = true) => ipcRenderer.invoke(CHANNELS.suggest, input, online),
   setInsets: (insets) => ipcRenderer.invoke(CHANNELS.setInsets, insets),
   setOverlay: (open) => ipcRenderer.invoke(CHANNELS.setOverlay, open),
   dismissNotice: (id) => ipcRenderer.invoke(CHANNELS.dismissNotice, id),
@@ -103,6 +106,33 @@ const api: WebCrmApi = {
     check: () => ipcRenderer.invoke(UPD.check),
     download: () => ipcRenderer.invoke(UPD.download),
     open: () => ipcRenderer.invoke(UPD.open)
+  },
+  sync: {
+    state: () => ipcRenderer.invoke(SYNC.state),
+    signIn: (email, password) => ipcRenderer.invoke(SYNC.signIn, email, password),
+    signUp: (email, password) => ipcRenderer.invoke(SYNC.signUp, email, password),
+    signOut: () => ipcRenderer.invoke(SYNC.signOut),
+    now: () => ipcRenderer.invoke(SYNC.now),
+    setServer: (url, key) => ipcRenderer.invoke(SYNC.setServer, url, key)
+  },
+  media: {
+    list: () => ipcRenderer.invoke(MEDIA.list),
+    analyze: () => ipcRenderer.invoke(MEDIA.analyze),
+    install: () => ipcRenderer.invoke(MEDIA.install),
+    download: (optionId) => ipcRenderer.invoke(MEDIA.download, optionId)
+  },
+  extensions: {
+    list: () => ipcRenderer.invoke(EXT.list),
+    prepare: (source, address = '') => ipcRenderer.invoke(EXT.prepare, source, address),
+    confirm: (token) => ipcRenderer.invoke(EXT.confirm, token),
+    cancel: (token) => ipcRenderer.invoke(EXT.cancel, token),
+    setEnabled: (id, enabled) => ipcRenderer.invoke(EXT.enable, id, enabled),
+    setPinned: (id, pinned) => ipcRenderer.invoke(EXT.pin, id, pinned),
+    remove: (id) => ipcRenderer.invoke(EXT.remove, id),
+    openOptions: (id) => ipcRenderer.invoke(EXT.options, id),
+    findUpdate: (id) => ipcRenderer.invoke(EXT.update, id),
+    activate: (id, anchor) => ipcRenderer.invoke(EXT.activate, id, anchor),
+    showMenu: (id, anchor) => ipcRenderer.invoke(EXT.menu, id, anchor)
   },
   onLibraryChanged: (listener) => subscribe<LibraryTopic>(LIB.changed, listener),
   onState: (listener) => subscribe<WindowState>(CHANNELS.stateChanged, listener),

@@ -38,6 +38,8 @@ export function decideNavigation(from: string, to: string, isMainFrame: boolean)
   const target = protocolOf(to);
   if (target === 'http:' || target === 'https:' || target === 'blob:') return 'allow';
   if (target === 'about:') return 'allow';
+  // Tiện ích được đi giữa các trang của chính nó và nhúng khung của nó vào website; Chromium tự kiểm tra trang nào được nhúng.
+  if (target === 'chrome-extension:') return !isMainFrame || from.startsWith(to.split('/', 3).join('/') + '/') ? 'allow' : 'block';
   // Khung con dùng data: là hợp lệ; Chromium tự chặn data: ở khung chính.
   if (target === 'data:') return isMainFrame ? 'block' : 'allow';
   if (target === 'file:' && from.startsWith('file:')) return 'allow';

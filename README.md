@@ -1,6 +1,6 @@
-# WebCRM 0.8.0
+# WebCRM 0.9.0
 
-Trình duyệt web cá nhân cho Windows, macOS và Ubuntu, làm bằng Electron, React và TypeScript; bản Android, iPhone và iPad nằm trong [mobile/](mobile/README.md). Đây là bản Giai đoạn 1 đến 6: tab, điều hướng, dấu trang, lịch sử, tải xuống, hồ sơ, cửa sổ riêng tư, quyền website, cài đặt, trang tab mới và công cụ trang. Phần đã xong và chưa xong ghi ở [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+Trình duyệt web cá nhân cho Windows, macOS và Ubuntu, làm bằng Electron, React và TypeScript; bản Android, iPhone và iPad nằm trong [mobile/](mobile/README.md). Đã có: tab, điều hướng, dấu trang, lịch sử, tải xuống, hồ sơ, cửa sổ riêng tư, quyền website, cài đặt, trang tab mới, công cụ trang, đọc PDF, đồng bộ dấu trang, tải video và tiện ích mở rộng. Phần đã xong và chưa xong ghi ở [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## Cài bằng bộ cài
 
@@ -26,6 +26,7 @@ Cần macOS 13 trở lên, hoặc Windows 10/11 bản 64-bit.
 | Cài đặt | Ctrl+, | Cmd+, |
 | Tìm trong trang, kết quả sau | Ctrl+F, F3 | Cmd+F, Cmd+G |
 | Phóng to, thu nhỏ, về 100% | Ctrl++, Ctrl+-, Ctrl+0 | Cmd++, Cmd+-, Cmd+0 |
+| Mở file PDF | Ctrl+O | Cmd+O |
 | In | Ctrl+P | Cmd+P |
 | Toàn màn hình | F11 | Ctrl+Cmd+F |
 | Xem mã nguồn, công cụ nhà phát triển | Ctrl+U, F12 | Cmd+Option+U, Cmd+Option+I |

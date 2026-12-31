@@ -1,4 +1,4 @@
-import { Download, Info, Palette, PanelsTopLeft, Search, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Download, Info, Palette, PanelsTopLeft, Puzzle, RefreshCw, Search, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { SearchEngines } from '../components/navigation/SearchEngines';
 import { ProfileManager } from '../components/profiles/ProfileManager';
@@ -6,9 +6,11 @@ import { AboutSettings } from '../components/settings/AboutSettings';
 import { AppearanceSettings } from '../components/settings/AppearanceSettings';
 import { Card } from '../components/settings/Controls';
 import { DownloadSettings } from '../components/settings/DownloadSettings';
+import { ExtensionSettings } from '../components/settings/ExtensionSettings';
 import { GeneralSettings } from '../components/settings/GeneralSettings';
 import { NewTabSettings } from '../components/settings/NewTabSettings';
 import { PrivacySettings } from '../components/settings/PrivacySettings';
+import { SyncSettings } from '../components/settings/SyncSettings';
 import { useBrowserStore } from '../stores/browser-store';
 import { useSettingsSection, type SettingsSection } from './settings-section';
 
@@ -20,6 +22,8 @@ const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon; View: Co
   { id: 'downloads', label: 'Tải xuống', icon: Download, View: DownloadSettings },
   { id: 'privacy', label: 'Riêng tư và bảo mật', icon: ShieldCheck, View: PrivacySettings },
   { id: 'profiles', label: 'Hồ sơ', icon: Users, View: () => <Card><div className="py-3"><ProfileManager /></div></Card> },
+  { id: 'sync', label: 'Đăng nhập, đồng bộ', icon: RefreshCw, View: SyncSettings },
+  { id: 'extensions', label: 'Tiện ích mở rộng', icon: Puzzle, View: ExtensionSettings },
   { id: 'about', label: 'Giới thiệu và cập nhật', icon: Info, View: AboutSettings }
 ];
 

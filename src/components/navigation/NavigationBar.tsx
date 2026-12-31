@@ -2,11 +2,12 @@ import { ArrowLeft, ArrowRight, EllipsisVertical, House, PanelLeft, RotateCw, Se
 import { DownloadButton } from '../downloads/DownloadButton';
 import { setPreference, usePreference } from '../../stores/preferences';
 import { useActiveTab } from '../../stores/browser-store';
+import { MediaButton } from '../media/MediaButton';
+import { ExtensionButtons } from '../extensions/ExtensionButtons';
 import { IconButton } from '../browser/IconButton';
 import { ProfileButton } from '../profiles/ProfileButton';
 import { AddressBar } from './AddressBar';
 
-/** Nút tiện ích chỉ xuất hiện khi chức năng đã có thật. */
 export function NavigationBar() {
   const tab = useActiveTab();
   const { command } = window.webcrm;
@@ -21,6 +22,8 @@ export function NavigationBar() {
         : <IconButton icon={RotateCw} label="Tải lại" onClick={() => void command('reload')} />}
       <IconButton icon={House} label="Trang chủ" onClick={() => void command('home')} />
       <AddressBar />
+      <MediaButton />
+      <ExtensionButtons />
       <DownloadButton />
       <ProfileButton />
       <IconButton icon={Settings} label="Cài đặt" onClick={() => void command('open-settings')} />

@@ -3,6 +3,7 @@ import type { SearchEngineList } from '../../shared/types';
 import type { Avatar } from '../../shared/privacy';
 import type { ProfileStore } from '../database';
 import type { DownloadTracker } from './download-tracker';
+import type { ExtensionManager } from './extensions/manager';
 import type { PreferenceStore } from './preferences';
 import type { EngineInput } from '../../shared/ipc';
 
@@ -63,4 +64,6 @@ export interface ProfileContext {
   store: ProfileStore;
   downloads: DownloadTracker;
   prefs: PreferenceStore;
+  /** null ở phiên riêng tư: tiện ích không bao giờ chạy trong đó. */
+  extensions: ExtensionManager | null;
 }

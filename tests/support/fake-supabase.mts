@@ -1,0 +1,96 @@
+/**
+ * Máy chủ đồng bộ giả, trả lời như Supabase với server/supabase.sql, dữ liệu nằm trong bộ nhớ.
+ * Đã so với Supabase Auth và PostgREST thật ngày 31/12/2026 bằng chính tests/e2e/sync.mts (đặt WEBCRM_SYNC_URL và WEBCRM_SYNC_KEY).
+ */
+import { randomUUID } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+export const FAKE_KEY = 'sb_publishable_localtest123';
+type Row = Record<string, unknown> & { id: string; seq: number };
+
+/** Phần dữ liệu của một tài khoản; giống hàm webcrm_push. */
+export class FakeAccount {
+  rows = new Map<string, Row>();
+  seq = 0;
+
+  pull(seq: number, id: string | null, limit: number): Row[] {
+    return [...this.rows.values()]
+      .filter((r) => r.seq > seq || (id !== null && r.seq === seq && r.id > id))
+      .sort((a, b) => a.seq - b.seq || (a.id < b.id ? -1 : 1)).slice(0, limit).map((r) => ({ ...r }));
+  }
+
+  push(items: Row[]): { seq: number; conflicts: string[] } {
+    this.seq += 1;
+    const conflicts: string[] = [];
+    for (const item of items) {
+      const old = this.rows.get(item.id);
+      if ((old?.seq ?? 0) !== item.seq) conflicts.push(item.id);
+      else this.rows.set(item.id, { ...item, icon: item['deleted'] ? null : item['icon'] ?? old?.['icon'] ?? null, seq: this.seq });
+    }
+    return { seq: this.seq, conflicts };
+  }
+}
+
+export interface FakeSupabase {
+  url: string;
+  requests: { method: string; path: string; headers: Record<string, unknown>; body: string }[];
+  /** Mã trạng thái trả về cho mọi yêu cầu; 0 là hoạt động bình thường, -1 là ngắt kết nối. */
+  fail: number;
+  close(): void;
+}
+
+export async function startFakeSupabase(): Promise<FakeSupabase> {
+  const users = new Map<string, { id: string; password: string; account: FakeAccount }>();
+  const access = new Map<string, string>();
+  const refresh = new Map<string, string>();
+  const fake: FakeSupabase = { url: '', requests: [], fail: 0, close: () => { server.closeAllConnections(); server.close(); } };
+  const issue = (email: string): object => {
+    const [a, r] = [`a.${randomUUID()}`, randomUUID()];
+    access.set(a, email);
+    refresh.set(r, email);
+    return { access_token: a, refresh_token: r, expires_in: 3600, user: { id: users.get(email)!.id, email } };
+  };
+  const answer = (path: URL, headers: Record<string, unknown>, body: Record<string, unknown>): [number, unknown] => {
+    if (headers['apikey'] !== FAKE_KEY) return [401, { message: 'Invalid API key' }];
+    const email = String(body['email'] ?? '').toLowerCase();
+    if (path.pathname === '/auth/v1/signup') {
+      if (users.has(email)) return [422, { code: 422, error_code: 'user_already_exists', msg: 'User already registered' }];
+      users.set(email, { id: randomUUID(), password: String(body['password']), account: new FakeAccount() });
+      return [200, issue(email)];
+    }
+    if (path.pathname === '/auth/v1/token') {
+      if (path.searchParams.get('grant_type') === 'refresh_token') {
+        const owner = refresh.get(String(body['refresh_token']));
+        refresh.delete(String(body['refresh_token']));
+        return owner ? [200, issue(owner)] : [400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }];
+      }
+      if (users.get(email)?.password !== body['password']) return [400, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' }];
+      return [200, issue(email)];
+    }
+    const token = String(headers['authorization'] ?? '').replace('Bearer ', '');
+    const user = users.get(access.get(token) ?? '');
+    if (!user) return [401, { code: 'PGRST301', message: 'JWT expired' }];
+    if (path.pathname === '/auth/v1/logout') return access.delete(token), [204, null];
+    if (path.pathname === '/rest/v1/rpc/webcrm_push') return [200, user.account.push(body['items'] as Row[])];
+    if (path.pathname === '/rest/v1/webcrm_bookmarks') {
+      const both = /^\(seq\.gt\.(\d+),and\(seq\.eq\.\d+,id\.gt\.([\w-]+)\)\)$/.exec(path.searchParams.get('or') ?? '');
+      const seq = Number(both?.[1] ?? /^gt\.(\d+)$/.exec(path.searchParams.get('seq') ?? '')![1]);
+      return [200, user.account.pull(seq, both?.[2] ?? null, Number(path.searchParams.get('limit')))];
+    }
+    return [404, { code: 'PGRST205' }];
+  };
+  const server: Server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c)).on('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8');
+      fake.requests.push({ method: req.method!, path: req.url!, headers: req.headers, body });
+      if (fake.fail < 0) return void req.socket.destroy();
+      const [status, reply] = fake.fail ? [fake.fail, null] : answer(new URL(req.url!, 'http://x'), req.headers, body ? JSON.parse(body) as Record<string, unknown> : {});
+      res.writeHead(status, { 'content-type': 'application/json' }).end(reply === null ? '' : JSON.stringify(reply));
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  fake.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return fake;
+}

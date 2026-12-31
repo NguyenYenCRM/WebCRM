@@ -9,6 +9,8 @@ import { writePage } from '../bookmarks/bar-drop';
 import { useActiveTab } from '../../stores/browser-store';
 
 const SUGGEST_DELAY_MS = 120;
+/** Mạng chậm hơn mức này thì hiện trước dữ liệu trên máy, rồi bổ sung khi mạng trả lời. */
+const LOCAL_FIRST_MS = 200;
 const ICONS = { url: Globe, search: Search, history: Clock, bookmark: Bookmark };
 
 export function AddressBar() {
@@ -67,8 +69,17 @@ export function AddressBar() {
     if (!value.trim()) return setSuggestions([]);
     setTimeout(() => {
       if (id !== request.current) return;
-      void window.webcrm.suggest(value).then((list) => {
+      let complete = false;
+      const show = (list: Suggestion[]): void => {
         if (id === request.current) setSuggestions(list);
+      };
+      setTimeout(() => {
+        if (complete || id !== request.current) return;
+        void window.webcrm.suggest(value, false).then((list) => complete || show(list));
+      }, LOCAL_FIRST_MS);
+      void window.webcrm.suggest(value).then((list) => {
+        complete = true;
+        show(list);
       });
     }, SUGGEST_DELAY_MS);
   };
@@ -163,7 +174,7 @@ export function AddressBar() {
       </div>
       {siteInfo && isSite && <SiteInfo key={url} url={url} onClose={closeSiteInfo} />}
       {open && (
-        <ul id="address-suggestions" role="listbox" className="absolute inset-x-0 top-11 z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white/95 py-2 shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-800/95">
+        <ul id="address-suggestions" role="listbox" className="absolute inset-x-0 top-11 z-20 max-h-[calc(100vh-7rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white/95 py-2 shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-slate-800/95">
           {suggestions.map((s, i) => {
             const Icon = ICONS[s.kind];
             return (

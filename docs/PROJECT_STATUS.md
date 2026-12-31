@@ -1,6 +1,6 @@
 # Tiến độ WebCRM
 
-Cập nhật: 2026-12-31, phiên bản 0.8.0
+Cập nhật: 2026-12-31, phiên bản 0.9.0
 
 ## Đã hoàn thành
 
@@ -61,6 +61,14 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 
 - Ứng dụng cho Android 8 trở lên và iPhone, iPad từ iOS 15: xem [mobile/README.md](../mobile/README.md). Bản máy tính không đổi chức năng, chỉ tách danh sách nguồn tin ra `electron/main/news-sources.ts` để hai bản dùng chung.
 
+**Bản 0.9.0** (máy tính; bản điện thoại không đổi chức năng)
+
+- Trang tab mới: bỏ ô tìm kiếm ở giữa, logo lên gần thanh dấu trang. Tìm bằng thanh địa chỉ, có gợi ý từ dấu trang, lịch sử và công cụ tìm kiếm.
+- Đọc PDF trong tab, mở file PDF trên máy (Ctrl/Cmd+O). Mã ở `electron/main/pdf-viewer.ts`.
+- Đăng nhập email và đồng bộ dấu trang qua Supabase: `shared/sync/`, `electron/main/sync-manager.ts`, `server/supabase.sql`, hướng dẫn ở `docs/DONG_BO.md`. Máy chủ và khóa công khai nằm ở `syncServer` trong `package.json`.
+- Tải video theo độ phân giải và MP3: `electron/main/media/`. yt-dlp và ffmpeg được tải và kiểm tra mã SHA-256 khi người dùng bấm cài, không nằm trong bộ cài. Video có khóa bản quyền thì không tải.
+- Tiện ích mở rộng kiểu Chrome: `electron/main/extensions/`, thư viện `electron-chrome-extensions` 4.10.0 (MIT) được sửa lúc build trong `electron.vite.config.mts`. Không gắn bộ nghe `session.webRequest` nào lên session của hồ sơ, vì nó làm tắt mọi tiện ích chặn quảng cáo.
+
 ## Kết quả kiểm thử (Linux, Electron 45.8.3)
 
 - Bộ cài `.exe`: cài, tạo lối tắt và gỡ đều được trong Wine (đã bỏ PowerShell giả của Wine). WebCRM không mở được trong Wine, và bản Electron gốc cũng vậy; trên Windows thật của GitHub thì cài và mở được.
@@ -68,12 +76,15 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Bản Mac: mở được trên macOS 26 (chip Apple) và macOS 15 (chip Intel) của GitHub.
 - Bản cho Mac cũ: chạy cùng mã trên Electron 32 cho Linux, 104 bước thử đạt (đã điều chỉnh phần Electron 32 không có), 31 kiểm thử dữ liệu đạt trên better-sqlite3.
 - Bộ cài `.deb`: cài, mở, vào website, nhớ tab và gỡ được trên Ubuntu 24.04; trên 22.04 cài và mở được (máy của GitHub).
-- Unit test: 119 đạt. Kiểm tra kiểu: không lỗi.
+- Unit test: 171 đạt. Kiểm tra kiểu: không lỗi.
+- Bản 0.9.0: 150 bước thử tự động đạt trên Electron 45 và 150 trên Electron 32 (30 tab và điều hướng, 19 dấu trang, lịch sử, tải xuống, 20 hồ sơ và riêng tư, 21 cài đặt và công cụ, 7 cập nhật, 8 tin RSS, 7 PDF, 11 đồng bộ, 10 tải video, 17 tiện ích). Gói `.deb` 0.9.0 cài và mở được trên Ubuntu 24.04.
 - Thử tự động trên ứng dụng thật: 105 đạt trên Electron 45, 104 đạt trên Electron 32 ở bản 0.7.1 (7 về cập nhật, 8 về tin RSS, 30 về tab và điều hướng, 19 về dấu trang, lịch sử, tải xuống, 20 về hồ sơ, cửa sổ riêng tư, quyền và xóa dữ liệu, 21 về cài đặt, trang tab mới và công cụ trang), với website chạy trên máy cục bộ.
 - Thử bằng chuột và bàn phím thật của hệ điều hành: kéo cửa sổ, phóng to, khôi phục, đổi kích thước, gõ địa chỉ, toàn màn hình, lưu dấu trang bằng phím và kéo dấu trang vào thư mục, bấm Cho phép camera, mở cửa sổ riêng tư từ menu hồ sơ, Ctrl+F, Ctrl và lăn chuột, F11, F12.
 
 ## Chưa kiểm chứng
 
+- Bản 0.9.0 trên Windows và Mac thật: tải video và MP3 (cài bộ công cụ, ghép, dừng giữa chừng), tiện ích, nhớ đăng nhập đồng bộ bằng Chuỗi khóa, in PDF ra máy in.
+- Tải video YouTube: YouTube đòi xác minh máy thử trên đám mây nên chưa tải được video nào. Facebook, TikTok, Vimeo, Dailymotion chưa thử. Trên macOS 10.15 và 11, YouTube có thể không tải được.
 - GitHub đã cài và mở bản 0.7.1 trên Windows và macOS thật (mở, tin mới, vào website, lịch sử, mở lại tab). Chưa có người thử bằng tay trên hai hệ này: cảnh báo khi mở lần đầu, lời hỏi Chuỗi khóa của Mac, nút đèn giao thông, phím Cmd, thanh menu macOS, viền cửa sổ Windows, bộ gõ tiếng Việt.
 - Camera và micrô được thử bằng thiết bị giả của Chromium. Lời hỏi quyền camera, micrô của macOS chưa được thử.
 - Vị trí: đã thử hỏi và từ chối, chưa thử lấy được tọa độ thật. Trên Windows và Mac có thể cần dịch vụ định vị của hệ điều hành hoặc khóa API.
@@ -90,7 +101,7 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 ## Giới hạn hiện tại
 
 - Bản cho macOS 10.15 đến 12 dùng Electron 32.3.3 (Chrome 128), không còn được vá bảo mật; tab mở lại không giữ các trang trước đó.
-- Tiện ích mở rộng chưa có nên nút của nó được ẩn.
+- Tiện ích mở rộng: cài từ Chrome Web Store, file .crx/.zip hoặc thư mục; không tự cập nhật. Chưa chạy: quyền activeTab, thanh bên, phím tắt, đăng nhập qua tài khoản Google, tab mới thay thế. Không chạy trong cửa sổ riêng tư.
 - Giao diện chỉ có tiếng Việt. Mục ngôn ngữ trong cài đặt áp dụng cho website.
 - Sáng/tối là cài đặt chung của Electron, nên khi mở cùng lúc hai hồ sơ có lựa chọn khác nhau, cả ứng dụng theo cửa sổ đang dùng.
 - "Yêu cầu không theo dõi" được gửi qua HTTP; mã trong trang đọc `navigator.doNotTrack` sẽ không thấy.

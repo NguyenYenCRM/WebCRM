@@ -3,6 +3,7 @@ import { BookmarksBar } from './components/bookmarks/BookmarksBar';
 import { ErrorPanel } from './components/browser/ErrorPanel';
 import { NoticeBar } from './components/browser/NoticeBar';
 import { WindowControls } from './components/browser/WindowControls';
+import { InstallDialog } from './components/extensions/InstallDialog';
 import { NavigationBar } from './components/navigation/NavigationBar';
 import { ClearDataDialog } from './components/privacy/ClearDataDialog';
 import { PermissionBar } from './components/privacy/PermissionBar';
@@ -14,6 +15,7 @@ import { ProfileManager } from './components/profiles/ProfileManager';
 import { Sidebar, SIDEBAR_REM } from './components/sidebar/Sidebar';
 import { NewTabPage } from './pages/NewTabPage';
 import { PrivatePage } from './pages/PrivatePage';
+import { showSettingsSection } from './pages/settings-section';
 import { SettingsPage } from './pages/SettingsPage';
 import { closeDialog, openDialog, useDialogStore } from './stores/dialog-store';
 import { usePreference } from './stores/preferences';
@@ -37,6 +39,8 @@ export function App() {
   useEffect(connectPanelStore, []);
   useContentInsets(chrome, Math.round(16 * scale * ((sidebar ? SIDEBAR_REM : 0) + (panel ? PANEL_REM : 0))));
   useEffect(() => window.webcrm.onUiEvent((event) => {
+    if (event === 'open-sync') showSettingsSection('sync');
+    if (event === 'open-extensions') showSettingsSection('extensions');
     if (event === 'open-profiles' || event === 'open-clear-data') openDialog(event);
   }), []);
 
@@ -71,6 +75,7 @@ export function App() {
         </div>
       </div>
       {dialog === 'open-profiles' && <Dialog title="Hồ sơ" onClose={closeDialog}><ProfileManager onDone={closeDialog} /></Dialog>}
+      <InstallDialog />
       {dialog === 'open-clear-data' && <ClearDataDialog onClose={closeDialog} />}
     </div>
   );

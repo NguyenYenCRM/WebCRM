@@ -4,7 +4,7 @@ Bộ cài chưa có chữ ký của Microsoft và Apple, nên lần đầu mở 
 
 ## Windows 10 hoặc 11 (64-bit)
 
-1. Bấm đúp `WebCRM-0.8.0-Windows-Setup.exe`.
+1. Bấm đúp `WebCRM-0.9.0-Windows-Setup.exe`.
 2. Nếu hiện "Windows đã bảo vệ PC của bạn" (Windows protected your PC), bấm **Thông tin thêm** (More info), rồi **Vẫn chạy** (Run anyway).
 3. WebCRM tự cài cho tài khoản đang dùng, không cần quyền quản trị, rồi tự mở. Biểu tượng nằm ở màn hình nền và menu Start.
 
@@ -15,8 +15,8 @@ Gỡ cài đặt: Cài đặt > Ứng dụng > WebCRM > Gỡ cài đặt.
 ## Mac
 
 1. Chọn file theo phiên bản macOS (menu Apple > Giới thiệu về máy Mac này). Mỗi file chạy được trên cả chip Apple và chip Intel.
-   - macOS 13 Ventura trở lên: `WebCRM-0.8.0-Mac.dmg`
-   - macOS 10.15 Catalina, 11 Big Sur, 12 Monterey: `WebCRM-0.8.0-Mac-Catalina-den-Monterey.dmg`
+   - macOS 13 Ventura trở lên: `WebCRM-0.9.0-Mac.dmg`
+   - macOS 10.15 Catalina, 11 Big Sur, 12 Monterey: `WebCRM-0.9.0-Mac-Catalina-den-Monterey.dmg`
 2. Bấm đúp file .dmg, rồi kéo biểu tượng **WebCRM** sang thư mục **Applications** (Ứng dụng) nằm bên cạnh, thay bản cũ nếu có.
 3. Mở WebCRM. macOS báo không kiểm tra được ứng dụng; bấm **Xong** (Done) hoặc **Hủy**, đừng chọn Chuyển vào thùng rác.
 4. Cho phép mở:
@@ -31,14 +31,14 @@ Gỡ cài đặt: kéo WebCRM trong thư mục Ứng dụng vào thùng rác.
 
 ## Ubuntu (22.04 trở lên, 64-bit Intel/AMD)
 
-1. Mở Terminal tại thư mục chứa file rồi chạy `sudo apt install ./WebCRM-0.8.0-Ubuntu.deb`.
+1. Mở Terminal tại thư mục chứa file rồi chạy `sudo apt install ./WebCRM-0.9.0-Ubuntu.deb`.
 2. Mở WebCRM từ danh sách ứng dụng, hoặc gõ `webcrm`.
 
 Gỡ cài đặt: `sudo apt remove webcrm`.
 
 ## Android (8 trở lên)
 
-1. Trên điện thoại hoặc máy tính bảng, tải `WebCRM-0.8.0-Android.apk` rồi mở file.
+1. Trên điện thoại hoặc máy tính bảng, tải `WebCRM-0.9.0-Android.apk` rồi mở file.
 2. Android hỏi có cho trình duyệt đang dùng cài ứng dụng không: bật **Cho phép từ nguồn này**, quay lại và bấm **Cài đặt**.
 3. Nếu Play Protect cảnh báo ứng dụng lạ, bấm **Chi tiết khác** rồi **Vẫn cài đặt**. Chỉ làm vậy khi file lấy từ chính dự án của bạn.
 4. Muốn dùng làm trình duyệt chính: **Cài đặt > Ứng dụng > Ứng dụng mặc định > Ứng dụng trình duyệt > WebCRM**.
@@ -48,6 +48,14 @@ Từ năm 2027 Google mở rộng việc xác minh nhà phát triển ra toàn c
 ## iPhone và iPad
 
 Xem [CAI_IPHONE_IPAD.md](CAI_IPHONE_IPAD.md). Lần đầu cần một máy Mac.
+
+## Tải video và MP3 (máy tính)
+
+Khi trang có video, nút **Tải video** hiện cạnh thanh địa chỉ. Lần đầu, bấm **Cài bộ tải video** để chọn được độ phân giải và tải MP3 (khoảng 55 MB trên Windows, 45 MB trên Ubuntu, 95 đến 110 MB trên Mac). Trên Ubuntu cần có ffmpeg: `sudo apt install ffmpeg`; bộ cài `.deb` tự cài sẵn.
+
+Không tải được video có khóa bản quyền (Netflix và tương tự), video đòi đăng nhập hoặc trả phí, và buổi phát trực tiếp chưa kết thúc. Một số trang cấm tải trong điều khoản của họ; chỉ tải nội dung bạn có quyền dùng.
+
+Trên macOS 10.15 và 11, YouTube có thể không tải được.
 
 ## Dữ liệu của bạn
 

@@ -1,7 +1,10 @@
 import type { BookmarkNode, LibraryApi } from './library';
+import type { MediaApi } from './media';
+import type { ExtensionsApi } from './extensions';
 import type { NewsApi } from './news';
 import type { PrivacyApi } from './privacy';
 import type { SettingsApi } from './settings-api';
+import type { SyncApi } from './sync/api';
 import type { UpdateApi } from './update-api';
 import type { ContentInsets, Platform, SearchEngineList, Suggestion, WindowState } from './types';
 
@@ -10,7 +13,7 @@ export const COMMANDS = [
   'ui-ready',
   'new-tab', 'new-window', 'new-private-window', 'restore-tab', 'back', 'forward', 'reload', 'stop', 'home',
   'minimize', 'toggle-maximize', 'close-window', 'show-main-menu', 'focus-page', 'toggle-bookmarks-bar',
-  'open-settings', 'zoom-in', 'zoom-out', 'zoom-reset', 'print', 'save-pdf', 'view-source', 'toggle-dev-tools', 'toggle-fullscreen'
+  'open-settings', 'zoom-in', 'zoom-out', 'zoom-reset', 'print', 'save-pdf', 'open-pdf', 'view-source', 'toggle-dev-tools', 'toggle-fullscreen'
 ] as const;
 export type Command = (typeof COMMANDS)[number];
 
@@ -20,7 +23,7 @@ export type TabCommand = (typeof TAB_COMMANDS)[number];
 
 export type UiEvent =
   | 'focus-address' | 'edit-bookmark' | 'open-find' | 'find-next' | 'find-previous'
-  | 'open-profiles' | 'open-clear-data'
+  | 'open-profiles' | 'open-clear-data' | 'open-sync' | 'open-extensions'
   | 'panel-bookmarks' | 'panel-history' | 'panel-downloads'
   | `edit-node:${BookmarkNode['type']}:${number}`;
 
@@ -51,14 +54,15 @@ export interface EngineInput {
 }
 
 /** API duy nhất mà giao diện điều khiển nhìn thấy. Trang web KHÔNG có API này. */
-export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi {
+export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi, SyncApi, MediaApi, ExtensionsApi {
   platform: Platform;
   getState(): Promise<WindowState>;
   command(name: Command): Promise<void>;
   tabCommand(name: TabCommand, tabId: string): Promise<void>;
   moveTab(tabId: string, index: number): Promise<void>;
   navigate(input: string, newTab?: boolean): Promise<void>;
-  suggest(input: string): Promise<Suggestion[]>;
+  /** `online` = false: chỉ lấy từ dấu trang và lịch sử trên máy. */
+  suggest(input: string, online?: boolean): Promise<Suggestion[]>;
   setInsets(insets: ContentInsets): Promise<void>;
   setOverlay(open: boolean): Promise<void>;
   dismissNotice(id: string): Promise<void>;

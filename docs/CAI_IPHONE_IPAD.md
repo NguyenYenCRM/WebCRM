@@ -7,7 +7,7 @@ Apple chỉ cho cài ứng dụng đã được ký bằng tài khoản của b�
 Ứng dụng chạy 7 ngày rồi phải cài lại từ máy Mac, và mỗi máy chỉ được 3 ứng dụng kiểu này. Dữ liệu vẫn còn khi cài đè.
 
 1. Trên Mac, cài **Xcode** từ App Store (bản 26 trở lên), mở một lần và cho nó tải phần iOS.
-2. Giải nén `WebCRM-0.8.0-iPhone-iPad-Xcode.zip`, mở thư mục `ios`, bấm đúp `WebCRM.xcodeproj`.
+2. Giải nén `WebCRM-0.9.0-iPhone-iPad-Xcode.zip`, mở thư mục `ios`, bấm đúp `WebCRM.xcodeproj`.
 3. Trong Xcode, vào **Xcode > Settings > Accounts**, bấm **+** và đăng nhập tài khoản Apple của bạn.
 4. Bấm **WebCRM** ở đầu cột trái, chọn mục **WebCRM** dưới chữ Targets, mở thẻ **Signing & Capabilities**. Ở ô **Team**, chọn tên bạn (Personal Team). Nếu báo trùng tên, sửa **Bundle Identifier** thành tên khác, ví dụ thêm `.cua-toi` vào cuối.
 5. Cắm iPhone hoặc iPad vào Mac bằng cáp, bấm **Tin cậy** trên máy. Trên iPhone, bật **Cài đặt > Quyền riêng tư & Bảo mật > Chế độ nhà phát triển**, rồi khởi động lại máy.
@@ -20,4 +20,4 @@ Apple chỉ cho cài ứng dụng đã được ký bằng tài khoản của b�
 
 ## File .ipa
 
-`WebCRM-0.8.0-iPhone-iPad-chua-ky.ipa` chưa có chữ ký, không cài thẳng được. File này dành cho người đã có công cụ ký riêng.
+`WebCRM-0.9.0-iPhone-iPad-chua-ky.ipa` chưa có chữ ký, không cài thẳng được. File này dành cho người đã có công cụ ký riêng.

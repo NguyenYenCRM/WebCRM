@@ -1,0 +1,240 @@
+/**
+ * Đăng nhập email và đồng bộ dấu trang giữa hai máy (hai thư mục dữ liệu). Chạy cùng cách với run.mts.
+ * Mặc định dùng máy chủ giả. Đặt WEBCRM_SYNC_URL và WEBCRM_SYNC_KEY để chạy với một Supabase thật dùng riêng cho việc thử.
+ */
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, existsSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { _electron, type ElectronApplication, type Page } from 'playwright-core';
+import { FAKE_KEY, startFakeSupabase } from '../support/fake-supabase.mts';
+
+const SHOTS = process.env['WEBCRM_SHOTS'] ?? join(tmpdir(), 'webcrm-shots');
+mkdirSync(SHOTS, { recursive: true });
+const work = mkdtempSync(join(tmpdir(), 'webcrm-dong-bo-'));
+const fake = process.env['WEBCRM_SYNC_URL'] ? null : await startFakeSupabase();
+const URL_ = fake?.url ?? process.env['WEBCRM_SYNC_URL']!;
+const KEY = fake ? FAKE_KEY : process.env['WEBCRM_SYNC_KEY']!;
+/** Thư mục ứng dụng khác, khi cần bật lại chuỗi khóa của Linux mà Playwright tắt đi. */
+const ROOT = process.env['WEBCRM_APP_ROOT'] ?? makeApp({ url: '', key: '' });
+
+/** Thư mục ứng dụng chỉ khác bản thật ở máy chủ đồng bộ, để bài thử không bao giờ chạm tới máy chủ của người dùng. */
+function makeApp(syncServer: { url: string; key: string }): string {
+  const root = mkdtempSync(join(work, 'app-'));
+  const out = process.env['WEBCRM_LEGACY'] === '1' ? 'out-legacy' : 'out';
+  for (const name of [out, 'build', 'vendor']) if (existsSync(name)) symlinkSync(resolve(name), join(root, name));
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ ...JSON.parse(readFileSync('package.json', 'utf8')), main: `${out}/main/main.js`, syncServer }));
+  return root;
+}
+const EMAIL = `thu-${Date.now()}@example.com`;
+const PASSWORD = 'mat-khau-de-thu-123';
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_proxy$/i.test(k))) as Record<string, string>;
+
+async function until<T>(what: string, probe: () => Promise<T | false | undefined | null>, ms = 12_000): Promise<T> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await probe().catch(() => null);
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`Quá thời gian chờ: ${what}`);
+    await new Promise((r) => setTimeout(r, 40));
+  }
+}
+
+class Machine {
+  app!: ElectronApplication;
+  ui!: Page;
+  /** Máy có chuỗi khóa thật, nên lần mở sau vẫn đăng nhập. */
+  keepsLogin = false;
+  readonly name: string;
+  private readonly root: string;
+  constructor(name: string, root = ROOT) {
+    this.name = name;
+    this.root = root;
+  }
+  get folder() { return join(work, this.name); }
+  async start(): Promise<this> {
+    this.app = await _electron.launch({ args: [this.root, `--user-data-dir=${this.folder}`, '--no-proxy-server'], env, colorScheme: null });
+    this.ui = await until('giao diện', async () => this.app.windows().find((w) => w.url().startsWith('webcrm://ui')));
+    this.ui.setDefaultTimeout(6000);
+    await until('sẵn sàng', async () => (await this.ui.evaluate(() => window.webcrm.getState())).tabs.length > 0);
+    // Môi trường thử không có chuỗi khóa của hệ điều hành: giữ nguyên đường đi, chỉ thay phần mã hóa.
+    this.keepsLogin = await this.app.evaluate(({ safeStorage }) => {
+      if (safeStorage.isEncryptionAvailable()) return true;
+      safeStorage.isEncryptionAvailable = () => true;
+      safeStorage.encryptString = (text) => Buffer.from(Buffer.from(text).map((b) => b ^ 90));
+      safeStorage.decryptString = (sealed) => Buffer.from(sealed.map((b) => b ^ 90)).toString();
+      return false;
+    });
+    return this;
+  }
+  async open(): Promise<void> {
+    await this.ui.evaluate(() => window.webcrm.command('open-settings'));
+    await this.ui.getByRole('button', { name: 'Đăng nhập, đồng bộ' }).click();
+  }
+  async setServer(url = URL_, key = KEY): Promise<void> {
+    await this.ui.getByLabel('Địa chỉ dự án').fill(url);
+    await this.ui.getByLabel('Khóa công khai').fill(key);
+    await this.ui.getByRole('button', { name: 'Lưu máy chủ' }).click();
+  }
+  async signIn(email = EMAIL, password = PASSWORD): Promise<void> {
+    await this.ui.getByLabel('Email').fill(email);
+    await this.ui.getByLabel('Mật khẩu').fill(password);
+    await this.ui.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  }
+  add = (title: string) => this.ui.evaluate(async (t) => {
+    const [bar] = await window.webcrm.bookmarks.tree();
+    await window.webcrm.bookmarks.addPage({ url: `https://${t}.example/`, title: t }, bar!.id);
+  }, title);
+  titles = () => this.ui.evaluate(async () => (await window.webcrm.bookmarks.tree())[0]!.children.map((c) => c.title));
+  state = () => this.ui.evaluate(() => window.webcrm.sync.state());
+  now = () => this.ui.evaluate(() => window.webcrm.sync.now());
+  says = (text: string | RegExp) => this.ui.getByText(text).first().waitFor();
+  onBar = (title: string) => this.ui.getByRole('toolbar', { name: 'Thanh dấu trang' }).getByRole('button', { name: title }).waitFor();
+}
+
+let failed = 0;
+let passed = 0;
+async function test(name: string, run: () => Promise<void>): Promise<void> {
+  try {
+    await run();
+    passed += 1;
+    console.log(`✓ ${name}`);
+  } catch (error) {
+    failed += 1;
+    console.log(`✗ ${name}\n  ${(error as Error).message}`);
+  }
+}
+
+const [a, b] = await Promise.all([new Machine('may-a').start(), new Machine('may-b').start()]);
+
+await test('chưa có máy chủ: chỉ hỏi máy chủ, từ chối khóa bí mật', async () => {
+  await a.open();
+  await a.ui.getByLabel('Địa chỉ dự án').waitFor();
+  assert.equal(await a.ui.getByLabel('Mật khẩu').count(), 0);
+  await a.setServer(URL_, 'sb_secret_abcdefghijklmnop');
+  await a.says(/Đây là khóa bí mật/);
+  await a.setServer();
+  await a.ui.getByLabel('Mật khẩu').waitFor();
+});
+await test('sai mật khẩu thì báo rõ', async () => {
+  await a.signIn();
+  await a.says('Email hoặc mật khẩu không đúng.');
+});
+await test('tạo tài khoản trên máy A, dấu trang có sẵn được gửi đi', async () => {
+  await a.add('tuoitre');
+  await a.add('vaticannews');
+  await a.ui.getByRole('button', { name: 'Tạo tài khoản mới' }).click();
+  await a.ui.getByLabel('Email').fill(EMAIL);
+  await a.ui.getByLabel('Mật khẩu').fill(PASSWORD);
+  await a.ui.screenshot({ path: join(SHOTS, '40-tao-tai-khoan.png') });
+  await a.ui.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+  await a.says(/Đã đồng bộ lúc/);
+  await a.says(EMAIL);
+});
+await test('đăng nhập trên máy B: dấu trang hiện ngay trên thanh dấu trang', async () => {
+  await b.add('rieng-may-b');
+  await b.open();
+  await b.setServer();
+  await b.signIn();
+  await b.onBar('tuoitre');
+  await b.onBar('vaticannews');
+  assert.deepEqual(await b.titles(), ['tuoitre', 'vaticannews', 'rieng-may-b']);
+  await b.says(/Đã đồng bộ lúc/);
+  await b.ui.screenshot({ path: join(SHOTS, '41-da-dong-bo.png') });
+});
+await test('thêm trên B tự gửi đi; A thấy khi đồng bộ', async () => {
+  await b.add('them-tu-b');
+  await until('B tự gửi', async () => { await a.now(); return (await a.titles()).includes('them-tu-b'); });
+  await a.onBar('them-tu-b');
+  assert.deepEqual(await a.titles(), await b.titles());
+});
+await test('xóa và đổi thứ tự trên A sang tới B', async () => {
+  await a.ui.evaluate(async () => {
+    const [bar] = await window.webcrm.bookmarks.tree();
+    await window.webcrm.bookmarks.remove({ type: 'bookmark', id: bar!.children[1]!.id });
+    await window.webcrm.bookmarks.move({ type: 'bookmark', id: bar!.children[3]!.id }, bar!.id, 0);
+  });
+  await a.now();
+  await b.now();
+  assert.deepEqual(await b.titles(), ['them-tu-b', 'tuoitre', 'rieng-may-b']);
+});
+await test('cửa sổ riêng tư không đăng nhập được; lịch sử và mật khẩu không bị gửi đi', async () => {
+  const before = a.app.windows().length;
+  await a.ui.evaluate(() => window.webcrm.command('new-private-window'));
+  await until('cửa sổ riêng tư', async () => a.app.windows().length > before);
+  const hidden = await until('giao diện riêng tư', async () => {
+    for (const w of a.app.windows()) if (w !== a.ui && w.url().startsWith('webcrm://ui') && (await w.evaluate(() => window.webcrm.getState())).isPrivate) return w;
+    return null;
+  });
+  const refused = await hidden.evaluate(() => window.webcrm.sync.signIn('x@example.com', 'x').then(() => '', String));
+  assert.match(refused, /cửa sổ thường/);
+  await hidden.evaluate(() => window.webcrm.command('close-window')).catch(() => undefined);
+  if (!fake) return;
+  const paths = new Set(fake.requests.map((r) => r.path.split('?')[0]));
+  assert.deepEqual([...paths].sort(), ['/auth/v1/signup', '/auth/v1/token', '/rest/v1/rpc/webcrm_push', '/rest/v1/webcrm_bookmarks']);
+  assert.ok(fake.requests.filter((r) => r.path.startsWith('/rest')).every((r) => !r.body.includes(PASSWORD) && !r.headers['cookie']));
+});
+if (fake) {
+  await test('máy chủ không trả lời hoặc đang tạm dừng: dấu trang vẫn dùng được, báo dễ hiểu, có lại thì gửi hết', async () => {
+    fake.fail = -1;
+    await a.add('khi-mat-mang');
+    await a.onBar('khi-mat-mang');
+    await a.now();
+    await a.says(/Không kết nối được tới máy chủ đồng bộ/);
+    await a.ui.screenshot({ path: join(SHOTS, '42-may-chu-khong-tra-loi.png') });
+    fake.fail = 540;
+    await a.now();
+    await a.says(/đang tạm dừng/);
+    assert.equal((await a.titles()).length, 4);
+    fake.fail = 0;
+    await a.now();
+    await b.now();
+    assert.ok((await b.titles()).includes('khi-mat-mang'));
+    assert.equal((await a.state()).error, null);
+  });
+}
+await test('mở lại khi không có mạng: dấu trang còn đủ; mật khẩu và mã đăng nhập không nằm trên đĩa ở dạng đọc được', async () => {
+  const titles = await a.titles();
+  await a.app.close();
+  const files = readdirSync(a.folder, { recursive: true }).map((f) => join(a.folder, String(f))).filter((f) => statSync(f).isFile());
+  for (const file of files) {
+    const content = readFileSync(file);
+    assert.ok(!content.includes(PASSWORD) && !content.includes('refreshToken'), file);
+  }
+  if (fake) fake.fail = -1;
+  await a.start();
+  assert.deepEqual(await a.titles(), titles);
+  if (fake) fake.fail = 0;
+  if (!a.keepsLogin) return console.log('  (máy thử không có chuỗi khóa: chưa kiểm được việc nhớ đăng nhập)');
+  await a.now();
+  const { email, status } = await a.state();
+  assert.deepEqual([email, status], [EMAIL, 'synced']);
+});
+await test('đăng xuất: dấu trang còn trên máy; đăng nhập tài khoản khác thì hỏi trước khi gộp', async () => {
+  await b.ui.getByRole('button', { name: 'Đăng xuất' }).click();
+  await b.ui.getByRole('button', { name: 'Tạo tài khoản mới' }).click();
+  assert.equal((await b.state()).email, null);
+  const count = (await b.titles()).length;
+  assert.ok(count >= 3);
+  await b.app.evaluate(({ dialog }) => void (dialog.showMessageBox = (async () => ({ response: 1, checkboxChecked: false })) as never));
+  await b.ui.getByLabel('Email').fill(`khac-${EMAIL}`);
+  await b.ui.getByLabel('Mật khẩu').fill(PASSWORD);
+  await b.ui.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+  await b.says('Đã hủy đăng nhập.');
+  assert.equal((await b.state()).email, null);
+  assert.equal((await b.titles()).length, count);
+});
+await a.app.close();
+await b.app.close();
+
+await test('máy chủ gắn sẵn trong bản cài: hiện thẳng ô đăng nhập, không hỏi địa chỉ', async () => {
+  const c = await new Machine('may-c', makeApp({ url: URL_, key: KEY })).start();
+  await c.open();
+  await c.signIn();
+  await c.onBar('tuoitre');
+  assert.equal(await c.ui.getByText('Đổi máy chủ').count(), 0);
+  await c.app.close();
+});
+fake?.close();
+console.log(`${passed} đạt, ${failed} lỗi`);
+process.exit(failed ? 1 : 0);

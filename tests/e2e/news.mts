@@ -94,13 +94,13 @@ await test('không có mạng: báo rõ ở cả bốn cột', async () => {
   await reload();
   for (const name of ['Giáo hội', 'Việt Nam', 'Quốc tế', 'Sức khỏe']) await column(name).getByText('Chưa lấy được tin').waitFor();
 });
-await test('bốn cột nằm ngang, ngay dưới ô tìm kiếm, tin mới nhất trước', async () => {
+await test('bốn cột nằm ngang, ngay dưới ngày giờ, tin mới nhất trước', async () => {
   await serve([]);
   await reload();
-  const search = (await ui.getByLabel('Tìm kiếm hoặc nhập địa chỉ').last().boundingBox())!;
+  const clock = (await ui.getByRole('main').locator('time').boundingBox())!;
   const boxes = await Promise.all(['Giáo hội', 'Việt Nam', 'Quốc tế', 'Sức khỏe'].map(async (n) => (await column(n).boundingBox())!));
   assert.equal(new Set(boxes.map((b) => b.y)).size, 1, 'cùng một hàng');
-  assert.ok(boxes.every((b, i) => i === 0 || b.x > boxes[i - 1]!.x) && boxes[0]!.y > search.y + search.height);
+  assert.ok(boxes.every((b, i) => i === 0 || b.x > boxes[i - 1]!.x) && boxes[0]!.y > clock.y + clock.height);
   assert.equal(await column('Quốc tế').getByRole('listitem').count(), 6);
   await column('Quốc tế').getByRole('listitem').first().getByText('1 giờ trước').waitFor();
   await shot('28-tin-moi');

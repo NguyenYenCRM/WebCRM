@@ -408,13 +408,13 @@ describe('an toàn dữ liệu', () => {
   it('migration mới giữ dữ liệu cũ, có bản sao lưu, và lỗi thì hoàn nguyên', () => {
     me.bookmarks.add({ url: 'https://a.vn' });
     data.close();
-    const next = { version: 3, name: 'thử', sql: 'ALTER TABLE bookmarks ADD COLUMN note TEXT' };
+    const next = { version: migrations.length + 1, name: 'thử', sql: 'ALTER TABLE bookmarks ADD COLUMN note TEXT' };
     expect(code(() => Database.open(file, [...migrations, { ...next, sql: `${next.sql}; LỖI` }]))).toBe('UNKNOWN');
     const upgraded = Database.open(file, [...migrations, next]);
-    expect(upgraded.version).toBe(3);
+    expect(upgraded.version).toBe(next.version);
     expect(upgraded.get('SELECT url, note FROM bookmarks')).toEqual({ url: 'https://a.vn/', note: null });
     upgraded.close();
-    expect(readdirSync(dir)).toContain('webcrm.db.before-v3.bak');
+    expect(readdirSync(dir)).toContain(`webcrm.db.before-v${next.version}.bak`);
     // Bản ứng dụng cũ không được đụng vào dữ liệu mới hơn.
     expect(code(open)).toBe('NEWER_VERSION');
     rmSync(file);

@@ -128,7 +128,9 @@ function registerDownloads(handle: Handle): void {
       case 'resume': return downloads.resume(id);
       case 'cancel': return downloads.cancel(id);
       case 'retry': return downloads.retry(id);
-      case 'open': return openDownload(c.window, c.profile, id);
+      case 'open':
+        if (/\.pdf$/i.test(c.profile.store.downloads.get(id).fileName)) return c.openPdf(downloads.pathOf(id));
+        return openDownload(c.window, c.profile, id);
       case 'show': return downloads.showInFolder(id);
       case 'remove': return downloads.remove(id);
     }

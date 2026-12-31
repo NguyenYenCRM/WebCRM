@@ -3,6 +3,7 @@ import type { LibraryTopic } from '../../shared/library';
 import type { UpdateState } from '../../shared/update-api';
 import { BrowserWindowController } from './browser-window';
 import type { ProfileContext, SavedWindow } from './data-port';
+import type { MediaService } from './media/media-service';
 import type { PermissionManager } from './permission-manager';
 import type { ProfileManager } from './profile-manager';
 import type { SessionManager } from './session-manager';
@@ -27,7 +28,9 @@ export class WindowManager {
     private profiles: ProfileManager,
     private permissions: PermissionManager,
     private icon: string,
-    private update: () => UpdateState
+    private update: () => UpdateState,
+    private onBookmarksChanged: (profileId: string) => void,
+    private media: MediaService
   ) {
     app.on('before-quit', () => {
       this.saveNow(true);
@@ -53,6 +56,7 @@ export class WindowManager {
         profiles: this.profiles,
         icon: this.icon,
         update: this.update,
+        media: this.media,
         openWindow: (p, url) => void this.open(p, url ? { url } : {}),
         openProfile: (id) => this.openProfile(this.profiles.get(id)),
         removeProfile: (id) => this.removeProfile(id),
@@ -66,7 +70,10 @@ export class WindowManager {
           this.windows.forEach((w) => w.push());
         },
         onSessionChanged: () => this.scheduleSave(),
-        onLibraryChanged: (topic) => this.libraryChanged(topic),
+        onLibraryChanged: (topic) => {
+          this.libraryChanged(topic);
+          if (topic === 'bookmarks') this.onBookmarksChanged(profile.id);
+        },
         onSharedChanged: () => this.windows.forEach((w) => w.push()),
         onClosing: () => {
           if (!this.frozen.has(profile)) {

@@ -61,9 +61,11 @@ function withSafeHeaders(response: Response): Response {
 
 /** Trang nội bộ trong tab chỉ là trang trống giữ chỗ; giao diện vẽ nội dung lên vùng đó. */
 export function servePlaceholders(session: Session): void {
-  // Website không được fetch hay nhúng trang nội bộ. Electron 32 không tự chặn việc này.
-  session.webRequest.onBeforeRequest({ urls: ['webcrm://*/*'] }, ({ resourceType }, callback) => callback({ cancel: resourceType !== 'mainFrame' }));
   session.protocol.handle('webcrm', (request) => {
+    // Website không được fetch hay nhúng trang nội bộ, mà Electron 32 không tự chặn. Lệnh mở trang luôn xin text/html và
+    // không có trang gửi đi. Không chặn bằng webRequest vì nó làm tê liệt các tiện ích chặn quảng cáo. Nội dung ở đây
+    // chỉ là một tiêu đề cố định, không có dữ liệu nào của người dùng.
+    if (!request.headers.get('accept')?.startsWith('text/html') || request.referrer.startsWith('http')) return Response.error();
     const page = internalPage(request.url);
     if (!page || request.method !== 'GET') return new Response(null, { status: 404 });
     return new Response(`<!doctype html><meta charset="utf-8"><title>${INTERNAL_TITLES[page]}</title>`, {

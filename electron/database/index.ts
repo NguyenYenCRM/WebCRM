@@ -13,6 +13,7 @@ import { SearchEnginesRepository } from './repositories/search-engines';
 import { SessionsRepository } from './repositories/sessions';
 import { SettingsRepository } from './repositories/settings';
 import { SiteIconsRepository } from './repositories/site-icons';
+import { SyncRepository } from './repositories/sync';
 import { ShortcutsRepository } from './repositories/shortcuts';
 
 export * from './errors';
@@ -25,6 +26,7 @@ export * from './repositories/search-engines';
 export * from './repositories/sessions';
 export * from './repositories/settings';
 export * from './repositories/shortcuts';
+export * from './repositories/sync';
 export type { ImportResult } from './bookmark-html';
 
 /** Toàn bộ dữ liệu của một hồ sơ, hoặc của một phiên ẩn danh. */
@@ -40,6 +42,7 @@ export class ProfileStore {
   readonly searchEngines: SearchEnginesRepository;
   readonly shortcuts: ShortcutsRepository;
   readonly siteIcons: SiteIconsRepository;
+  readonly sync: SyncRepository;
   readonly #ctx: ProfileContext;
 
   /** `volatile` là nơi giữ những gì phiên ẩn danh không được ghi xuống đĩa. */
@@ -53,6 +56,7 @@ export class ProfileStore {
     this.searchEngines = new SearchEnginesRepository(ctx);
     this.shortcuts = new ShortcutsRepository(ctx);
     this.siteIcons = new SiteIconsRepository(ctx, this.isPrivate);
+    this.sync = new SyncRepository(ctx, this.bookmarks);
     this.history = new HistoryRepository(ctx, this.isPrivate);
     this.downloads = new DownloadsRepository(traces);
     this.sessions = new SessionsRepository(traces);

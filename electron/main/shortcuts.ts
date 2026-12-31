@@ -3,7 +3,7 @@ import type { Input } from 'electron';
 export type ShortcutAction =
   | { type: 'new-tab' | 'new-window' | 'close-tab' | 'restore-tab' | 'focus-address' | 'reload' | 'hard-reload'
       | 'edit-bookmark' | 'new-private-window' | 'open-find' | 'find-next' | 'find-previous' | 'open-settings' | 'zoom-in' | 'zoom-out' | 'zoom-reset'
-      | 'print' | 'view-source' | 'toggle-dev-tools' | 'toggle-fullscreen' | 'open-clear-data' | 'panel-bookmarks' | 'panel-history' | 'panel-downloads' | 'toggle-bookmarks-bar'
+      | 'print' | 'open-pdf' | 'view-source' | 'toggle-dev-tools' | 'toggle-fullscreen' | 'open-clear-data' | 'panel-bookmarks' | 'panel-history' | 'panel-downloads' | 'toggle-bookmarks-bar'
       | 'back' | 'forward' | 'home' | 'next-tab' | 'previous-tab' }
   | { type: 'tab-number'; number: number };
 
@@ -61,6 +61,7 @@ export function matchShortcut(input: KeyInput, platform: NodeJS.Platform): Short
   switch (letter) {
     case 'f': return { type: 'open-find' };
     case 'g': return { type: 'find-next' };
+    case 'o': return { type: 'open-pdf' };
     case 'p': return { type: 'print' };
     case 'u': return mac ? null : { type: 'view-source' };
     case ',': return { type: 'open-settings' };

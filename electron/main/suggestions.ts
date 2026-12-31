@@ -4,7 +4,8 @@ import type { Suggestion } from '../../shared/types';
 import type { ProfileContext } from './data-port';
 
 const LOCAL_LIMIT = 4;
-const REMOTE_LIMIT = 5;
+const REMOTE_LIMIT = 6;
+const REMOTE_TIMEOUT_MS = 4000;
 
 /** Đọc phản hồi OpenSearch: ["từ khóa", ["gợi ý 1", ...]]. */
 export function parseOpenSearch(body: unknown): string[] {
@@ -16,7 +17,7 @@ async function remoteSuggestions(session: Session, template: string, query: stri
   try {
     const response = await session.fetch(buildSearchUrl(template, query), {
       credentials: 'omit',
-      signal: AbortSignal.timeout(1500)
+      signal: AbortSignal.timeout(REMOTE_TIMEOUT_MS)
     });
     return response.ok ? parseOpenSearch(await response.json()) : [];
   } catch {
@@ -24,7 +25,8 @@ async function remoteSuggestions(session: Session, template: string, query: stri
   }
 }
 
-export async function suggest(input: string, profile: ProfileContext, session: Session): Promise<Suggestion[]> {
+/** `online` = false: chỉ lấy dữ liệu trên máy, trả lời ngay để giao diện không phải chờ mạng. */
+export async function suggest(input: string, profile: ProfileContext, session: Session, online: boolean): Promise<Suggestion[]> {
   const resolved = resolveInput(input);
   if (!resolved) return [];
   const { data } = profile;
@@ -37,13 +39,15 @@ export async function suggest(input: string, profile: ProfileContext, session: S
       ? { kind: 'url', text, value: text, detail: 'Mở địa chỉ' }
       : { kind: 'search', text: resolved.query, value: `?${resolved.query}`, detail: `Tìm trên ${engine?.name ?? 'web'}` };
 
-  const local: Suggestion[] = [
+  const pages: Suggestion[] = [
     ...data.searchBookmarks(text, LOCAL_LIMIT).map((p) => ({ kind: 'bookmark' as const, text: p.title || p.url, value: p.url, detail: p.url })),
     ...data.searchHistory(text, LOCAL_LIMIT).map((p) => ({ kind: 'history' as const, text: p.title || p.url, value: p.url, detail: p.url }))
   ];
+  // Khi tìm từ khóa, vài trang đã biết là đủ, để gợi ý của công cụ tìm kiếm không bị đẩy xuống cuối.
+  const local = resolved.kind === 'search' ? pages.slice(0, LOCAL_LIMIT) : pages;
   // Không gửi địa chỉ website, hay nội dung gõ trong cửa sổ riêng tư, cho công cụ tìm kiếm.
   const remote =
-    resolved.kind === 'search' && engine?.suggestUrl && !profile.isPrivate
+    online && resolved.kind === 'search' && engine?.suggestUrl && !profile.isPrivate
       ? await remoteSuggestions(session, engine.suggestUrl, resolved.query)
       : [];
 

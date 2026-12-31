@@ -8,7 +8,6 @@ import { openSite, SiteIcon, SiteTile } from '../components/newtab/SiteTile';
 import { showSettingsSection } from './settings-section';
 import { useLibrary } from '../hooks/useLibrary';
 import { usePreference } from '../stores/preferences';
-import { SearchForm } from './SearchForm';
 
 const TOPICS = ['newtab', 'bookmarks', 'history'] as const;
 const TIME = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -28,7 +27,7 @@ function Clock() {
     return () => clearTimeout(timer);
   }, []);
   return (
-    <time dateTime={now.toISOString()} className="mt-6 text-center">
+    <time dateTime={now.toISOString()} className="mt-4 text-center">
       <span className="block text-4xl font-light tabular-nums">{TIME.format(now)}</span>
       <span className="mt-1 block text-sm text-slate-600 first-letter:uppercase dark:text-slate-300">{DATE.format(now)}</span>
     </time>
@@ -46,11 +45,10 @@ export function NewTabPage() {
   };
   return (
     <main data-dark={dark || undefined} style={style} className="relative h-full overflow-y-auto text-slate-800 dark:text-slate-100">
-      <div className="flex min-h-full flex-col items-center px-6 pt-[7vh] pb-16">
+      <div className="flex min-h-full flex-col items-center px-6 pt-6 pb-16">
         <img src="/logo.svg" alt="" className="size-24" draggable={false} />
         <h1 className="mt-2 text-2xl font-semibold tracking-tight">WebCRM</h1>
         {show.clock && <Clock />}
-        <SearchForm />
         {show.news && <NewsColumns />}
         {data && show.shortcuts && <Shortcuts items={data.shortcuts} />}
         <div className="mt-6 grid w-full max-w-3xl gap-6 md:grid-cols-2">

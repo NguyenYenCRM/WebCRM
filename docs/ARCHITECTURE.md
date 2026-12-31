@@ -55,7 +55,22 @@ Electron bỏ macOS 10.15 từ bản 33, macOS 11 từ bản 38 và macOS 12 t�
 | Bản cho Mac cũ dừng ở Chrome 128, không còn được vá | Ghi rõ trong hướng dẫn cài; người dùng macOS 13 trở lên dùng bản chính |
 | Lỗ hổng Chromium | Phải nâng Electron thường xuyên và chạy lại kiểm thử |
 | `node:sqlite` chưa được Node.js xếp là ổn định hoàn toàn | Chỉ `electron/database/db.ts` và `index.ts` chạm tới nó |
-| Tiện ích Chrome chỉ chạy được một phần trên Electron | Không hiện nút cho tới khi có phần dùng được |
+| Tiện ích Chrome chỉ chạy được một phần trên Electron | Báo giới hạn của từng tiện ích trước khi cài (`limitsOf`) |
+| Một bộ nghe `session.webRequest` của WebCRM làm tắt webRequest và declarativeNetRequest của mọi tiện ích | Không gắn bộ nghe nào trên session của hồ sơ; tiêu đề "Không theo dõi" được gỡ khi có tiện ích lọc mạng |
+| Electron 32 sập khi `session.fetch` chạy trên session có tiện ích lọc mạng | `SessionManager.guardFetch` chuyển các yêu cầu đó sang session trống |
 | Đóng gói cho macOS phải khai báo lý do dùng camera, micrô, vị trí | Đã khai báo trong `electron-builder.cjs` |
 | Phân phối trên macOS cần ký và chứng thực của Apple | Hiện chỉ ký tạm; cần tài khoản Apple Developer để hết cảnh báo |
 | Một số dịch vụ có thể từ chối đăng nhập trong trình duyệt không quen | Cần thử với tài khoản thật |
+
+## Tải video và MP3
+
+`electron/main/media/`:
+
+- `detector.ts` hỏi chính trang web (thẻ video, danh sách tài nguyên đã nạp) khi trang tải xong và khi có tiếng hoặc hình bắt đầu phát. Không dùng `session.webRequest`, vì chỉ một bộ nghe ở đó là các tiện ích chặn quảng cáo ngừng hoạt động trên Electron 45.
+- `tools.ts` và `tool-list.ts` cài yt-dlp, ffmpeg và một bộ chạy JavaScript vào `media-tools/` trong thư mục dữ liệu, khi người dùng bấm cài. Mọi file được kiểm tra mã SHA-256. yt-dlp tự lấy bản mới tối đa mỗi ngày một lần, khi người dùng mở bảng tải video.
+- `formats.ts` rút danh sách của yt-dlp thành mỗi độ phân giải một dòng, ưu tiên H.264 vì máy nào cũng mở được.
+- `media-download.ts` có cùng hình dạng với `DownloadItem` của Electron nên dùng chung danh sách tải xuống: tiến độ, tạm dừng, tiếp tục sau khi mở lại, hủy. Yêu cầu tải được cất trong cột `url_chain`, không đổi cơ sở dữ liệu. Phần đang tải nằm ở `media-temp/`.
+
+File tải thẳng được thì Chromium tải, có cookie của người dùng. Phần do yt-dlp tải không nhận cookie, không giả vùng địa lý và không mở khóa bản quyền.
+
+Giấy phép: các công cụ không nằm trong bộ cài hay kho mã. yt-dlp bản đóng gói và ffmpeg là GPL-3.0, QuickJS-NG và Deno là MIT. Nếu sau này đưa chúng vào bộ cài thì phải kèm giấy phép và mã nguồn tương ứng theo GPL.

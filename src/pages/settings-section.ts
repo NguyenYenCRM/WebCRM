@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type SettingsSection = 'general' | 'appearance' | 'newtab' | 'search' | 'downloads' | 'privacy' | 'profiles' | 'about';
+export type SettingsSection = 'general' | 'appearance' | 'newtab' | 'search' | 'downloads' | 'privacy' | 'profiles' | 'sync' | 'extensions' | 'about';
 
 export const useSettingsSection = create<{ section: SettingsSection }>(() => ({ section: 'general' }));
 

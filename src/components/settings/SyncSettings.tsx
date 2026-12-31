@@ -1,0 +1,135 @@
+import { useId, useState, type FormEvent } from 'react';
+import type { SyncState } from '../../../shared/sync/api';
+import { useLibrary } from '../../hooks/useLibrary';
+import { useBrowserStore } from '../../stores/browser-store';
+import { errorText } from '../../utils/errors';
+import { BUTTON, Card, Row } from './Controls';
+
+const PRIMARY = 'shrink-0 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60';
+const FIELD = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900';
+const NOTE = 'text-sm text-slate-600 dark:text-slate-300';
+const load = (): Promise<SyncState> => window.webcrm.sync.state();
+
+export function SyncSettings() {
+  const state = useLibrary('sync', load);
+  const isPrivate = useBrowserStore((s) => s.isPrivate);
+  if (!state) return null;
+  if (isPrivate) {
+    return <Card><p className={`py-3 ${NOTE}`}>Cửa sổ riêng tư không đăng nhập đồng bộ. Hãy mở mục này ở cửa sổ thường.</p></Card>;
+  }
+  return (
+    <>
+      {state.email ? <Account state={state} /> : state.server && <SignIn key={state.server.url} expired={state.status === 'expired' ? state.error : null} />}
+      {!state.server?.builtin && !state.email && <Server url={state.server?.url ?? null} />}
+      <Card title="Những gì được đồng bộ">
+        <p className={`py-3 ${NOTE}`}>
+          Dấu trang và thư mục, gồm cả thanh dấu trang. Lịch sử, mật khẩu, cookie, tab đang mở và mọi thứ trong cửa sổ riêng tư không được gửi đi.
+          Dấu trang nằm trên máy chủ ở dạng đọc được với người quản lý máy chủ.
+        </p>
+      </Card>
+    </>
+  );
+}
+
+function Account({ state }: { state: SyncState }) {
+  const [leaving, setLeaving] = useState(false);
+  const { status, lastSyncedAt, error } = state;
+  const time = lastSyncedAt === null ? '' : new Date(lastSyncedAt).toLocaleTimeString('vi', { hour: '2-digit', minute: '2-digit' });
+  const label = status === 'syncing' ? 'Đang đồng bộ…' : status === 'synced' ? `Đã đồng bộ lúc ${time}` : 'Chưa đồng bộ xong';
+  return (
+    <Card title="Tài khoản">
+      <Row label={state.email!} note="Đăng xuất không xóa dấu trang trên máy này.">
+        <button type="button" className={BUTTON} disabled={leaving} onClick={() => { setLeaving(true); void window.webcrm.sync.signOut().finally(() => setLeaving(false)); }}>Đăng xuất</button>
+      </Row>
+      <div role="status">
+        <Row label={label} note="Tự đồng bộ khi bạn sửa dấu trang, khi quay lại cửa sổ và mỗi 5 phút.">
+          <button type="button" className={BUTTON} disabled={status === 'syncing'} onClick={() => void window.webcrm.sync.now()}>Đồng bộ ngay</button>
+        </Row>
+        {error && <p role="alert" className="pb-3 text-sm text-red-700 dark:text-red-400">{error}</p>}
+      </div>
+    </Card>
+  );
+}
+
+function SignIn({ expired }: { expired: string | null }) {
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(expired);
+  const [notice, setNotice] = useState('');
+  const submit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const email = String(data.get('email'));
+    const password = String(data.get('password'));
+    setBusy(true);
+    setError(null);
+    setNotice('');
+    const { signIn, signUp } = window.webcrm.sync;
+    void (creating ? signUp(email, password) : signIn(email, password))
+      .then((result) => {
+        if (result !== 'confirm') return;
+        setCreating(false);
+        setNotice(`Đã gửi thư tới ${email}. Hãy bấm liên kết trong thư rồi đăng nhập ở đây.`);
+      })
+      .catch((reason: unknown) => setError(errorText(reason)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Card title={creating ? 'Tạo tài khoản' : 'Đăng nhập'} note="Dấu trang của hồ sơ này và của tài khoản được gộp lại, rồi hiện ngay trên thanh dấu trang.">
+      <form onSubmit={submit} className="space-y-3 py-3">
+        <Field name="email" label="Email" type="email" autoComplete="username" maxLength={320} />
+        <Field name="password" label="Mật khẩu" type="password" autoComplete={creating ? 'new-password' : 'current-password'} minLength={creating ? 8 : 1} maxLength={72}
+          {...(creating ? { note: 'Ít nhất 8 ký tự. Hãy ghi lại, vì WebCRM chưa có nút lấy lại mật khẩu.' } : {})} />
+        {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+        {notice && <p role="status" className="text-sm">{notice}</p>}
+        <div className="flex gap-2">
+          <button type="submit" className={PRIMARY} disabled={busy}>{busy ? 'Đang kết nối…' : creating ? 'Tạo tài khoản' : 'Đăng nhập'}</button>
+          <button type="button" className={BUTTON} disabled={busy} onClick={() => { setCreating(!creating); setError(null); setNotice(''); }}>
+            {creating ? 'Tôi đã có tài khoản' : 'Tạo tài khoản mới'}
+          </button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+/** Chỉ hiện khi bản cài chưa gắn sẵn máy chủ. */
+function Server({ url }: { url: string | null }) {
+  const [error, setError] = useState<string | null>(null);
+  const save = (address: string, key: string): void => {
+    setError(null);
+    void window.webcrm.sync.setServer(address, key).catch((reason: unknown) => setError(errorText(reason)));
+  };
+  if (url) {
+    return (
+      <Card title="Máy chủ đồng bộ">
+        <Row label={url}><button type="button" className={BUTTON} onClick={() => save('', '')}>Đổi máy chủ</button></Row>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Máy chủ đồng bộ" note="Đồng bộ cần một dự án Supabase do bạn giữ. Lấy hai giá trị này ở trang quản lý của dự án.">
+      <form className="space-y-3 py-3" onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        save(String(data.get('url')), String(data.get('key')));
+      }}>
+        <Field name="url" label="Địa chỉ dự án" type="text" placeholder="https://ten-du-an.supabase.co" maxLength={2000} />
+        <Field name="key" label="Khóa công khai" type="text" placeholder="sb_publishable_…" maxLength={4000} />
+        {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+        <button type="submit" className={PRIMARY}>Lưu máy chủ</button>
+      </form>
+    </Card>
+  );
+}
+
+function Field({ label, note, ...input }: { label: string; note?: string; name: string; type: string; autoComplete?: string; placeholder?: string; minLength?: number; maxLength: number }) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="text-sm">{label}</label>
+      <input id={id} required spellCheck={false} className={FIELD} {...input} />
+      {note && <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{note}</p>}
+    </div>
+  );
+}

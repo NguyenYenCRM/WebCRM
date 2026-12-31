@@ -58,7 +58,8 @@ module.exports = {
   },
   deb: {
     artifactName: 'WebCRM-${version}-Ubuntu.${ext}',
-    depends: ['libgtk-3-0', 'libnotify4', 'libnss3', 'libxss1', 'libxtst6', 'xdg-utils', 'libatspi2.0-0', 'libuuid1', 'libsecret-1-0', 'libasound2', 'libgbm1']
+    // ffmpeg ghép hình với tiếng và đổi sang MP3 cho phần tải video.
+    depends: ['ffmpeg', 'libgtk-3-0', 'libnotify4', 'libnss3', 'libxss1', 'libxtst6', 'xdg-utils', 'libatspi2.0-0', 'libuuid1', 'libsecret-1-0', 'libasound2', 'libgbm1']
   },
   mac: {
     // scripts/build-mac.mjs ghép hai bản này thành một ứng dụng chạy trên cả hai loại chip, rồi mới ký.

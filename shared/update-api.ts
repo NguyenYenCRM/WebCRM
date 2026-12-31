@@ -4,7 +4,7 @@ export const UPDATE_CHANNELS = { check: 'webcrm:update-check', download: 'webcrm
 export interface UpdateState {
   /** `off`: bản này chưa gắn với kho GitHub nào. */
   status: 'off' | 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'error';
-  /** Bản mới tìm thấy, ví dụ "0.8.0". */
+  /** Bản mới tìm thấy, ví dụ "0.9.0". */
   version: string | null;
   notes: string;
   /** Phần đã tải, từ 0 đến 1. */

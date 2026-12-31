@@ -1,12 +1,17 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { CHANNELS, COMMANDS, TAB_COMMANDS } from '../../../shared/ipc';
 import type { BrowserWindowController } from '../browser-window';
+import { registerExtensionsIpc } from './extensions';
 import { registerLibraryIpc, type Handle } from './library';
+import { registerMediaIpc } from './media';
 import { registerNewsIpc } from './news';
 import { registerPrivacyIpc } from './privacy';
 import { registerSettingsIpc } from './settings';
+import { registerSyncIpc } from './sync';
 import { registerUpdateIpc } from './update';
 import { suggest } from '../suggestions';
+import type { SyncManager } from '../sync-manager';
+import type { MediaService } from '../media/media-service';
 import type { Updater } from '../updater';
 import type { WindowManager } from '../window-manager';
 import { asBoolean, asEngineInput, asInsets, asInteger, asOneOf, asString } from './validate';
@@ -24,7 +29,7 @@ function authorize(event: IpcMainInvokeEvent, windows: WindowManager): BrowserWi
   return controller;
 }
 
-export function registerIpc(windows: WindowManager, updater: Updater): void {
+export function registerIpc(windows: WindowManager, updater: Updater, sync: SyncManager, media: MediaService): void {
   const handle: Handle = (channel, run) => {
     ipcMain.handle(channel, (event, ...args: unknown[]) => run(authorize(event, windows), ...args));
   };
@@ -33,7 +38,10 @@ export function registerIpc(windows: WindowManager, updater: Updater): void {
   registerPrivacyIpc(handle);
   registerSettingsIpc(handle);
   registerNewsIpc(handle);
+  registerSyncIpc(handle, sync);
+  registerExtensionsIpc(handle);
   registerUpdateIpc(handle, updater);
+  registerMediaIpc(handle, media);
   handle(CHANNELS.getState, (c) => c.state());
   handle(CHANNELS.command, (c, name) => c.command(asOneOf(name, COMMANDS)));
   handle(CHANNELS.tabCommand, (c, name, id) => c.tabCommand(asOneOf(name, TAB_COMMANDS), asString(id, ID_LENGTH)));
@@ -42,7 +50,7 @@ export function registerIpc(windows: WindowManager, updater: Updater): void {
     if (tab) c.tabs.move(tab, asInteger(index, 0, 10_000));
   });
   handle(CHANNELS.navigate, (c, input, newTab) => c.navigate(asString(input, INPUT_LENGTH), asBoolean(newTab ?? false)));
-  handle(CHANNELS.suggest, (c, input) => suggest(asString(input, INPUT_LENGTH), c.profile, c.session));
+  handle(CHANNELS.suggest, (c, input, online) => suggest(asString(input, INPUT_LENGTH), c.profile, c.session, asBoolean(online ?? true)));
   handle(CHANNELS.setInsets, (c, insets) => c.setInsets(asInsets(insets)));
   handle(CHANNELS.setOverlay, (c, open) => c.setOverlay(asBoolean(open)));
   handle(CHANNELS.dismissNotice, (c, id) => c.dismissNotice(asString(id, ID_LENGTH)));

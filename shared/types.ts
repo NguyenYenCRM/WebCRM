@@ -1,6 +1,8 @@
 /** Kiểu dữ liệu dùng chung giữa main, preload và renderer. Không import Electron ở đây. */
 
+import type { ExtensionsState } from './extensions';
 import type { PermissionPrompt, ProfileInfo } from './privacy';
+import type { MediaState } from './media';
 import type { Preferences } from './settings';
 import type { UpdateState } from './update-api';
 
@@ -65,6 +67,8 @@ export interface WindowState {
   update: UpdateState;
   /** Các file đang tải: số lượng và phần đã xong (0..1, null khi chưa biết). */
   downloading: { count: number; progress: number | null };
+  media: MediaState;
+  extensions: ExtensionsState;
 }
 
 export interface SearchEngine {

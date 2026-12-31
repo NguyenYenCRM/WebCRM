@@ -1,0 +1,47 @@
+# Đăng nhập và đồng bộ dấu trang
+
+Mỗi hồ sơ đăng nhập một tài khoản email. Dấu trang và thư mục được gộp với tài khoản rồi hiện ngay trên thanh dấu trang. Dấu trang luôn nằm trên máy, nên không có mạng hay máy chủ tạm dừng thì vẫn dùng bình thường; thay đổi được giữ lại và gửi sau.
+
+## Dựng máy chủ (làm một lần)
+
+1. Tạo dự án trên [Supabase](https://supabase.com/dashboard).
+2. Mở **SQL Editor**, dán toàn bộ `server/supabase.sql`, bấm **Run**. Chạy lại nhiều lần không mất dữ liệu.
+3. Mở **Authentication**, phần nhà cung cấp đăng nhập, mục **Email**, tắt **Confirm email**. Dịch vụ gửi thư có sẵn của Supabase chỉ gửi 2 thư mỗi giờ và chỉ tới thành viên của dự án. Muốn bật lại thì phải gắn dịch vụ gửi thư (SMTP) riêng.
+4. Lấy **Project URL** và **khóa publishable**, ghi vào `syncServer` trong `package.json` trước khi đóng gói. Bỏ trống thì ứng dụng hỏi người dùng hai giá trị này trong Cài đặt.
+5. Tạo xong các tài khoản cần dùng thì tắt **Allow new users to sign up**, vì địa chỉ và khóa publishable là công khai.
+
+Không bao giờ đưa khóa `sb_secret_…` hoặc `service_role` vào mã nguồn hay ứng dụng: ai có nó đều đọc được dữ liệu của mọi tài khoản. Ứng dụng từ chối các khóa này.
+
+Dự án Supabase miễn phí bị tạm dừng sau một tuần không hoạt động; bật lại ở trang quản lý.
+
+## Cách gộp
+
+- So ba bên cho từng mục: trên máy, trên máy chủ, và bản hai bên từng khớp. Tên, địa chỉ và chỗ nằm được gộp riêng.
+- Hai máy cùng đổi một thứ: lần sửa sau thắng (theo đồng hồ của từng máy).
+- Một máy xóa, máy kia sửa: giữ mục đã sửa. Xóa thư mục trong khi máy kia thêm vào đó: thư mục được dựng lại.
+- Lần đầu đăng nhập: mục cùng địa chỉ trong cùng thư mục chỉ còn một.
+- Biểu tượng website đi kèm khi máy kia chưa có.
+
+## Mã
+
+| Nơi | Việc |
+| --- | --- |
+| `shared/sync/merge.ts`, `rank.ts`, `engine.ts` | Phép gộp và một lượt đồng bộ, không phụ thuộc Electron hay SQLite. Bản điện thoại chỉ cần viết `SyncStore` cho file JSON của nó |
+| `shared/sync/supabase.ts` | Đăng nhập, lấy về, gửi lên bằng HTTP |
+| `electron/database/repositories/sync.ts` | Nối với SQLite; sổ ghi nhớ ở bảng `sync_state`, `sync_items` |
+| `electron/main/sync-manager.ts` | Phiên đăng nhập, lịch chạy, trạng thái |
+| `server/supabase.sql` | Bảng, quyền đọc theo tài khoản và hàm `webcrm_push` |
+
+Mã đăng nhập được mã hóa bằng chuỗi khóa của hệ điều hành. Máy Ubuntu không có chuỗi khóa thì phải đăng nhập lại mỗi lần mở. Mật khẩu không được lưu.
+
+## Giới hạn
+
+- Chưa có nút lấy lại mật khẩu: cần dịch vụ gửi thư riêng.
+- Dấu trang trên máy chủ không mã hóa riêng, người quản lý dự án đọc được.
+- Dấu trang tự lưu khi đang ở cửa sổ riêng tư thuộc về hồ sơ, nên cũng được đồng bộ.
+- Máy khác thấy thay đổi khi quay lại cửa sổ hoặc trong vòng 5 phút, không tức thì từng giây.
+- Mỗi tài khoản tối đa 20.000 mục, tính cả mục đã xóa.
+
+## Thử
+
+`node tests/e2e/sync.mts` dùng máy chủ giả. Đặt `WEBCRM_SYNC_URL` và `WEBCRM_SYNC_KEY` để chạy với một Supabase dùng riêng cho việc thử.

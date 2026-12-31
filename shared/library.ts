@@ -1,6 +1,6 @@
 /** Kiểu dữ liệu và API của dấu trang, lịch sử, tải xuống. */
 
-export type LibraryTopic = 'bookmarks' | 'history' | 'downloads' | 'newtab';
+export type LibraryTopic = 'bookmarks' | 'history' | 'downloads' | 'newtab' | 'sync' | 'extensions';
 export type HistoryRange = 'hour' | 'day' | 'week' | 'month' | 'all';
 export const HISTORY_RANGES: readonly HistoryRange[] = ['hour', 'day', 'week', 'month', 'all'];
 
