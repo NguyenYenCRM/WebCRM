@@ -308,7 +308,8 @@ describe('ba máy sửa ngẫu nhiên', () => {
       for (const m of machines.splice(0)) m.data.close();
       account = new FakeAccount();
     }
-  });
+    // 25 vòng ngẫu nhiên mất khoảng 3 giây trên Linux, nhưng quá 5 giây mặc định trên máy Windows của GitHub.
+  }, 60_000);
 });
 
 describe('máy chủ', () => {
