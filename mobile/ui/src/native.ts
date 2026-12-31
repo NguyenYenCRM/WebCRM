@@ -30,6 +30,10 @@ interface Methods {
   tabClose: [{ id: string }, null];
   tabBack: [{ id: string }, null];
   tabForward: [{ id: string }, null];
+  /** Mở trang nguy hiểm dù đã được cảnh báo. */
+  tabAccept: [{ id: string }, null];
+  /** Loại trang cần chặn, các trang luôn được mở, và nơi lấy danh sách chặn mới. */
+  safety: [{ danger: boolean; adult: boolean; gambling: boolean; allowed: string[]; source: string }, null];
   tabReload: [{ id: string }, null];
   tabStop: [{ id: string }, null];
   tabDesktop: [{ id: string; on: boolean }, null];

@@ -1,6 +1,6 @@
 # Tiến độ WebCRM
 
-Cập nhật: 2026-12-31, phiên bản 0.9.0
+Cập nhật: 2026-12-31, phiên bản 0.10.0
 
 ## Đã hoàn thành
 
@@ -68,6 +68,11 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Đăng nhập email và đồng bộ dấu trang qua Supabase: `shared/sync/`, `electron/main/sync-manager.ts`, `server/supabase.sql`, hướng dẫn ở `docs/DONG_BO.md`. Máy chủ và khóa công khai nằm ở `syncServer` trong `package.json`.
 - Tải video theo độ phân giải và MP3: `electron/main/media/`. yt-dlp và ffmpeg được tải và kiểm tra mã SHA-256 khi người dùng bấm cài, không nằm trong bộ cài. Video có khóa bản quyền thì không tải.
 - Tiện ích mở rộng kiểu Chrome: `electron/main/extensions/`, thư viện `electron-chrome-extensions` 4.10.0 (MIT) được sửa lúc build trong `electron.vite.config.mts`. Không gắn bộ nghe `session.webRequest` nào lên session của hồ sơ, vì nó làm tắt mọi tiện ích chặn quảng cáo.
+
+**Bản 0.10.0**
+
+- Cảnh báo và chặn trang nguy hiểm, khiêu dâm, cờ bạc trên mọi bản, bật sẵn; tắt từng loại hoặc cho phép từng trang trong Cài đặt, Chặn trang xấu. Cách làm ở `docs/ARCHITECTURE.md`. Trang mới lập mà danh sách chưa có thì không bị chặn. Ai dùng máy cũng tắt được, chưa có mật khẩu khóa.
+- Danh sách tự cập nhật qua nhánh `danh-sach-chan`; nhánh này chỉ có sau lần chạy đầu của workflow "Danh sách chặn".
 
 ## Kết quả kiểm thử (Linux, Electron 45.8.3)
 

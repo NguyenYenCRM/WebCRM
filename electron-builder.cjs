@@ -31,7 +31,7 @@ module.exports = {
   copyright: author,
   ...(legacy ? { electronVersion: '32.3.3' } : {}),
   directories: { output: legacy ? 'dist-legacy' : 'dist', buildResources: 'build' },
-  files: [{ from: legacy ? 'out-legacy' : 'out', to: 'out' }, 'package.json', { from: 'build', to: 'build', filter: ['icon.png'] }],
+  files: [{ from: legacy ? 'out-legacy' : 'out', to: 'out' }, 'package.json', { from: 'build', to: 'build', filter: ['icon.png'] }, { from: 'resources', to: 'resources', filter: ['blocklist.bin'] }],
   // Định dạng .deb bắt buộc có trang chủ và email; dự án chưa có nên dùng tên miền giữ chỗ .invalid.
   extraMetadata: { homepage: 'https://webcrm.invalid' },
   asar: true,

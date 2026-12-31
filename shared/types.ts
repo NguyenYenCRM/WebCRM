@@ -1,6 +1,7 @@
 /** Kiểu dữ liệu dùng chung giữa main, preload và renderer. Không import Electron ở đây. */
 
 import type { ExtensionsState } from './extensions';
+import type { SafetyCategory } from './safety';
 import type { PermissionPrompt, ProfileInfo } from './privacy';
 import type { MediaState } from './media';
 import type { Preferences } from './settings';
@@ -12,7 +13,9 @@ export interface TabError {
   code: number;
   description: string;
   url: string;
-  kind: 'network' | 'certificate' | 'crashed';
+  kind: 'network' | 'certificate' | 'crashed' | 'blocked';
+  /** Lý do bị chặn, khi kind là 'blocked'. */
+  category?: SafetyCategory;
 }
 
 export interface TabState {

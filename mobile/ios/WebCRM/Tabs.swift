@@ -121,6 +121,34 @@ final class WebTab: NSObject {
         web.load(URLRequest(url: url))
     }
 
+    /// Trang bị chặn không được tải; trang đang xem còn nguyên bên dưới để quay lại.
+    private func block(_ url: URL, _ category: String) {
+        failure = (url.absoluteString, "BLOCKED_\(category)", "")
+        sync()
+    }
+
+    /// Đang che một trang tốt: Quay lại chỉ cần bỏ trang cảnh báo đi.
+    private var covers: Bool {
+        guard failure?.code.hasPrefix("BLOCKED_") == true, let page = web.backForwardList.currentItem?.url else { return false }
+        return controller.safety.check(page) == nil
+    }
+
+    func back() {
+        guard covers else {
+            web.goBack()
+            return
+        }
+        failure = nil
+        sync()
+    }
+
+    /// Người dùng đã đọc cảnh báo và vẫn muốn mở. Chỉ dùng được cho trang nguy hiểm.
+    func accept() {
+        guard let failed = failure, failed.code == "BLOCKED_danger", let url = URL(string: failed.url) else { return }
+        controller.safety.accept(url)
+        load(failed.url)
+    }
+
     func reload() {
         if let failed = failure { return load(failed.url) }
         web.reload()
@@ -134,7 +162,7 @@ final class WebTab: NSObject {
     private func sync() {
         let event: [String: Any] = [
             "id": id, "url": failure?.url ?? web.url?.absoluteString ?? "", "title": failure == nil ? web.title ?? "" : "",
-            "loading": failure == nil && web.isLoading, "progress": Int(web.estimatedProgress * 100), "back": web.canGoBack, "forward": web.canGoForward,
+            "loading": failure == nil && web.isLoading, "progress": Int(web.estimatedProgress * 100), "back": covers || web.canGoBack, "forward": web.canGoForward,
             "error": failure.map { ["code": $0.code, "message": $0.message] as Any } ?? NSNull()
         ]
         guard lastEvent?.isEqual(to: event) != true else { return }
@@ -173,6 +201,12 @@ extension WebTab: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences, decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
         preferences.preferredContentMode = desktop ? .desktop : .recommended
         guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return decisionHandler(.cancel, preferences) }
+        // targetFrame trống là tab mới: tab đó sẽ tự hỏi lại và hiện trang cảnh báo của nó. Khung nhúng bị chặn thì để trống.
+        if let frame = action.targetFrame, let category = controller.safety.check(url) {
+            decisionHandler(.cancel, preferences)
+            if frame.isMainFrame { block(url, category) }
+            return
+        }
         if action.shouldPerformDownload { return decisionHandler(.download, preferences) }
         if ["http", "https", "about", "blob", "data"].contains(scheme) {
             if action.targetFrame?.isMainFrame == true { failure = nil }

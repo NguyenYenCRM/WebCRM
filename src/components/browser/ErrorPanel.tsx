@@ -1,5 +1,6 @@
 import { RotateCw, ShieldAlert, TriangleAlert, WifiOff } from 'lucide-react';
 import type { TabError } from '../../../shared/types';
+import { BlockedPanel } from './BlockedPanel';
 
 const MESSAGES: Record<number, string> = {
   [-105]: 'Không tìm thấy địa chỉ của trang này. Hãy kiểm tra lại chính tả.',
@@ -12,6 +13,7 @@ const MESSAGES: Record<number, string> = {
 };
 
 export function ErrorPanel({ error }: { error: TabError }) {
+  if (error.category) return <BlockedPanel url={error.url} category={error.category} />;
   const [Icon, title, text] =
     error.kind === 'certificate'
       ? [ShieldAlert, 'Kết nối không an toàn', 'Chứng chỉ bảo mật của trang này không hợp lệ, nên WebCRM đã dừng kết nối để bảo vệ bạn.'] as const

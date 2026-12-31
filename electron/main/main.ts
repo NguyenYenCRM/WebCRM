@@ -7,10 +7,11 @@ import { MediaService } from './media/media-service';
 import { installApplicationMenu } from './menu';
 import { PermissionManager } from './permission-manager';
 import { ProfileManager } from './profile-manager';
+import { SafetyGuard } from './safety/safety-guard';
 import { registerScheme } from './protocol';
 import { SessionManager } from './session-manager';
 import { SyncManager } from './sync-manager';
-import { Updater } from './updater';
+import { configuredRepository, Updater } from './updater';
 import { WindowManager } from './window-manager';
 
 app.setName('WebCRM');
@@ -30,6 +31,11 @@ async function start(): Promise<void> {
     onToolsChanged: () => windows.pushAll(),
     onFailed: (profile, message) => windows.of(profile).at(-1)?.notify(message, { panel: 'downloads' })
   });
+  const safety = new SafetyGuard({
+    bundled: join(app.getAppPath(), 'resources/blocklist.bin'),
+    downloaded: join(app.getPath('userData'), 'blocklist.bin'),
+    repository: configuredRepository() ?? ''
+  });
   const sessions = new SessionManager();
   const permissions = new PermissionManager({
     onPromptsChanged: (contents) => windows.byTab(contents)?.onPromptsChanged(),
@@ -45,6 +51,11 @@ async function start(): Promise<void> {
     },
     // Tab mở ra chỉ để tải file thì không còn gì để hiện.
     onDownloadStarted: (contents) => windows.byTab(contents)?.closeIfBlank(contents),
+    refusesDownload: (profile, urls) => {
+      if (!urls.some((url) => safety.check(url, profile) === 'danger')) return false;
+      windows.of(profile).at(-1)?.notify('Đã chặn một file từ trang nguy hiểm.');
+      return true;
+    },
     media: {
       handles: (record) => record.mimeType === MEDIA_MIME,
       restart: (profile, record) => media.restart(profile, record),
@@ -58,7 +69,7 @@ async function start(): Promise<void> {
     onFound: (version) => windows.announceUpdate(version),
     mayCheck: () => windows.mayCheckUpdates
   });
-  windows = new WindowManager(sessions, profiles, permissions, join(app.getAppPath(), 'build/icon.png'), () => updater.state, (id) => sync.changed(id), media);
+  windows = new WindowManager(sessions, profiles, permissions, join(app.getAppPath(), 'build/icon.png'), () => updater.state, (id) => sync.changed(id), media, safety);
   app.on('will-quit', () => {
     sync.closeAll();
     profiles.close();
@@ -71,6 +82,7 @@ async function start(): Promise<void> {
   await Promise.race([profiles.last().extensions?.ready, new Promise((done) => setTimeout(done, 4000))]);
   windows.openProfile(profiles.last());
   updater.start();
+  safety.start();
   if (profiles.problem) {
     void dialog.showMessageBox({ type: 'warning', message: 'Có vấn đề với dữ liệu WebCRM', detail: profiles.problem });
   }

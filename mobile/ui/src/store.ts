@@ -195,7 +195,21 @@ export function notify(message: string): void {
 export const changeSettings = (changes: Partial<Settings>): void => {
   set((s) => ({ settings: { ...s.settings, ...changes } }));
   if (changes.zoom) send('zoom', { value: changes.zoom });
+  if ('blockDanger' in changes || 'blockAdult' in changes || 'blockGambling' in changes || 'allowed' in changes) sendSafety();
 };
+
+function sendSafety(): void {
+  const { blockDanger: danger, blockAdult: adult, blockGambling: gambling, allowed } = get().settings;
+  send('safety', { danger, adult, gambling, allowed, source: `https://raw.githubusercontent.com/${__REPOSITORY__}/danh-sach-chan` });
+}
+
+/** Mở trang nguy hiểm dù đã được cảnh báo. */
+export function openAnyway(): void {
+  const tab = activeTab(get());
+  if (!tab) return;
+  patchTab(tab.id, { error: null, loading: true });
+  send('tabAccept', { id: tab.id });
+}
 
 export function toggleBookmark(): void {
   const tab = activeTab(get());
@@ -324,6 +338,8 @@ export async function start(): Promise<void> {
   written.history = info.history ?? '';
   const tabs = saved.settings.restoreTabs ? saved.tabs.map((t) => makeTab(t)) : [];
   set({ ...saved, tabs, history, active: tabs.find((t) => t.id === saved.active)?.id ?? tabs[0]?.id ?? '', platform: info.platform, privateTabs: info.privateTabs, insets: info.insets, systemDark: info.systemDark, ready: true });
+  // Trước khi mở tab đầu tiên, để tab đó cũng được kiểm tra theo đúng cài đặt.
+  sendSafety();
   const unfinished = saved.downloads.filter((d) => d.status === 'running').map((d) => d.id);
   if (unfinished.length > 0) send('downloadCheck', { ids: unfinished });
   if (info.launchUrl && isWeb(info.launchUrl)) openTab(info.launchUrl, { private: false });

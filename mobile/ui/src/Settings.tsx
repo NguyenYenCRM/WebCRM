@@ -1,6 +1,7 @@
 import { ChevronRight, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { ACCENTS, BUILTIN_ENGINES, readEngine, type Settings } from './model';
+import { MAX_ALLOWED, readSite } from '../../../shared/safety';
 import { native } from './native';
 import { Screen, show } from './Panels';
 import { allEngines, changeSettings, checkUpdate, clearHistory, notify, openTab, useStore, AUTHOR, VERSION } from './store';
@@ -25,6 +26,12 @@ export function SettingsPanel() {
       </Group>
       <Group title="Riêng tư">
         <button type="button" className="setting" onClick={() => show('clear')}><span>Xóa dữ liệu duyệt web</span><ChevronRight size={18} aria-hidden /></button>
+      </Group>
+      <Group title="Chặn trang xấu">
+        <Toggle label="Chặn trang nguy hiểm" detail="Trang lừa đảo, giả mạo và chứa mã độc." on={settings.blockDanger} onChange={(blockDanger) => changeSettings({ blockDanger })} />
+        <Toggle label="Chặn trang khiêu dâm" on={settings.blockAdult} onChange={(blockAdult) => changeSettings({ blockAdult })} />
+        <Toggle label="Chặn trang cờ bạc, cá cược" on={settings.blockGambling} onChange={(blockGambling) => changeSettings({ blockGambling })} />
+        <AllowedSites />
       </Group>
       <Group title="Giới thiệu và cập nhật">
         <p className="setting"><span>WebCRM {VERSION}<small>Tác giả: {AUTHOR}</small></span></p>
@@ -51,6 +58,31 @@ const Toggle = ({ label, detail, on, onChange }: { label: string; detail?: strin
 const Choice = ({ label, value, options, onChange }: { label: string; value: string; options: readonly (readonly [string, string])[]; onChange(value: string): void }) => (
   <label className="setting"><span>{label}</span><select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>{options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
 );
+
+function AllowedSites() {
+  const { allowed } = useStore().settings;
+  const [text, setText] = useState('');
+  const add = (): void => {
+    const site = readSite(text);
+    if (!site) return notify('Hãy nhập tên trang, ví dụ tentrang.vn');
+    if (allowed.length >= MAX_ALLOWED) return notify(`Chỉ lưu được ${MAX_ALLOWED} trang. Hãy xóa bớt trang cũ.`);
+    changeSettings({ allowed: [...new Set([...allowed, site])].sort() });
+    setText('');
+  };
+  return (
+    <details className="setting column">
+      <summary>Trang luôn được mở{allowed.length > 0 ? ` (${allowed.length})` : ''}</summary>
+      {allowed.map((site) => (
+        <p key={site} className="setting"><span>{site}</span>
+          <button type="button" className="icon-button" aria-label={`Bỏ ${site}`} onClick={() => changeSettings({ allowed: allowed.filter((x) => x !== site) })}><Trash2 /></button></p>
+      ))}
+      <form className="form" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <label>Thêm trang bị chặn nhầm<input value={text} inputMode="url" autoCapitalize="none" autoCorrect="off" placeholder="tentrang.vn" onChange={(e) => setText(e.target.value)} /></label>
+        <button type="submit">Thêm</button>
+      </form>
+    </details>
+  );
+}
 
 function Engines() {
   const { engines, settings } = useStore();

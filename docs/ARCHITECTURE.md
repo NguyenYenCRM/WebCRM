@@ -62,6 +62,13 @@ Electron bỏ macOS 10.15 từ bản 33, macOS 11 từ bản 38 và macOS 12 t�
 | Phân phối trên macOS cần ký và chứng thực của Apple | Hiện chỉ ký tạm; cần tài khoản Apple Developer để hết cảnh báo |
 | Một số dịch vụ có thể từ chối đăng nhập trong trình duyệt không quen | Cần thử với tài khoản thật |
 
+## Chặn trang nguy hiểm, khiêu dâm, cờ bạc
+
+- `scripts/build-blocklist.mjs` gộp bảy danh sách công khai (hostsVN, StevenBlack, phishdestroy/destroylist: MIT; The Block List Project: Unlicense) thành `resources/blocklist.bin`. File chỉ chứa 6 byte đầu của SHA-256 mỗi tên miền, không có tên trang nào. Danh sách 1 triệu tên miền phổ biến của Cisco Umbrella được dùng để loại các trang bị liệt kê nhầm; tên cần loại bằng tay nằm ở `NEVER`.
+- `electron/main/safety/safety-guard.ts` tra ngay trên máy, không gửi địa chỉ đi đâu. `Tab` hỏi nó ở mọi đường mở trang: thanh địa chỉ, liên kết, chuyển hướng, lùi, tiến, tải lại, mở lại tab, cửa sổ mới, khung nhúng. Không dùng `session.webRequest`, nên hình ảnh và script lấy từ trang xấu không bị chặn riêng.
+- Trang bị chặn không được tải. Trang cảnh báo do giao diện vẽ, trang đang xem còn nguyên bên dưới. Trang nguy hiểm có nút vẫn mở (nhớ tới khi tắt ứng dụng); hai loại kia chỉ mở được qua Cài đặt.
+- `.github/workflows/blocklist.yml` tạo lại danh sách mỗi ngày vào nhánh `danh-sach-chan`. Bản máy tính hỏi bản mới mỗi 6 giờ, điện thoại hỏi khi danh sách quá 3 ngày. File hỏng, thiếu hoặc cũ hơn thì bị bỏ qua. Lịch của GitHub chỉ chạy khi file này nằm ở nhánh mặc định.
+
 ## Tải video và MP3
 
 `electron/main/media/`:
