@@ -6,6 +6,9 @@ final class WebCRMUITests: XCTestCase {
     private let site = "localhost:8123"
     private var tablet: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
+    /// Máy Mac của GitHub có lúc quá tải nặng, một trang nhỏ cũng mất hơn 30 giây mới hiện. Đủ điều kiện thì đi tiếp ngay, nên chờ lâu không làm bài thử chậm đi.
+    private static let patience: TimeInterval = 90
+
     override func setUp() {
         continueAfterFailure = false
         app.launch()
@@ -33,11 +36,11 @@ final class WebCRMUITests: XCTestCase {
     private func open(_ text: String) {
         settle()
         address.tap()
-        if !app.buttons["Hủy"].waitForExistence(timeout: 5) { XCTFail("Chạm thanh địa chỉ không ăn. \(state)") }
+        if !app.buttons["Hủy"].waitForExistence(timeout: Self.patience) { XCTFail("Chạm thanh địa chỉ không ăn. \(state)") }
         address.typeText(text + "\n")
     }
 
-    private func wait(_ text: String, _ timeout: TimeInterval = 20, file: StaticString = #filePath, line: UInt = #line) {
+    private func wait(_ text: String, _ timeout: TimeInterval = WebCRMUITests.patience, file: StaticString = #filePath, line: UInt = #line) {
         let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.waitForExistence(timeout: timeout)
         if !found { shot("hong-\(line)") }
         if !found { XCTFail("Không thấy: \(text). \(state)", file: file, line: line) }
@@ -45,14 +48,14 @@ final class WebCRMUITests: XCTestCase {
 
     private func press(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[label].firstMatch
-        if !button.waitForExistence(timeout: 10) { shot("hong-\(line)"); XCTFail("Không thấy nút \(label)", file: file, line: line) }
+        if !button.waitForExistence(timeout: Self.patience) { shot("hong-\(line)"); XCTFail("Không thấy nút \(label)", file: file, line: line) }
         settle()
         button.tap()
     }
 
     func test1TrangChu() {
         wait("Giáo hội")
-        wait("giờ trước", 40)
+        wait("giờ trước")
         sleep(4)
         shot("1-trang-chu")
     }
@@ -69,7 +72,7 @@ final class WebCRMUITests: XCTestCase {
         press("Quay lại")
         wait("Bình an cho các con.")
         press("Hiện hộp thoại")
-        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: Self.patience))
         app.alerts.buttons["OK"].tap()
         settle()
         app.links["Mở B ở tab mới"].tap()
@@ -119,7 +122,7 @@ final class WebCRMUITests: XCTestCase {
         sleep(2)
         app.terminate()
         app.launch()
-        wait("Nội dung trang B", 40)
+        wait("Nội dung trang B")
         press("Menu")
         shot("6-menu")
         press("Lịch sử")
@@ -127,7 +130,7 @@ final class WebCRMUITests: XCTestCase {
         shot("7-lich-su")
         press("Đóng")
         open("khong-co-trang-nay-webcrm.vn")
-        wait("Không tìm thấy website này", 30)
+        wait("Không tìm thấy website này")
     }
 
     func test7ChanTrangXau() {
@@ -147,7 +150,7 @@ final class WebCRMUITests: XCTestCase {
 
     func test6WebsiteThat() {
         open("vi.wikipedia.org")
-        wait("Wikipedia", 40)
+        wait("Wikipedia")
         sleep(4)
         shot("8-wikipedia")
         press("Menu")

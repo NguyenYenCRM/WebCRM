@@ -138,7 +138,7 @@ jobs:
           - { name: iphone, device: iPhone 17 }
           - { name: ipad, device: iPad (A16) }
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -154,6 +154,7 @@ jobs:
           mkdir -p anh-chup
           node mobile/tests/site-server.mjs 8123 &
           xcodebuild build-for-testing -quiet -project mobile/ios/WebCRM.xcodeproj -scheme WebCRM -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/gia-lap"
+          sudo mdutil -a -i off > /dev/null || true
           xcrun simctl boot "$DEVICE" || true
           xcrun simctl bootstatus "$DEVICE" -b > /dev/null
           # Mở ứng dụng một lần trước khi thử: lần mở đầu trên máy vừa khởi động còn phải nạp WebKit, có khi quá giờ của XCTest.
@@ -161,6 +162,13 @@ jobs:
           xcrun simctl launch "$DEVICE" io.github.nguyenyencrm.webcrm
           sleep 30
           xcrun simctl terminate "$DEVICE" io.github.nguyenyencrm.webcrm
+          # Máy giả lập vừa mở chạy hàng trăm tiến trình nền, khiến trang nhỏ cũng mất hơn 30 giây. Chờ bớt tải, tối đa 8 phút.
+          for _ in $(seq 48); do
+            idle=$(top -l 2 -n 0 -s 5 | awk '/CPU usage/ {v=$7} END {print int(v)}')
+            [ "${idle:-0}" -ge 40 ] && break
+            sleep 5
+          done
+          echo "CPU rảnh ${idle}%, tải $(sysctl -n vm.loadavg)"
           result=0
           xcodebuild test-without-building -project mobile/ios/WebCRM.xcodeproj -scheme WebCRM -destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath "$RUNNER_TEMP/gia-lap" > test.log 2>&1 || result=1
           grep -E "Test Case.*(passed|failed)|error:|TEST (EXECUTE )?(SUCCEEDED|FAILED)" test.log || tail -50 test.log
