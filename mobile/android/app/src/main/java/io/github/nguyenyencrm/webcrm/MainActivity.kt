@@ -201,7 +201,7 @@ class MainActivity : ComponentActivity() {
             "tabForward" -> tabs[id()]?.forward()
             "tabReload" -> tabs[id()]?.reload()
             "tabStop" -> tabs[id()]?.stop()
-            "tabDesktop" -> tabs[id()]?.setDesktop(args.getBoolean("on"))
+            "tabDesktop" -> tabs[id()]?.useDesktop(args.getBoolean("on"))
             "zoom" -> tabs.setZoom(args.getInt("value"))
             "find" -> tabs[id()]?.web?.findAllAsync(args.getString("text"))
             "findNext" -> tabs[id()]?.web?.findNext(args.getBoolean("forward"))

@@ -4,7 +4,7 @@ Bộ cài chưa có chữ ký của Microsoft và Apple, nên lần đầu mở 
 
 ## Windows 10 hoặc 11 (64-bit)
 
-1. Bấm đúp `WebCRM-0.7.2-Windows-Setup.exe`.
+1. Bấm đúp `WebCRM-0.8.0-Windows-Setup.exe`.
 2. Nếu hiện "Windows đã bảo vệ PC của bạn" (Windows protected your PC), bấm **Thông tin thêm** (More info), rồi **Vẫn chạy** (Run anyway).
 3. WebCRM tự cài cho tài khoản đang dùng, không cần quyền quản trị, rồi tự mở. Biểu tượng nằm ở màn hình nền và menu Start.
 
@@ -15,8 +15,8 @@ Gỡ cài đặt: Cài đặt > Ứng dụng > WebCRM > Gỡ cài đặt.
 ## Mac
 
 1. Chọn file theo phiên bản macOS (menu Apple > Giới thiệu về máy Mac này). Mỗi file chạy được trên cả chip Apple và chip Intel.
-   - macOS 13 Ventura trở lên: `WebCRM-0.7.2-Mac.dmg`
-   - macOS 10.15 Catalina, 11 Big Sur, 12 Monterey: `WebCRM-0.7.2-Mac-Catalina-den-Monterey.dmg`
+   - macOS 13 Ventura trở lên: `WebCRM-0.8.0-Mac.dmg`
+   - macOS 10.15 Catalina, 11 Big Sur, 12 Monterey: `WebCRM-0.8.0-Mac-Catalina-den-Monterey.dmg`
 2. Bấm đúp file .dmg, rồi kéo biểu tượng **WebCRM** sang thư mục **Applications** (Ứng dụng) nằm bên cạnh, thay bản cũ nếu có.
 3. Mở WebCRM. macOS báo không kiểm tra được ứng dụng; bấm **Xong** (Done) hoặc **Hủy**, đừng chọn Chuyển vào thùng rác.
 4. Cho phép mở:
@@ -31,10 +31,23 @@ Gỡ cài đặt: kéo WebCRM trong thư mục Ứng dụng vào thùng rác.
 
 ## Ubuntu (22.04 trở lên, 64-bit Intel/AMD)
 
-1. Mở Terminal tại thư mục chứa file rồi chạy `sudo apt install ./WebCRM-0.7.2-Ubuntu.deb`.
+1. Mở Terminal tại thư mục chứa file rồi chạy `sudo apt install ./WebCRM-0.8.0-Ubuntu.deb`.
 2. Mở WebCRM từ danh sách ứng dụng, hoặc gõ `webcrm`.
 
 Gỡ cài đặt: `sudo apt remove webcrm`.
+
+## Android (8 trở lên)
+
+1. Trên điện thoại hoặc máy tính bảng, tải `WebCRM-0.8.0-Android.apk` rồi mở file.
+2. Android hỏi có cho trình duyệt đang dùng cài ứng dụng không: bật **Cho phép từ nguồn này**, quay lại và bấm **Cài đặt**.
+3. Nếu Play Protect cảnh báo ứng dụng lạ, bấm **Chi tiết khác** rồi **Vẫn cài đặt**. Chỉ làm vậy khi file lấy từ chính dự án của bạn.
+4. Muốn dùng làm trình duyệt chính: **Cài đặt > Ứng dụng > Ứng dụng mặc định > Ứng dụng trình duyệt > WebCRM**.
+
+Từ năm 2027 Google mở rộng việc xác minh nhà phát triển ra toàn cầu. Khi áp dụng ở Việt Nam, máy có thể đòi bật "Cho phép ứng dụng từ nhà phát triển chưa xác minh" trong Tùy chọn cho nhà phát triển, và phải chờ 24 giờ. Đăng ký tài khoản phân phối giới hạn (miễn phí) của Google thì tránh được bước này.
+
+## iPhone và iPad
+
+Xem [CAI_IPHONE_IPAD.md](CAI_IPHONE_IPAD.md). Lần đầu cần một máy Mac.
 
 ## Dữ liệu của bạn
 
@@ -47,5 +60,8 @@ Mở **Cài đặt > Giới thiệu và cập nhật** và bấm **Kiểm tra ng
 - Windows: bấm Tải bản mới, rồi Cài và mở lại.
 - Mac: bấm Tải bản mới, thoát WebCRM, giải nén file, kéo WebCRM vào thư mục Ứng dụng và chọn Thay thế.
 - Ubuntu: bấm Tải bản mới rồi chạy lệnh mà WebCRM hiện ra.
+
+- Android: mở **Cài đặt**, bấm Tải bản mới, mở file vừa tải và bấm Cập nhật. Dữ liệu vẫn còn.
+- iPhone và iPad: cài lại từ máy Mac như lần đầu. Dữ liệu vẫn còn.
 
 Bản 0.6.0 trở về trước chưa có mục này, nên lần đầu phải tự tải và cài đè.

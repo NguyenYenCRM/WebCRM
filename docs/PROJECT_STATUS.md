@@ -1,6 +1,6 @@
 # Tiến độ WebCRM
 
-Cập nhật: 2026-12-31, phiên bản 0.7.2
+Cập nhật: 2026-12-31, phiên bản 0.8.0
 
 ## Đã hoàn thành
 
@@ -56,6 +56,10 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Bản 0.7.2: kéo trang vào thanh dấu trang, từ biểu tượng ổ khóa, từ tab, từ địa chỉ đang bôi đen hoặc từ liên kết trong trang; thả lên thư mục thì lưu vào thư mục đó, trang đã lưu thì được chuyển tới chỗ thả. Mã ở `src/components/bookmarks/bar-drop.ts` và `bookmarkPage` trong `electron/main/browser-window.ts`. Chưa đổi thứ tự được bằng cách kéo các mục ngay trên thanh; làm việc đó trong bảng Dấu trang.
 - Cập nhật qua GitHub Releases: `electron/main/updater.ts`, `shared/update.ts`, `src/components/settings/AboutSettings.tsx`. Kho đang đặt là `NguyenYenCRM/WebCRM`. Mới thử với GitHub giả lập, chưa thử với kho thật; bước Windows tự chạy bộ cài chưa được thử.
 - Quy trình phát hành `.github/workflows/release.yml` và `docs/PHAT_HANH.md`, chạy trên GitHub từ ngày 31/12/2026.
+
+**Bản 0.8.0**
+
+- Ứng dụng cho Android 8 trở lên và iPhone, iPad từ iOS 15: xem [mobile/README.md](../mobile/README.md). Bản máy tính không đổi chức năng, chỉ tách danh sách nguồn tin ra `electron/main/news-sources.ts` để hai bản dùng chung.
 
 ## Kết quả kiểm thử (Linux, Electron 45.8.3)
 

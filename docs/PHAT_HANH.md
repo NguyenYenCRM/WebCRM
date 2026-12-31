@@ -14,12 +14,18 @@
 | macOS 13 trở lên | `WebCRM-<phiên bản>-Mac.dmg` để cài, `.zip` cùng tên cho phần cập nhật |
 | macOS 10.15 đến 12 | `WebCRM-<phiên bản>-Mac-Catalina-den-Monterey.dmg` để cài, `.zip` cùng tên cho phần cập nhật |
 | Ubuntu | `WebCRM-<phiên bản>-Ubuntu.deb` |
+| Android | `WebCRM-<phiên bản>-Android.apk` |
+| iPhone, iPad | `WebCRM-<phiên bản>-iPhone-iPad-Xcode.zip` để cài từ máy Mac, `-chua-ky.ipa` cho người có công cụ ký riêng |
 
 Không đổi các tên này, vì bản đang cài trên máy người dùng tìm file theo tên.
 
+## Khóa ký Android
+
+Android chỉ cho cài đè khi bản mới được ký bằng cùng một khóa. Khóa nằm ở secret `ANDROID_SIGNING_KEY` của kho (Settings > Secrets and variables > Actions), là file PKCS12 đổi sang base64. Giữ một bản sao ở nơi riêng tư, không đưa vào kho mã. Thiếu secret này thì quy trình phát hành dừng lại.
+
 ## Ra bản mới
 
-1. Tăng `version` trong `package.json` (chạy `npm version 0.8.0 --no-git-tag-version`), rồi đưa thay đổi lên GitHub.
+1. Tăng `version` trong `package.json` (chạy `npm version 0.9.0 --no-git-tag-version`), và `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` trong `mobile/ios/WebCRM.xcodeproj/project.pbxproj` (0.9.0 là 900), rồi đưa thay đổi lên GitHub.
 2. Trên trang kho, mở **Actions > Phát hành > Run workflow** và bấm nút xanh.
 3. GitHub chạy `.github/workflows/release.yml`: kiểm thử, tạo bộ cài trên máy Windows, Mac và Ubuntu, cài và mở thử từng bản (`tests/e2e/installed.mjs`, ảnh chụp nằm trong mục Artifacts của lần chạy), rồi lập bản phát hành **nháp**. Mất khoảng 10 phút, lâu hơn khi GitHub thiếu máy Mac.
 4. Mở mục Releases, sửa phần ghi chú (người dùng đọc được trong ứng dụng), thử bộ cài, rồi bấm **Publish release**. Từ lúc này WebCRM trên các máy mới thấy bản mới.

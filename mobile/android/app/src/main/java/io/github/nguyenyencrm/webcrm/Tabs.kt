@@ -185,7 +185,7 @@ class WebTab(private val manager: TabManager, val id: String, profile: String, v
         loading = false
         sync()
     }
-    fun setDesktop(on: Boolean) {
+    fun useDesktop(on: Boolean) {
         desktop = on
         web.settings.userAgentString = if (on) manager.desktopAgent else manager.mobileAgent
         reload()
