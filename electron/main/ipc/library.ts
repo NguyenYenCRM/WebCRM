@@ -29,6 +29,13 @@ export function registerLibraryIpc(handle: Handle): void {
 function registerBookmarks(handle: Handle): void {
   handle(C.bookmarksTree, (c) => c.profile.store.bookmarks.tree().map(toFolderItem));
   handle(C.bookmarksToggle, (c) => c.bookmarkCurrent());
+  handle(C.bookmarksAddPage, (c, page, folderId, index) => {
+    const r = asRecord(page);
+    c.bookmarkPage(
+      { url: asString(r['url'], URL_LENGTH), title: asString(r['title'], TITLE) },
+      asId(folderId), index === undefined ? undefined : asInteger(index, 0, 1_000_000)
+    );
+  });
   handle(C.bookmarksUpdate, (c, id, value) => {
     const r = asRecord(value);
     const { bookmarks } = c.profile.store;

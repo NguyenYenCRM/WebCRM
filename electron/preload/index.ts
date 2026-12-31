@@ -35,6 +35,7 @@ const api: WebCrmApi = {
   bookmarks: {
     tree: () => ipcRenderer.invoke(LIB.bookmarksTree),
     addCurrent: () => ipcRenderer.invoke(LIB.bookmarksToggle),
+    addPage: (page, folderId, index) => ipcRenderer.invoke(LIB.bookmarksAddPage, page, folderId, index),
     update: (id, changes) => ipcRenderer.invoke(LIB.bookmarksUpdate, id, changes),
     createFolder: (title, parentId) => ipcRenderer.invoke(LIB.bookmarksFolder, title, parentId),
     renameFolder: (id, title) => ipcRenderer.invoke(LIB.bookmarksRename, id, title),

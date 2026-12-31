@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { BaseWindow, nativeTheme, screen, WebContentsView, type Session, type WebContents } from 'electron';
 import { CHANNELS, type Command, type TabCommand, type UiEvent } from '../../shared/ipc';
-import { LIBRARY_CHANNELS, type LibraryTopic } from '../../shared/library';
+import { LIBRARY_CHANNELS, type LibraryTopic, type PageLink } from '../../shared/library';
 import type { UpdateState } from '../../shared/update-api';
 import type { PreferenceKey } from '../../shared/settings';
 import type { ContentInsets, Notice, WindowState } from '../../shared/types';
@@ -287,6 +287,21 @@ export class BrowserWindowController implements TabHost {
     const { id } = this.profile.store.bookmarks.add({ url: tab.currentUrl, title: tab.state().title, faviconUrl: tab.icon });
     this.libraryChanged('bookmarks');
     return id;
+  }
+
+  /** Trang được kéo vào thanh dấu trang. `index` tính trên danh sách đang hiện, kể cả mục sắp chuyển. */
+  bookmarkPage({ url, title }: PageLink, folderId: number, index?: number): void {
+    if (!isWebUrl(url)) return;
+    const { bookmarks, siteIcons } = this.profile.store;
+    const existing = bookmarks.findByUrl(url)[0];
+    if (existing) {
+      const from = bookmarks.children(folderId).findIndex((n) => n.type === 'bookmark' && n.id === existing.id);
+      bookmarks.move(existing, folderId, index !== undefined && from >= 0 && from < index ? index - 1 : index);
+    } else {
+      const icon = this.tabs.all.find((t) => t.currentUrl === url)?.icon ?? siteIcons.get(new URL(url).host);
+      bookmarks.add({ url, title, folderId, faviconUrl: icon, ...(index === undefined ? {} : { index }) });
+    }
+    this.libraryChanged('bookmarks');
   }
 
   libraryChanged(topic: LibraryTopic): void {

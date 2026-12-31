@@ -1,6 +1,6 @@
 # Tiến độ WebCRM
 
-Cập nhật: 2026-12-31, phiên bản 0.7.1
+Cập nhật: 2026-12-31, phiên bản 0.7.2
 
 ## Đã hoàn thành
 
@@ -53,6 +53,7 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 
 - Trang tab mới có bốn cột tin RSS dưới ô tìm kiếm: Giáo hội, Việt Nam, Quốc tế, Sức khỏe. Nguồn khai báo trong `electron/main/news.ts`. Main tải tin bằng session riêng trong bộ nhớ, không cookie, giữ 15 phút, chỉ chuyển chữ thuần và liên kết http(s) cho giao diện. Nguồn lỗi thì giữ tin cũ và ghi tên nguồn. Tắt được trong Cài đặt, Trang tab mới; cửa sổ riêng tư không có. Đã chạy với tin thật từ cả 11 địa chỉ RSS ngày 31/12/2026.
 - Bản 0.7.1: mỗi tin có hình. Hình lấy từ RSS, nếu RSS không có thì lấy hình đại diện của trang bài viết. Main tải hộ hình (https, tên miền công khai, không SVG, tối đa 5 MB, không cookie) và đưa cho giao diện qua `webcrm://ui/news-image/`. Đã thử với tin thật ngày 31/12/2026: 80/80 tin có hình.
+- Bản 0.7.2: kéo trang vào thanh dấu trang, từ biểu tượng ổ khóa, từ tab, từ địa chỉ đang bôi đen hoặc từ liên kết trong trang; thả lên thư mục thì lưu vào thư mục đó, trang đã lưu thì được chuyển tới chỗ thả. Mã ở `src/components/bookmarks/bar-drop.ts` và `bookmarkPage` trong `electron/main/browser-window.ts`. Chưa đổi thứ tự được bằng cách kéo các mục ngay trên thanh; làm việc đó trong bảng Dấu trang.
 - Cập nhật qua GitHub Releases: `electron/main/updater.ts`, `shared/update.ts`, `src/components/settings/AboutSettings.tsx`. Kho đang đặt là `NguyenYenCRM/WebCRM`. Mới thử với GitHub giả lập, chưa thử với kho thật; bước Windows tự chạy bộ cài chưa được thử.
 - Quy trình phát hành `.github/workflows/release.yml` và `docs/PHAT_HANH.md`, chạy trên GitHub từ ngày 31/12/2026.
 
@@ -64,7 +65,7 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Bản cho Mac cũ: chạy cùng mã trên Electron 32 cho Linux, 104 bước thử đạt (đã điều chỉnh phần Electron 32 không có), 31 kiểm thử dữ liệu đạt trên better-sqlite3.
 - Bộ cài `.deb`: cài, mở, vào website, nhớ tab và gỡ được trên Ubuntu 24.04; trên 22.04 cài và mở được (máy của GitHub).
 - Unit test: 119 đạt. Kiểm tra kiểu: không lỗi.
-- Thử tự động trên ứng dụng thật: 104 đạt trên Electron 45 và cả trên Electron 32 (7 về cập nhật, 8 về tin RSS, 30 về tab và điều hướng, 18 về dấu trang, lịch sử, tải xuống, 20 về hồ sơ, cửa sổ riêng tư, quyền và xóa dữ liệu, 21 về cài đặt, trang tab mới và công cụ trang), với website chạy trên máy cục bộ.
+- Thử tự động trên ứng dụng thật: 105 đạt trên Electron 45, 104 đạt trên Electron 32 ở bản 0.7.1 (7 về cập nhật, 8 về tin RSS, 30 về tab và điều hướng, 19 về dấu trang, lịch sử, tải xuống, 20 về hồ sơ, cửa sổ riêng tư, quyền và xóa dữ liệu, 21 về cài đặt, trang tab mới và công cụ trang), với website chạy trên máy cục bộ.
 - Thử bằng chuột và bàn phím thật của hệ điều hành: kéo cửa sổ, phóng to, khôi phục, đổi kích thước, gõ địa chỉ, toàn màn hình, lưu dấu trang bằng phím và kéo dấu trang vào thư mục, bấm Cho phép camera, mở cửa sổ riêng tư từ menu hồ sơ, Ctrl+F, Ctrl và lăn chuột, F11, F12.
 
 ## Chưa kiểm chứng

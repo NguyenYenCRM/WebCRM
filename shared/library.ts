@@ -30,6 +30,12 @@ export interface NodeRef {
   id: number;
 }
 
+export interface PageLink {
+  url: string;
+  /** Để trống thì dùng địa chỉ làm tên. */
+  title: string;
+}
+
 export interface HistoryItem {
   id: number;
   url: string;
@@ -62,6 +68,7 @@ export interface DownloadList {
 export const LIBRARY_CHANNELS = {
   bookmarksTree: 'webcrm:bookmarks-tree',
   bookmarksToggle: 'webcrm:bookmarks-add-current',
+  bookmarksAddPage: 'webcrm:bookmarks-add-page',
   bookmarksUpdate: 'webcrm:bookmarks-update',
   bookmarksFolder: 'webcrm:bookmarks-create-folder',
   bookmarksRename: 'webcrm:bookmarks-rename-folder',
@@ -88,6 +95,8 @@ export interface LibraryApi {
     tree(): Promise<FolderItem[]>;
     /** Lưu trang đang mở (nếu chưa lưu) và trả về mã dấu trang. */
     addCurrent(): Promise<number | null>;
+    /** Lưu trang được kéo thả vào vị trí `index`; trang đã lưu thì được chuyển tới đó. */
+    addPage(page: PageLink, folderId: number, index?: number): Promise<void>;
     update(id: number, changes: { title: string; url: string; folderId: number }): Promise<void>;
     createFolder(title: string, parentId: number): Promise<number>;
     renameFolder(id: number, title: string): Promise<void>;
