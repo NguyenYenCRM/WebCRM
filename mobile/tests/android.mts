@@ -196,7 +196,10 @@ await test('trang người lớn bị chặn, kể cả khi trang tốt tự chu
   shot('13-trang-bi-chan');
   await touch(page, button('Quay lại'));
   await heading.waitFor({ state: 'detached' });
-  await until('trang A', () => page.evaluate(() => document.querySelector<HTMLInputElement>('.address input')!.value.endsWith('/a')));
+  // Thanh địa chỉ chỉ hiện tên miền, nên chạm vào liên kết để chắc trang A đang hiện và dùng được.
+  await until('địa chỉ của trang A', () => page.evaluate(() => document.querySelector<HTMLInputElement>('.address input')!.value.startsWith('localhost')));
+  await touch(await site('/a'), 'a[href="/b"]');
+  await site('/b');
   await open('pornhub.com');
   await heading.waitFor();
   assert.ok(!(await pages()).some((p) => /xnxx|pornhub/.test(p.url())));
