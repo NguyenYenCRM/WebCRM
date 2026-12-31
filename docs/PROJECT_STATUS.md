@@ -104,5 +104,4 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 
 - Thử bộ cài trên máy Windows và Mac thật, sửa lỗi nếu có.
 - Ký số nếu muốn hết cảnh báo hoặc gửi cho người khác.
-- File `.dmg`: phải tạo trên máy Mac.
 - Công cụ đóng gói (electron-builder) có 8 cảnh báo lỗ hổng từ `npm audit`; các gói này chỉ dùng lúc đóng gói, không nằm trong ứng dụng.

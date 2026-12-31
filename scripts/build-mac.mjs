@@ -1,11 +1,11 @@
 /**
- * Tạo ứng dụng Mac chạy trên cả chip Apple và chip Intel, nén thành .zip trong dist/.
+ * Tạo ứng dụng Mac chạy trên cả chip Apple và chip Intel, đóng thành .dmg (để cài) và .zip (cho phần tự cập nhật) trong dist/.
  *   node scripts/build-mac.mjs            macOS 13 trở lên (Electron mới)
  *   node scripts/build-mac.mjs --legacy   macOS 10.15 đến 12 (Electron 32)
- * Trên Mac dùng lipo, codesign và ditto có sẵn. Trên Linux cần llvm-lipo, rcodesign và zip.
+ * Trên Mac dùng lipo, codesign, ditto và hdiutil có sẵn. Trên Linux cần llvm-lipo, rcodesign và zip, và không tạo được .dmg.
  */
 import { execFileSync } from 'node:child_process';
-import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, rmSync } from 'node:fs';
+import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, rmSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const legacy = process.argv.includes('--legacy');
@@ -80,3 +80,17 @@ if (existsSync(zip)) rmSync(zip);
 if (onMac) run('ditto', ['-c', '-k', '--keepParent', app, zip]);
 else execFileSync('zip', ['-qry', zip, 'WebCRM.app'], { cwd: folder, stdio: 'inherit' });
 console.log('Xong:', zip);
+
+if (onMac) {
+  // Mở file .dmg ra là thấy WebCRM bên cạnh thư mục Ứng dụng để kéo sang.
+  const stage = join(output, 'dmg');
+  const dmg = zip.replace(/zip$/, 'dmg');
+  rmSync(stage, { recursive: true, force: true });
+  mkdirSync(stage);
+  run('ditto', [app, join(stage, 'WebCRM.app')]);
+  symlinkSync('/Applications', join(stage, 'Applications'));
+  const create = () => run('hdiutil', ['create', '-volname', 'WebCRM', '-srcfolder', stage, '-fs', 'HFS+', '-format', 'UDZO', '-ov', dmg]);
+  try { create(); } catch { create(); } // hdiutil đôi khi báo "Resource busy" ở lần đầu
+  run('hdiutil', ['verify', dmg]);
+  console.log('Xong:', dmg);
+}

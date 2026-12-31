@@ -81,12 +81,17 @@ jobs:
         with: { node-version: 24 }
       - uses: actions/download-artifact@v8
         with: { name: '${{ matrix.bundle }}', path: files }
-      - name: Giải nén và mở thử
+      - name: Cài từ .dmg và mở thử
         run: |
           sw_vers
-          ditto -x -k files/WebCRM-*.zip "$RUNNER_TEMP/app"
-          codesign --verify --deep --strict "$RUNNER_TEMP/app/WebCRM.app"
-          node tests/e2e/installed.mjs "$RUNNER_TEMP/app/WebCRM.app/Contents/MacOS/WebCRM"
+          ditto -x -k files/WebCRM-*.zip "$RUNNER_TEMP/zip"
+          codesign --verify --deep --strict "$RUNNER_TEMP/zip/WebCRM.app"
+          hdiutil attach files/WebCRM-*.dmg -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg"
+          test "$(readlink "$RUNNER_TEMP/dmg/Applications")" = /Applications
+          ditto "$RUNNER_TEMP/dmg/WebCRM.app" /Applications/WebCRM.app
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          codesign --verify --deep --strict /Applications/WebCRM.app
+          node tests/e2e/installed.mjs /Applications/WebCRM.app/Contents/MacOS/WebCRM
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -110,7 +115,12 @@ jobs:
       - name: Tạo bản phát hành nháp
         run: |
           version=$(node -p "require('./package.json').version")
-          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Đã có bản $version trong Releases. Tăng version trong package.json, hoặc xóa bản nháp cũ rồi chạy lại."; exit 1; fi
-          for name in Windows-Setup.exe Mac.zip Mac-Catalina-den-Monterey.zip Ubuntu.deb; do test -f "files/WebCRM-$version-$name"; done
+          for name in Windows-Setup.exe Mac.dmg Mac.zip Mac-Catalina-den-Monterey.dmg Mac-Catalina-den-Monterey.zip Ubuntu.deb; do test -f "files/WebCRM-$version-$name"; done
+          draft=$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || echo none)
           # Thẻ v<phiên bản> được GitHub tạo ở đúng bản mã này khi bạn bấm Publish.
-          gh release create "v$version" files/WebCRM-"$version"-* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "WebCRM $version" --notes "Bản $version"
+          case "$draft" in
+            none) gh release create "v$version" files/WebCRM-"$version"-* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "WebCRM $version" --notes "Bản $version" ;;
+            true) gh release upload "v$version" files/WebCRM-"$version"-* --repo "$GITHUB_REPOSITORY" --clobber
+                  gh release edit "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft ;;
+            *) echo "Bản $version đã được phát hành. Tăng version trong package.json rồi chạy lại."; exit 1 ;;
+          esac

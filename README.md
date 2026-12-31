@@ -57,8 +57,8 @@ Ra bản mới và cập nhật qua GitHub: [docs/PHAT_HANH.md](docs/PHAT_HANH.m
 | `npm run build` | Build vào `out/` |
 | `npm run typecheck` | Kiểm tra kiểu |
 | `npm run dist:win` | Tạo bộ cài Windows (chạy trên Windows; trên Linux cần Wine có cả bản 32-bit và chạy bằng người dùng thường) |
-| `npm run dist:mac` | Tạo .zip cho macOS 13 trở lên, chạy trên cả hai loại chip (trên Linux cần `llvm-lipo`, `rcodesign`, `zip`) |
-| `npm run dist:mac-cu` | Tạo .zip cho macOS 10.15 đến 12, dùng Electron 32 |
+| `npm run dist:mac` | Tạo .dmg và .zip cho macOS 13 trở lên, chạy trên cả hai loại chip (trên Linux cần `llvm-lipo`, `rcodesign`, `zip`, và chỉ ra .zip) |
+| `npm run dist:mac-cu` | Tạo .dmg và .zip cho macOS 10.15 đến 12, dùng Electron 32 |
 | `npm run dist:ubuntu` | Tạo .deb cho Ubuntu (chạy trên Linux) |
 | `npm run test:sqlite-cu` | Kiểm thử dữ liệu trên thư viện SQLite của bản Mac cũ (Linux, Node 22) |
 | `npm test` | Unit test |

@@ -11,8 +11,8 @@
 | Máy | File |
 | --- | --- |
 | Windows 10, 11 | `WebCRM-<phiên bản>-Windows-Setup.exe` |
-| macOS 13 trở lên | `WebCRM-<phiên bản>-Mac.zip` |
-| macOS 10.15 đến 12 | `WebCRM-<phiên bản>-Mac-Catalina-den-Monterey.zip` |
+| macOS 13 trở lên | `WebCRM-<phiên bản>-Mac.dmg` để cài, `.zip` cùng tên cho phần cập nhật |
+| macOS 10.15 đến 12 | `WebCRM-<phiên bản>-Mac-Catalina-den-Monterey.dmg` để cài, `.zip` cùng tên cho phần cập nhật |
 | Ubuntu | `WebCRM-<phiên bản>-Ubuntu.deb` |
 
 Không đổi các tên này, vì bản đang cài trên máy người dùng tìm file theo tên.

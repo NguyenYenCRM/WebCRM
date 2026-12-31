@@ -15,9 +15,9 @@ Gỡ cài đặt: Cài đặt > Ứng dụng > WebCRM > Gỡ cài đặt.
 ## Mac
 
 1. Chọn file theo phiên bản macOS (menu Apple > Giới thiệu về máy Mac này). Mỗi file chạy được trên cả chip Apple và chip Intel.
-   - macOS 13 Ventura trở lên: `WebCRM-0.7.1-Mac.zip`
-   - macOS 10.15 Catalina, 11 Big Sur, 12 Monterey: `WebCRM-0.7.1-Mac-Catalina-den-Monterey.zip`
-2. Bấm đúp file .zip để giải nén, rồi kéo **WebCRM** vào thư mục **Ứng dụng** (Applications), thay bản cũ nếu có.
+   - macOS 13 Ventura trở lên: `WebCRM-0.7.1-Mac.dmg`
+   - macOS 10.15 Catalina, 11 Big Sur, 12 Monterey: `WebCRM-0.7.1-Mac-Catalina-den-Monterey.dmg`
+2. Bấm đúp file .dmg, rồi kéo biểu tượng **WebCRM** sang thư mục **Applications** (Ứng dụng) nằm bên cạnh, thay bản cũ nếu có.
 3. Mở WebCRM. macOS báo không kiểm tra được ứng dụng; bấm **Xong** (Done) hoặc **Hủy**, đừng chọn Chuyển vào thùng rác.
 4. Cho phép mở:
    - macOS 13 trở lên: **Cài đặt hệ thống > Quyền riêng tư & Bảo mật**, kéo xuống, bấm **Vẫn mở** (Open Anyway), rồi xác nhận.
