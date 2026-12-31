@@ -247,8 +247,11 @@ await test('bản phát hành (.apk gửi cho người dùng) mở được và 
   adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', 'https://example.com/', APP);
   await until('Example Domain', () => screen().includes('Example Domain'), 40_000);
   shot('12-ban-phat-hanh');
-  assert.ok(!adb('logcat', '-d', 'AndroidRuntime:E', '*:S').includes('FATAL'));
+  // Công cụ uiautomator của Android đôi khi tự sập và cũng ghi FATAL, nên in ra hết nhưng chỉ tính lỗi của WebCRM.
+  const crashes = adb('logcat', '-d', 'AndroidRuntime:E', '*:S');
+  if (crashes.includes('FATAL')) console.log(crashes);
+  assert.ok(!crashes.includes(`Process: ${APP}`), 'WebCRM bị sập, xem nhật ký phía trên');
 });
-if (failed > 0) console.log(adb('logcat', '-d', '-t', '400', 'AndroidRuntime:E', 'chromium:E', '*:S'));
+if (failed > 0) console.log(adb('logcat', '-d', 'AndroidRuntime:E', 'chromium:E', '*:S').split('\n').slice(-200).join('\n'));
 console.log(`${count} đạt, ${failed} hỏng`);
 process.exit(failed > 0 ? 1 : 0);
