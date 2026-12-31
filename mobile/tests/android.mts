@@ -59,7 +59,10 @@ async function open(text: string): Promise<void> {
   await touch(page, '.address input');
   await until('con trỏ ở thanh địa chỉ', () => page.evaluate(() => document.activeElement?.closest('.address') !== null));
   await sleep(400);
-  await page.locator('.address input').fill(text);
+  // Gõ bằng phím của Android như người dùng thật, không chèn chữ qua Playwright.
+  adb('shell', 'input', 'text', text);
+  const typed = (): Promise<string> => page.locator('.address input').inputValue();
+  await until('chữ vừa gõ', async () => (await typed()) === text, 5000).catch(async () => { throw new Error(`Gõ "${text}" nhưng thanh địa chỉ là "${await typed()}"`); });
   adb('shell', 'input', 'keyevent', 'ENTER');
 }
 const TABS = 'button[aria-label$="tab đang mở"]';
