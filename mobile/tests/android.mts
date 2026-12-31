@@ -59,7 +59,10 @@ async function open(text: string): Promise<void> {
   await touch(page, '.address input');
   await until('con trỏ ở thanh địa chỉ', () => page.evaluate(() => document.activeElement?.closest('.address') !== null));
   await sleep(400);
-  await page.locator('.address input').fill(text);
+  // Gõ bằng phím của Android như người dùng thật, không chèn chữ qua Playwright.
+  adb('shell', 'input', 'text', text);
+  const typed = (): Promise<string> => page.locator('.address input').inputValue();
+  await until('chữ vừa gõ', async () => (await typed()) === text, 5000).catch(async () => { throw new Error(`Gõ "${text}" nhưng thanh địa chỉ là "${await typed()}"`); });
   adb('shell', 'input', 'keyevent', 'ENTER');
 }
 const TABS = 'button[aria-label$="tab đang mở"]';
@@ -81,7 +84,8 @@ async function test(name: string, body: () => Promise<void>): Promise<void> {
 start();
 await test('mở ứng dụng, trang chủ có tin thật và hình', async () => {
   const page = await ui();
-  await until('bốn cột tin', async () => (await page.locator('.columns .card .article').count()) >= 16, 40_000);
+  await until('bốn cột tin', async () => (await page.locator('.columns .card .article').count()) >= 16, 60_000)
+    .catch(async () => { throw new Error(`Thiếu tin: ${JSON.stringify(await page.locator('.columns .card').allInnerTexts())}`); });
   const images = await until('hình của tin', () => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.article img')].filter((i) => i.complete && i.naturalWidth > 0).length), 30_000);
   assert.ok(images > 0);
   await sleep(1500);

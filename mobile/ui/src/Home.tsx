@@ -67,6 +67,7 @@ function Sites() {
 const ICONS: Record<NewsColumnId, LucideIcon> = { church: Church, vietnam: MapPin, world: Earth, health: HeartPulse };
 const TITLES: readonly [NewsColumnId, string][] = [['church', 'Giáo hội'], ['vietnam', 'Việt Nam'], ['world', 'Quốc tế'], ['health', 'Sức khỏe']];
 const SHORT = 5;
+const RETRY_AFTER = [5_000, 15_000, 45_000];
 
 function News() {
   const enabled = useStore((s) => s.settings.news);
@@ -75,10 +76,29 @@ function News() {
   const [limit, setLimit] = useState(SHORT);
   const load = useCallback(async (fresh: boolean) => {
     setLoading(true);
-    setColumns(await listNews(fresh));
+    const result = await listNews(fresh, setColumns);
+    setColumns(result);
     setLoading(false);
+    return result.every((c) => c.items.length > 0);
   }, []);
-  useEffect(() => { if (enabled) void load(false); }, [enabled, load]);
+  // Mở ứng dụng khi mạng chưa sẵn sàng: cột nào còn trống thì tự lấy lại vài lần, và lấy ngay khi có mạng.
+  useEffect(() => {
+    if (!enabled) return;
+    let timer = 0;
+    let gone = false;
+    let tries = 0;
+    let full = false;
+    const run = async (fresh: boolean): Promise<void> => {
+      clearTimeout(timer);
+      full = await load(fresh);
+      const wait = RETRY_AFTER[tries++];
+      if (!full && !gone && wait) timer = window.setTimeout(() => void run(true), wait);
+    };
+    const online = (): void => { if (!full) { tries = 0; void run(true); } };
+    void run(false);
+    window.addEventListener('online', online);
+    return () => { gone = true; clearTimeout(timer); window.removeEventListener('online', online); };
+  }, [enabled, load]);
   if (!enabled) return null;
   return (
     <section className="block" aria-label="Tin mới" aria-busy={loading}>
