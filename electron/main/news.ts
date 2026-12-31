@@ -2,31 +2,7 @@ import { createHash } from 'node:crypto';
 import { app, session, type Session } from 'electron';
 import type { NewsColumn, NewsColumnId, NewsItem } from '../../shared/news';
 import { pageImage, parseRss, type FeedItem } from './news-parser';
-
-type Source = readonly [name: string, url: string];
-
-/** Muốn thêm, bớt nguồn tin thì sửa ở đây. Nguồn phải là RSS và dùng https. */
-const COLUMNS: readonly { id: NewsColumnId; title: string; sources: readonly Source[] }[] = [
-  { id: 'church', title: 'Giáo hội', sources: [
-    ['Vatican News', 'https://www.vaticannews.va/vi.rss.xml'],
-    ['Giáo phận Bà Rịa', 'https://www.giaophanbaria.org/category/tin-giao-hoi-viet-nam/feed']
-  ] },
-  { id: 'vietnam', title: 'Việt Nam', sources: [
-    ['Tuổi Trẻ', 'https://tuoitre.vn/rss/tin-moi-nhat.rss'],
-    ['VietnamPlus', 'https://www.vietnamplus.vn/rss/home.rss'],
-    ['VnExpress', 'https://vnexpress.net/rss/thoi-su.rss']
-  ] },
-  { id: 'world', title: 'Quốc tế', sources: [
-    ['Tuổi Trẻ', 'https://tuoitre.vn/rss/the-gioi.rss'],
-    ['VietnamPlus', 'https://www.vietnamplus.vn/rss/thegioi-209.rss'],
-    ['VnExpress', 'https://vnexpress.net/rss/the-gioi.rss']
-  ] },
-  { id: 'health', title: 'Sức khỏe', sources: [
-    ['Tuổi Trẻ', 'https://tuoitre.vn/rss/suc-khoe.rss'],
-    ['VietnamPlus', 'https://www.vietnamplus.vn/rss/doisong/suckhoe-367.rss'],
-    ['VnExpress', 'https://vnexpress.net/rss/suc-khoe.rss']
-  ] }
-];
+import { arrange, COLUMNS, type Source } from './news-sources';
 
 const KEEP_MS = 15 * 60_000;
 const RETRY_MS = 60_000;
@@ -35,7 +11,6 @@ const MAX_BYTES = 4_000_000;
 const MAX_IMAGE_BYTES = 5_000_000;
 /** Không có SVG: loại này chứa được mã. */
 const IMAGE_TYPES = /^image\/(?:jpeg|png|webp|gif|avif)$/;
-const COLUMN_LIMIT = 20;
 export const NEWS_PARTITION = 'webcrm-news';
 
 /** Tin lấy được lần gần nhất của từng địa chỉ; nguồn lỗi tạm thời thì vẫn còn tin cũ để đọc. */
@@ -88,21 +63,6 @@ async function fetchSource([name, url]: Source): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** Mới nhất trước, không trùng. Cột Việt Nam lấy tin chung nên bỏ bài đã có ở cột Quốc tế hay Sức khỏe. */
-export function arrange(pools: Record<NewsColumnId, FeedItem[]>): Record<NewsColumnId, FeedItem[]> {
-  const elsewhere = new Set([...pools.world, ...pools.health].map((i) => i.url));
-  const pick = (items: FeedItem[], skip?: Set<string>): FeedItem[] => {
-    const seen = new Set<string>();
-    return [...items].sort((a, b) => b.publishedAt - a.publishedAt).filter(({ url, title }) => {
-      const key = title.toLowerCase();
-      if (skip?.has(url) || seen.has(url) || seen.has(key)) return false;
-      seen.add(url).add(key);
-      return true;
-    }).slice(0, COLUMN_LIMIT);
-  };
-  return { church: pick(pools.church), vietnam: pick(pools.vietnam, elsewhere), world: pick(pools.world), health: pick(pools.health) };
 }
 
 function withPicture(item: FeedItem, known: typeof pictures): NewsItem {

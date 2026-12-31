@@ -1,0 +1,332 @@
+import { create } from 'zustand';
+import { buildSearchUrl, resolveInput } from '../../../shared/address';
+import { isNewer, parseRelease } from '../../../shared/update';
+import {
+  addVisit, BUILTIN_ENGINES, DEFAULT_SETTINGS, hostOf, isWeb, MAX_CLOSED, newId, readHistory, readSaved, renameVisit,
+  type Bookmark, type Engine, type HistoryEntry, type Saved, type SavedTab, type Settings, type Shortcut, type Tab
+} from './model';
+import { native, onNativeEvent, send, type DownloadItem, type Insets, type NativeEvent, type Ready } from './native';
+
+declare const __VERSION__: string;
+declare const __REPOSITORY__: string;
+export const VERSION = __VERSION__;
+
+export type Panel = 'tabs' | 'menu' | 'bookmarks' | 'history' | 'downloads' | 'settings' | 'clear' | 'edit-bookmark' | 'edit-shortcut' | null;
+export interface UpdateInfo { status: 'idle' | 'checking' | 'current' | 'available' | 'error'; version: string; message: string; url: string | null }
+
+interface State {
+  ready: boolean;
+  platform: Ready['platform'];
+  privateTabs: boolean;
+  insets: Insets;
+  systemDark: boolean | null;
+  tabs: Tab[];
+  active: string;
+  closed: SavedTab[];
+  bookmarks: Bookmark[];
+  shortcuts: Shortcut[];
+  history: HistoryEntry[];
+  downloads: DownloadItem[];
+  settings: Settings;
+  engines: Engine[];
+  panel: Panel;
+  /** Mục đang sửa trong hộp sửa dấu trang hoặc lối tắt; null là thêm mới. */
+  editing: Bookmark | Shortcut | null;
+  /** Đang gõ ở thanh địa chỉ. */
+  typing: boolean;
+  typed: string;
+  find: { index: number; count: number } | null;
+  toast: string | null;
+  update: UpdateInfo;
+}
+
+export const useStore = create<State>()(() => ({
+  ready: false, platform: 'android', privateTabs: false, insets: { top: 0, bottom: 0, left: 0, right: 0, keyboard: false }, systemDark: null,
+  tabs: [], active: '', closed: [], bookmarks: [], shortcuts: [], history: [], downloads: [], settings: DEFAULT_SETTINGS, engines: [],
+  panel: null, editing: null, typing: false, typed: '', find: null, toast: null, update: { status: 'idle', version: '', message: '', url: null }
+}));
+const get = useStore.getState;
+const set = useStore.setState;
+
+export const activeTab = (s: State): Tab | undefined => s.tabs.find((t) => t.id === s.active);
+export const allEngines = (s: Pick<State, 'engines'>): Engine[] => [...BUILTIN_ENGINES, ...s.engines];
+export const currentEngine = (s: State): Engine => allEngines(s).find((e) => e.id === s.settings.engine) ?? BUILTIN_ENGINES[0]!;
+
+function makeTab(fields: Partial<Tab>): Tab {
+  return { id: newId(), url: '', title: '', private: false, desktop: false, opener: null, loading: false, progress: 0, back: false, forward: false, error: null, live: false, ...fields };
+}
+const patchTab = (id: string, changes: Partial<Tab>): void => set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? { ...t, ...changes } : t)) }));
+
+/* ---- Tab ---- */
+
+/** Tạo khung web cho tab nếu chưa có, ví dụ tab khôi phục từ lần trước. */
+function wake(tab: Tab): void {
+  if (tab.live || !tab.url) return;
+  patchTab(tab.id, { live: true, loading: true, progress: 0, error: null, back: false, forward: false });
+  send('tabOpen', { id: tab.id, url: tab.url, private: tab.private, desktop: tab.desktop, zoom: get().settings.zoom });
+}
+
+export function selectTab(id: string): void {
+  const tab = get().tabs.find((t) => t.id === id);
+  if (!tab) return;
+  if (id !== get().active) stopFind();
+  set({ active: id, panel: null, typing: false });
+  wake(tab);
+}
+
+export function openTab(url = '', options: { private?: boolean; background?: boolean; opener?: string } = {}): void {
+  const isPrivate = options.private ?? activeTab(get())?.private ?? false;
+  if (isPrivate && !get().privateTabs) return notify('Máy này chưa mở được tab riêng tư. Hãy cập nhật Android System WebView trong CH Play.');
+  const tab = makeTab({ url, private: isPrivate, opener: options.opener ?? null });
+  set((s) => ({ tabs: [...s.tabs, tab] }));
+  if (options.background) wake(tab);
+  else selectTab(tab.id);
+}
+
+export function closeTab(id: string): void {
+  const { tabs, active, closed } = get();
+  const at = tabs.findIndex((t) => t.id === id);
+  const tab = tabs[at];
+  if (!tab) return;
+  if (tab.live) send('tabClose', { id });
+  const left = tabs.filter((t) => t.id !== id);
+  const next = left.find((t) => t.id === tab.opener) ?? left.slice(0, at).reverse().find((t) => t.private === tab.private) ?? left.find((t) => t.private === tab.private) ?? left.at(-1);
+  set({ tabs: left, closed: tab.url && !tab.private ? [savedTab(tab), ...closed].slice(0, MAX_CLOSED) : closed });
+  if (left.length === 0) return openTab('', { private: false });
+  if (id === active && next) {
+    const panel = get().panel;
+    selectTab(next.id);
+    set({ panel: panel === 'tabs' ? 'tabs' : null });
+  }
+}
+
+export function closeAll(isPrivate: boolean): void {
+  for (const tab of get().tabs.filter((t) => t.private === isPrivate)) closeTab(tab.id);
+}
+
+export function reopenTab(saved?: SavedTab): void {
+  const tab = saved ?? get().closed[0];
+  if (!tab) return;
+  set((s) => ({ closed: s.closed.filter((t) => t !== tab) }));
+  openTab(tab.url, { private: false });
+}
+
+/** Mở địa chỉ hoặc từ khóa trong tab đang dùng. */
+export function go(input: string): void {
+  const resolved = resolveInput(input);
+  if (!resolved) return;
+  if (resolved.kind === 'url' && !isWeb(resolved.url)) return notify('WebCRM trên điện thoại chỉ mở được địa chỉ http và https.');
+  openHere(resolved.kind === 'url' ? resolved.url : buildSearchUrl(currentEngine(get()).search, resolved.query));
+}
+
+export function openHere(url: string): void {
+  set({ typing: false, panel: null });
+  const tab = activeTab(get());
+  if (!tab) return openTab(url);
+  if (tab.live) {
+    patchTab(tab.id, { url, loading: true, progress: 0, error: null });
+    send('tabLoad', { id: tab.id, url });
+  } else {
+    patchTab(tab.id, { url, title: '' });
+    wake(activeTab(get())!);
+  }
+}
+
+export function goHome(): void {
+  const tab = activeTab(get());
+  if (!tab) return;
+  stopFind();
+  if (tab.live) send('tabClose', { id: tab.id });
+  patchTab(tab.id, { url: '', title: '', live: false, loading: false, back: false, forward: false, error: null });
+  set({ panel: null, typing: false });
+}
+
+export function goBack(): void {
+  const tab = activeTab(get());
+  if (!tab?.url) return;
+  if (tab.back) send('tabBack', { id: tab.id });
+  else if (tab.opener && get().tabs.some((t) => t.id === tab.opener)) closeTab(tab.id);
+  else goHome();
+}
+
+export function reload(): void {
+  const tab = activeTab(get());
+  if (!tab?.url) return;
+  if (!tab.live) return wake(tab);
+  patchTab(tab.id, { error: null, loading: true });
+  send('tabReload', { id: tab.id });
+}
+
+export function setDesktop(on: boolean): void {
+  const tab = activeTab(get());
+  if (!tab) return;
+  patchTab(tab.id, { desktop: on });
+  if (tab.live) send('tabDesktop', { id: tab.id, on });
+}
+
+export function stopFind(): void {
+  if (!get().find) return;
+  set({ find: null });
+  send('findStop', { id: get().active });
+}
+
+/** Nút Quay lại của Android: đóng thứ đang mở trên cùng trước, rồi mới lùi trang. */
+function hardwareBack(): void {
+  const { panel, typing, find } = get();
+  if (typing) (document.activeElement as HTMLElement | null)?.blur(), set({ typing: false });
+  else if (panel === 'edit-shortcut' || panel === 'menu' || panel === 'tabs') set({ panel: null });
+  else if (panel) set({ panel: panel === 'clear' ? 'settings' : null });
+  else if (find) stopFind();
+  else if (activeTab(get())?.url) goBack();
+  else send('minimize', {});
+}
+
+/* ---- Dữ liệu ---- */
+
+let toastTimer = 0;
+export function notify(message: string): void {
+  clearTimeout(toastTimer);
+  set({ toast: message });
+  toastTimer = window.setTimeout(() => set({ toast: null }), 4000);
+}
+
+export const changeSettings = (changes: Partial<Settings>): void => {
+  set((s) => ({ settings: { ...s.settings, ...changes } }));
+  if (changes.zoom) send('zoom', { value: changes.zoom });
+};
+
+export function toggleBookmark(): void {
+  const tab = activeTab(get());
+  if (!tab || !isWeb(tab.url)) return;
+  const saved = get().bookmarks.find((b) => b.url === tab.url);
+  if (saved) return set({ panel: 'edit-bookmark', editing: saved });
+  set((s) => ({ bookmarks: [...s.bookmarks, { id: newId(), url: tab.url, title: tab.title || hostOf(tab.url), folder: '' }] }));
+  notify('Đã lưu vào dấu trang. Bấm lại ngôi sao để sửa.');
+}
+
+export function clearHistory(since: number): void {
+  set((s) => ({ history: s.history.filter((h) => h.time < since), closed: since === 0 ? [] : s.closed }));
+}
+
+function onTabEvent(event: Extract<NativeEvent, { type: 'tab' }>): void {
+  const tab = get().tabs.find((t) => t.id === event.id);
+  if (!tab?.live) return;
+  const url = isWeb(event.url) ? event.url : tab.url;
+  patchTab(tab.id, { url, title: event.title, loading: event.loading, progress: event.progress, back: event.back, forward: event.forward, error: event.error });
+  if (tab.private || event.error || !isWeb(event.url)) return;
+  if (!event.loading && (tab.loading || tab.url !== url)) set((s) => ({ history: addVisit(s.history, { url, title: event.title || hostOf(url), time: Date.now() }) }));
+  else if (event.title !== tab.title) set((s) => ({ history: renameVisit(s.history, url, event.title) }));
+}
+
+function onEvent(event: NativeEvent): void {
+  switch (event.type) {
+    case 'tab': return onTabEvent(event);
+    case 'opened': {
+      const tab = makeTab({ id: event.id, url: event.url, private: event.private, opener: event.opener, live: true, loading: true });
+      set((s) => {
+        const at = s.tabs.findIndex((t) => t.id === event.opener);
+        return { tabs: [...s.tabs.slice(0, at + 1), tab, ...s.tabs.slice(at + 1)] };
+      });
+      return event.background ? notify('Đã mở trong tab mới') : selectTab(event.id);
+    }
+    case 'link': {
+      const opener = get().tabs.find((t) => t.id === event.opener);
+      if (!opener || !isWeb(event.url)) return;
+      openTab(event.url, { private: opener.private, background: true, opener: opener.id });
+      return notify('Đã mở trong tab mới');
+    }
+    case 'dark': return set({ systemDark: event.on });
+    case 'closed': return closeTab(event.id);
+    case 'crashed':
+      patchTab(event.id, { live: false, loading: false, error: { code: 'CRASH', message: 'Trang này đã dừng đột ngột, thường do máy thiếu bộ nhớ.' } });
+      return;
+    case 'download': {
+      const { type: _, ...item } = event;
+      const known = get().downloads.find((d) => d.id === item.id);
+      set((s) => ({ downloads: known ? s.downloads.map((d) => (d.id === item.id ? { ...d, ...item } : d)) : [{ ...item, time: Date.now() }, ...s.downloads].slice(0, 200) }));
+      if (!known && item.status === 'running') notify(`Đang tải ${item.name}`);
+      else if (known?.status === 'running' && item.status === 'done') notify(`Đã tải xong ${item.name}`);
+      else if (item.status === 'failed' && known?.status !== 'failed') notify(`Không tải được ${item.name}`);
+      return;
+    }
+    case 'found':
+      if (event.id === get().active && get().find) set({ find: { index: event.index, count: event.count } });
+      return;
+    case 'insets': return set({ insets: event.insets });
+    case 'open': return isWeb(event.url) ? openTab(event.url, { private: false }) : undefined;
+    case 'toast': return notify(event.text);
+    case 'pause': return flush();
+    case 'back': return hardwareBack();
+  }
+}
+
+/* ---- Lưu xuống máy. Tab riêng tư không bao giờ được ghi. ---- */
+const savedTab = ({ id, url, title, desktop }: Tab): SavedTab => ({ id, url, title, desktop });
+
+function snapshot(s: State): Saved {
+  const tabs = s.tabs.filter((t) => !t.private).map(savedTab);
+  return {
+    settings: s.settings, engines: s.engines, closed: s.closed, bookmarks: s.bookmarks, shortcuts: s.shortcuts, downloads: s.downloads,
+    tabs: s.settings.restoreTabs ? tabs : [], active: tabs.some((t) => t.id === s.active) ? s.active : null
+  };
+}
+
+const written = { state: '', history: '' };
+let saveTimer = 0;
+function flush(): void {
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  if (!get().ready) return;
+  for (const [name, value] of [['state', snapshot(get())], ['history', get().history]] as const) {
+    const text = JSON.stringify(value);
+    if (text === written[name]) continue;
+    const before = written[name];
+    written[name] = text;
+    native('save', { name, text }).catch(() => {
+      written[name] = before;
+      notify('Không lưu được dữ liệu. Hãy kiểm tra chỗ trống trên máy.');
+    });
+  }
+}
+
+/* ---- Cập nhật ---- */
+export async function checkUpdate(quiet: boolean): Promise<void> {
+  if (get().update.status === 'checking') return;
+  const before = get().update;
+  const result = (changes: Partial<UpdateInfo>): void => set({ update: { status: 'idle', version: '', message: '', url: null, ...changes } });
+  result({ status: 'checking' });
+  try {
+    const answer = await native('fetchText', { url: `https://api.github.com/repos/${__REPOSITORY__}/releases/latest`, limit: 1_000_000 });
+    if (answer.status === 404) return quiet ? result(before) : result({ status: 'error', message: 'Kho GitHub chưa có bản phát hành nào.' });
+    if (!answer.ok) throw new Error(String(answer.status));
+    const { platform } = get();
+    const release = parseRelease(JSON.parse(answer.text), __REPOSITORY__, { platform, arch: '', system: '' });
+    if (!release) throw new Error('release');
+    if (!isNewer(release.version, VERSION)) return result({ status: 'current' });
+    if (platform === 'android' && !release.file) return quiet ? result(before) : result({ status: 'error', message: `Đã có bản ${release.version} nhưng chưa có file cho Android.` });
+    result({ status: 'available', version: release.version, message: release.notes, url: release.file?.url ?? `https://github.com/${__REPOSITORY__}/releases/latest` });
+    if (quiet) notify(`Đã có WebCRM ${release.version}. Mở Cài đặt để cập nhật.`);
+  } catch {
+    if (quiet) result(before);
+    else result({ status: 'error', message: 'Không hỏi được GitHub. Hãy kiểm tra mạng rồi thử lại.' });
+  }
+}
+
+/* ---- Khởi động ---- */
+export async function start(): Promise<void> {
+  onNativeEvent(onEvent);
+  const info = await native('ready', {});
+  const saved = readSaved(info.state);
+  const history = readHistory(info.history);
+  written.state = info.state ?? '';
+  written.history = info.history ?? '';
+  const tabs = saved.settings.restoreTabs ? saved.tabs.map((t) => makeTab(t)) : [];
+  set({ ...saved, tabs, history, active: tabs.find((t) => t.id === saved.active)?.id ?? tabs[0]?.id ?? '', platform: info.platform, privateTabs: info.privateTabs, insets: info.insets, systemDark: info.systemDark, ready: true });
+  const unfinished = saved.downloads.filter((d) => d.status === 'running').map((d) => d.id);
+  if (unfinished.length > 0) send('downloadCheck', { ids: unfinished });
+  if (info.launchUrl && isWeb(info.launchUrl)) openTab(info.launchUrl, { private: false });
+  else if (tabs.length === 0) openTab('', { private: false });
+  else selectTab(get().active);
+  useStore.subscribe(() => { saveTimer ||= window.setTimeout(flush, 500); });
+  if (saved.settings.checkUpdates) window.setTimeout(() => void checkUpdate(true), 10_000);
+}

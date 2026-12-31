@@ -1,0 +1,241 @@
+/**
+ * Thử bản Android thật trên máy giả lập đang mở. Cần `adb` và website thử (site-server.mjs) ở cổng 8123.
+ * Chạy: node mobile/tests/android.mts <app-debug.apk> <app-release.apk> <thư mục lưu ảnh>
+ */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { _android, type Page } from 'playwright-core';
+
+const [debugApk, releaseApk, shots] = process.argv.slice(2) as [string, string, string];
+const APP = 'io.github.nguyenyencrm.webcrm';
+const SITE = 'localhost:8123';
+mkdirSync(shots, { recursive: true });
+const adb = (...args: string[]): string => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 1e8 });
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const shot = (name: string): void => writeFileSync(`${shots}/${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }));
+async function until<T>(what: string, check: () => Promise<T | false | undefined | null> | T | false | undefined | null, ms = 15_000): Promise<T> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await Promise.resolve().then(check).catch(() => null);
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`Chờ quá lâu: ${what}`);
+    await sleep(250);
+  }
+}
+/** Chữ đang hiện trên màn hình theo cách hệ điều hành đọc, kể cả hộp thoại của Android. */
+const screen = (): string => { adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml'); return adb('shell', 'cat', '/sdcard/ui.xml'); };
+const tapText = async (text: string): Promise<void> => {
+  const bounds = await until(`chữ "${text}"`, () => new RegExp(`text="${text}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(screen()));
+  const [x1, y1, x2, y2] = bounds.slice(1).map(Number) as [number, number, number, number];
+  adb('shell', 'input', 'tap', String((x1 + x2) >> 1), String((y1 + y2) >> 1));
+};
+
+adb('reverse', 'tcp:8123', 'tcp:8123');
+adb('install', '-r', debugApk);
+const device = (await _android.devices())[0]!;
+const start = (): void => { adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`); };
+const pages = async (): Promise<Page[]> => (await (await device.webView({ pkg: APP })).page()).context().pages();
+const ui = (): Promise<Page> => until('giao diện', async () => (await pages()).find((p) => p.url().includes('appassets')), 40_000);
+const site = (path: string): Promise<Page> => until(`trang ${path}`, async () => (await pages()).find((p) => p.url().endsWith(`${SITE}${path}`)));
+/** Chạm bằng tay thật (qua hệ điều hành), nên nếu khung web che nhầm giao diện thì thử nghiệm sẽ hỏng. */
+async function touch(page: Page, selector: string): Promise<void> {
+  const at = await until(`chỗ chạm ${selector}`, () => page.evaluate((s) => {
+    const box = document.querySelector(s)?.getBoundingClientRect();
+    return box && box.width > 0 ? { x: box.x + box.width / 2, y: box.y + box.height / 2, dpr: devicePixelRatio } : null;
+  }, selector));
+  const offset = page.url().includes('appassets') ? { x: 0, y: 0 } : await (await ui()).evaluate(() => { const r = document.querySelector('.content')!.getBoundingClientRect(); return { x: r.x * devicePixelRatio, y: r.y * devicePixelRatio }; });
+  adb('shell', 'input', 'tap', String(Math.round(at.x * at.dpr + offset.x)), String(Math.round(at.y * at.dpr + offset.y)));
+}
+const button = (label: string): string => `button[aria-label="${label}"]`;
+const menu = async (label: string): Promise<void> => {
+  const page = await ui();
+  await touch(page, button('Menu'));
+  await until(`mục ${label}`, () => page.getByRole('complementary', { name: 'Menu' }).isVisible());
+  await page.getByRole('complementary', { name: 'Menu' }).getByRole('button', { name: label, exact: true }).click();
+};
+async function open(text: string): Promise<void> {
+  const page = await ui();
+  await touch(page, '.address input');
+  await until('con trỏ ở thanh địa chỉ', () => page.evaluate(() => document.activeElement?.closest('.address') !== null));
+  await sleep(400);
+  await page.locator('.address input').fill(text);
+  adb('shell', 'input', 'keyevent', 'ENTER');
+}
+let failed = 0;
+let count = 0;
+async function test(name: string, body: () => Promise<void>): Promise<void> {
+  try {
+    await body();
+    count++;
+    console.log(`đạt  ${name}`);
+  } catch (error) {
+    failed++;
+    console.log(`HỎNG ${name}\n`, error);
+    shot(`hong-${failed}`);
+  }
+}
+
+start();
+await test('mở ứng dụng, trang chủ có tin thật và hình', async () => {
+  const page = await ui();
+  await until('bốn cột tin', async () => (await page.locator('.columns .card .article').count()) >= 16, 40_000);
+  const images = await until('hình của tin', () => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.article img')].filter((i) => i.complete && i.naturalWidth > 0).length), 30_000);
+  assert.ok(images > 0);
+  await sleep(1500);
+  shot('1-trang-chu');
+});
+await test('gõ địa chỉ, trang hiện đúng vùng; website không thấy cầu nối', async () => {
+  await open(`${SITE}/ung-dung`);
+  const page = await site('/ung-dung');
+  assert.equal(await page.locator('#cau-noi').textContent(), 'cầu nối: undefined,undefined');
+  const agent = await page.locator('#ua').textContent();
+  assert.ok(agent!.includes('Chrome/') && !agent!.includes('wv') && !agent!.includes('Version/'), agent!);
+});
+await test('bấm liên kết, nút Quay lại của giao diện và của Android', async () => {
+  await open(`${SITE}/a`);
+  await touch(await site('/a'), 'a[href="/b"]');
+  await site('/b');
+  await touch(await ui(), button('Quay lại'));
+  await site('/a');
+  await touch(await site('/a'), 'a[href="/b"]');
+  await site('/b');
+  adb('shell', 'input', 'keyevent', 'BACK');
+  await site('/a');
+  shot('2-trang-web');
+});
+await test('liên kết mở tab mới; Quay lại thì đóng tab đó', async () => {
+  await touch(await site('/a'), 'a[target]');
+  const page = await ui();
+  await until('2 tab', () => page.locator(button('2 tab đang mở')).isVisible());
+  await until('tab mới có địa chỉ', () => page.evaluate(() => document.querySelector<HTMLInputElement>('.address input')!.value.startsWith('localhost')));
+  await touch(page, button('2 tab đang mở'));
+  await sleep(800);
+  shot('3-danh-sach-tab');
+  await touch(page, button('Đóng'));
+  await sleep(500);
+  adb('shell', 'input', 'keyevent', 'BACK');
+  await until('1 tab', () => page.locator(button('1 tab đang mở')).isVisible());
+});
+await test('cửa sổ tự bật lên bị chặn', async () => {
+  await open(`${SITE}/tu-mo`);
+  await until('bị chặn', async () => (await (await site('/tu-mo')).title()) === 'Bị chặn');
+  assert.ok(await (await ui()).locator(button('1 tab đang mở')).isVisible());
+});
+await test('hộp thoại của trang', async () => {
+  await open(`${SITE}/a`);
+  await touch(await site('/a'), 'button');
+  await until('Xin chào', () => screen().includes('Xin chào'));
+  await tapText('OK');
+});
+await test('nhấn giữ liên kết để mở tab mới', async () => {
+  const page = await site('/a');
+  const box = await page.evaluate(() => { const r = document.querySelector('a')!.getBoundingClientRect(); return { x: (r.x + 60) * devicePixelRatio, y: (r.y + r.height / 2) * devicePixelRatio }; });
+  const top = await (await ui()).evaluate(() => document.querySelector('.content')!.getBoundingClientRect().y * devicePixelRatio);
+  const at = [String(Math.round(box.x)), String(Math.round(box.y + top))] as const;
+  adb('shell', 'input', 'swipe', ...at, ...at, '1200');
+  await tapText('Mở trong tab mới');
+  await until('2 tab', async () => (await ui()).locator(button('2 tab đang mở')).isVisible());
+});
+await test('tải file vào thư mục Download', async () => {
+  await touch(await site('/a'), 'a[href="/file"]');
+  await until('file trên máy', () => /300000 .*thu-tai.*\.bin/.test(adb('shell', 'ls -l /sdcard/Download/ | cat')), 40_000);
+  const page = await ui();
+  await menu('Tải xuống');
+  await page.getByText(/Đã xong/).waitFor();
+  shot('4-tai-xuong');
+  await touch(page, button('Đóng'));
+});
+await test('tìm trong trang', async () => {
+  await menu('Tìm trong trang');
+  const page = await ui();
+  await page.locator('.find-bar input').fill('các con');
+  await page.getByText('1/1').waitFor();
+  adb('shell', 'input', 'keyevent', 'BACK');
+  await sleep(300);
+  if (await page.locator('.find-bar').isVisible()) adb('shell', 'input', 'keyevent', 'BACK');
+  await page.locator('.find-bar').waitFor({ state: 'detached' });
+});
+await test('tab riêng tư có cookie riêng và cookie mất khi đóng', async () => {
+  const title = async (): Promise<string> => { const list = (await pages()).filter((p) => p.url().endsWith('/cookie')); return (await Promise.all(list.map((p) => p.title()))).join('|'); };
+  await open(`${SITE}/cookie`);
+  await until('lần đầu', async () => (await title()) === 'Chưa có cookie');
+  await touch(await ui(), button('Tải lại'));
+  await until('lần hai', async () => (await title()) === 'Đã có cookie');
+  for (const time of ['một', 'hai']) {
+    await menu('Tab riêng tư');
+    await (await ui()).getByRole('heading', { name: 'Tab riêng tư' }).waitFor();
+    if (time === 'một') { await sleep(500); shot('5-rieng-tu'); }
+    await open(`${SITE}/cookie`);
+    await until(`riêng tư lần ${time}`, async () => (await title()).split('|').sort().join('|') === 'Chưa có cookie|Đã có cookie');
+    await touch(await ui(), button('3 tab đang mở'));
+    const page = await ui();
+    await page.getByRole('button', { name: 'Riêng tư (1)' }).waitFor();
+    await page.getByLabel('Đóng tab Chưa có cookie').click();
+    await sleep(700);
+    if (await page.locator('.panel').isVisible()) await touch(page, button('Đóng'));
+  }
+});
+await test('trang lỗi khi tên miền không có', async () => {
+  await open('khong-co-trang-nay-webcrm.vn');
+  await (await ui()).getByText('Không tìm thấy website này').waitFor({ timeout: 20_000 });
+  shot('6-trang-loi');
+});
+await test('ứng dụng khác nhờ mở địa chỉ; tắt hẳn rồi mở lại thì các tab còn nguyên', async () => {
+  adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `http://${SITE}/b`, APP);
+  await site('/b');
+  await sleep(1500);
+  adb('shell', 'input', 'keyevent', 'HOME');
+  await sleep(1000);
+  adb('shell', 'am', 'force-stop', APP);
+  await sleep(1000);
+  start();
+  await site('/b');
+  const page = await ui();
+  await until('đủ tab', () => page.locator(button('3 tab đang mở')).isVisible());
+  await menu('Lịch sử');
+  await page.getByText('Trang B').first().waitFor();
+  assert.equal(await page.getByText('khong-co-trang-nay').count(), 0);
+  shot('7-lich-su');
+  await touch(page, button('Đóng'));
+});
+await test('website thật và bàn phím', async () => {
+  await open('vi.wikipedia.org');
+  await until('Wikipedia', async () => (await pages()).some((p) => /wikipedia\.org\/wiki/.test(p.url())), 40_000);
+  await sleep(4000);
+  shot('8-wikipedia');
+  await menu('Cài đặt');
+  await sleep(600);
+  shot('9-cai-dat');
+  await touch(await ui(), button('Đóng'));
+});
+await test('màn hình máy tính bảng', async () => {
+  adb('shell', 'wm', 'size', '1600x2560');
+  adb('shell', 'wm', 'density', '240');
+  adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0');
+  adb('shell', 'settings', 'put', 'system', 'user_rotation', '1');
+  await sleep(3000);
+  const page = await ui();
+  await page.getByRole('tablist').waitFor();
+  await sleep(1500);
+  shot('10-may-tinh-bang-web');
+  await touch(page, button('Trang chủ'));
+  await sleep(4000);
+  shot('11-may-tinh-bang');
+  for (const what of ['size', 'density']) adb('shell', 'wm', what, 'reset');
+  adb('shell', 'settings', 'put', 'system', 'user_rotation', '0');
+});
+await device.close();
+
+await test('bản phát hành (.apk gửi cho người dùng) mở được và vào được website', async () => {
+  adb('uninstall', APP);
+  adb('install', releaseApk);
+  adb('logcat', '-c');
+  adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', 'https://example.com/', APP);
+  await until('Example Domain', () => screen().includes('Example Domain'), 40_000);
+  shot('12-ban-phat-hanh');
+  assert.ok(!adb('logcat', '-d', 'AndroidRuntime:E', '*:S').includes('FATAL'));
+});
+if (failed > 0) console.log(adb('logcat', '-d', '-t', '400', 'AndroidRuntime:E', 'chromium:E', '*:S'));
+console.log(`${count} đạt, ${failed} hỏng`);
+process.exit(failed > 0 ? 1 : 0);

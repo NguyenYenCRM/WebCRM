@@ -1,0 +1,151 @@
+# Bản Android, iPhone và iPad. Tự chạy khi có đề xuất đổi phần điện thoại, và được "Phát hành" gọi khi ra bản mới.
+# Khóa ký Android nằm ở Settings > Secrets > ANDROID_SIGNING_KEY. Hướng dẫn: docs/PHAT_HANH.md
+name: Bản điện thoại
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-s5w6ro]
+  pull_request:
+    paths: ['mobile/**', 'shared/**', 'electron/main/news-*.ts', 'electron/database/bookmark-html.ts', 'package.json', '.github/workflows/mobile.yml']
+permissions:
+  contents: read
+concurrency:
+  group: mobile-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci --ignore-scripts
+      - run: npm run mobile:build
+      - name: Thử giao diện
+        run: npm run mobile:test
+      - name: Tạo bản thử và kiểm tra mã
+        working-directory: mobile/android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:lintDebug
+      - name: Tạo bản phát hành
+        working-directory: mobile/android
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            export WEBCRM_KEYSTORE="$RUNNER_TEMP/webcrm.p12"
+            printf '%s' "$SIGNING_KEY" | tr -d '[:space:]' | base64 -d > "$WEBCRM_KEYSTORE"
+          else
+            echo "::warning::Chưa có ANDROID_SIGNING_KEY nên bản này được ký bằng khóa thử, không cập nhật đè được về sau."
+          fi
+          unset SIGNING_KEY
+          ./gradlew --no-daemon :app:assembleRelease
+          rm -f "$RUNNER_TEMP/webcrm.p12"
+          cd ../..
+          version=$(node -p "require('./package.json').version")
+          mkdir -p dist-mobile
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "dist-mobile/WebCRM-$version-Android.apk"
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app-debug.apk"
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/3* | sort -V | tail -1)/apksigner
+          "$signer" verify --print-certs "dist-mobile/WebCRM-$version-Android.apk"
+          ls -l dist-mobile
+      - uses: actions/upload-artifact@v7
+        with: { name: android, path: dist-mobile/*.apk, archive: false, retention-days: 30, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { name: android-thu, path: '${{ runner.temp }}/app-debug.apk', retention-days: 3, if-no-files-found: error }
+
+  thu-android:
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with: { path: apk, pattern: '*ndroid*' }
+      - name: Mở máy giả lập Android 16
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-36;google_apis;x86_64'
+          yes | "$tools/sdkmanager" --install "$image" emulator platform-tools > /dev/null
+          echo no | "$tools/avdmanager" create avd -n thu -k "$image" -d pixel_7
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd thu -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 -timezone Asia/Ho_Chi_Minh > emulator.log 2>&1 &
+          "$ANDROID_HOME/platform-tools/adb" wait-for-device
+          timeout 300 bash -c "until [ \"\$($ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+          for a in window_animation_scale transition_animation_scale animator_duration_scale; do "$ANDROID_HOME/platform-tools/adb" shell settings put global $a 0; done
+      - name: Cài và thử
+        run: |
+          adb shell dumpsys package com.google.android.webview | grep versionName | head -1
+          node mobile/tests/site-server.mjs 8123 &
+          node mobile/tests/android.mts "$(find apk -name 'app-debug.apk')" "$(find apk -name 'WebCRM-*-Android.apk')" anh-chup
+      - name: TAM in ảnh
+        if: always()
+        run: |
+          for f in anh-chup/*.png; do o=/tmp/$(basename "$f" .png).jpg; if command -v sips >/dev/null; then sips -Z 760 -s format jpeg -s formatOptions 55 "$f" --out "$o" >/dev/null; else convert "$f" -resize 760x760 -quality 55 "$o"; fi; echo "ANH>$(basename "$o")"; base64 < "$o" | fold -w 1000 | sed 's/^/B64>/'; echo; done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: anh-chup-android, path: anh-chup, if-no-files-found: ignore, retention-days: 7 }
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - run: npm run mobile:build
+      - name: Tạo bản cho iPhone và iPad, chưa ký
+        run: |
+          version=$(node -p "require('./package.json').version")
+          xcodebuild -version
+          xcodebuild build -quiet -project mobile/ios/WebCRM.xcodeproj -scheme WebCRM -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/may-that" CODE_SIGNING_ALLOWED=NO
+          mkdir -p dist-mobile "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/xcode/WebCRM-iPhone-iPad/ui"
+          cp -R "$RUNNER_TEMP/may-that/Build/Products/Release-iphoneos/WebCRM.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry - Payload) > "dist-mobile/WebCRM-$version-iPhone-iPad-chua-ky.ipa"
+          # Dự án Xcode kèm sẵn giao diện, để cài từ máy Mac mà không cần Node.js.
+          folder="$RUNNER_TEMP/xcode/WebCRM-iPhone-iPad"
+          cp -R mobile/ios "$folder/ios"
+          cp -R mobile/ui/dist "$folder/ui/dist"
+          cp docs/CAI_IPHONE_IPAD.md "$folder/HUONG_DAN.md"
+          (cd "$RUNNER_TEMP/xcode" && zip -qry - WebCRM-iPhone-iPad) > "dist-mobile/WebCRM-$version-iPhone-iPad-Xcode.zip"
+          ls -l dist-mobile
+      - name: Thử trên iPhone và iPad giả lập
+        env:
+          TEST_RUNNER_WEBCRM_SHOTS: ${{ github.workspace }}/anh-chup
+        run: |
+          mkdir -p anh-chup
+          node mobile/tests/site-server.mjs 8123 &
+          xcodebuild build-for-testing -quiet -project mobile/ios/WebCRM.xcodeproj -scheme WebCRM -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/gia-lap"
+          result=0
+          for device in 'iPhone 17' 'iPad (A16)'; do
+            xcrun simctl boot "$device" || true
+            xcrun simctl bootstatus "$device" -b > /dev/null
+            xcodebuild test-without-building -project mobile/ios/WebCRM.xcodeproj -scheme WebCRM -destination "platform=iOS Simulator,name=$device" -derivedDataPath "$RUNNER_TEMP/gia-lap" > test.log 2>&1 || result=1
+            grep -E "Test Case.*(passed|failed)|error:|TEST (EXECUTE )?(SUCCEEDED|FAILED)" test.log || tail -50 test.log
+            xcrun simctl shutdown "$device"
+          done
+          exit $result
+      - name: TAM in ảnh
+        if: always()
+        run: |
+          for f in anh-chup/*.png; do o=/tmp/$(basename "$f" .png).jpg; if command -v sips >/dev/null; then sips -Z 760 -s format jpeg -s formatOptions 55 "$f" --out "$o" >/dev/null; else convert "$f" -resize 760x760 -quality 55 "$o"; fi; echo "ANH>$(basename "$o")"; base64 < "$o" | fold -w 1000 | sed 's/^/B64>/'; echo; done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: anh-chup-ios, path: anh-chup, if-no-files-found: ignore, retention-days: 7 }
+      - uses: actions/upload-artifact@v7
+        with: { path: dist-mobile/*-Xcode.zip, archive: false, retention-days: 30, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { path: dist-mobile/*.ipa, archive: false, retention-days: 30, if-no-files-found: error }

@@ -35,13 +35,14 @@ export function isRepository(text: unknown): text is string {
   return typeof text === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/.test(text) && !/\/\.{1,2}$/.test(text);
 }
 
-/** Tên file phải khớp với tên mà electron-builder.cjs và scripts/build-mac.mjs đặt. Null khi không có bản cho máy này. */
+/** Tên file phải khớp với tên mà electron-builder.cjs, scripts/build-mac.mjs và .github/workflows/mobile.yml đặt. Null khi không có bản cho máy này. */
 export function fileNameFor(version: string, { platform, arch, system }: Machine): string | null {
   switch (platform) {
     case 'win32': return `WebCRM-${version}-Windows-Setup.exe`;
     // Chọn theo macOS đang chạy: máy vừa nâng lên macOS 13 sẽ chuyển sang bản chính.
     case 'darwin': return Number.parseInt(system, 10) >= 13 ? `WebCRM-${version}-Mac.zip` : `WebCRM-${version}-Mac-Catalina-den-Monterey.zip`;
     case 'linux': return arch === 'x64' ? `WebCRM-${version}-Ubuntu.deb` : null;
+    case 'android': return `WebCRM-${version}-Android.apk`;
     default: return null;
   }
 }

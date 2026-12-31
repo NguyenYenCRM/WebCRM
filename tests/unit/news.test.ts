@@ -1,8 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { imageLink, pageImage, parseNewsDate, parseRss } from '../../electron/main/news-parser';
-
-vi.mock('electron', () => ({ app: {}, session: {} }));
-const { arrange } = await import('../../electron/main/news');
+import { arrange } from '../../electron/main/news-sources';
 
 const NOW = Date.UTC(2026, 11, 31);
 const item = (title: string, link = 'https://a.vn/1', date = 'Wed, 30 Dec 2026 12:40:00 +0100') => `<item><title>${title}</title><link>${link}</link><pubDate>${date}</pubDate></item>`;

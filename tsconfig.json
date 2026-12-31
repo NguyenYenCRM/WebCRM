@@ -14,5 +14,5 @@
     "noEmit": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["electron", "shared", "src", "tests", "tests/e2e/run.mts", "tests/e2e/library.mts", "tests/e2e/privacy.mts", "tests/e2e/tools.mts", "tests/e2e/update.mts", "tests/e2e/news.mts", "electron.vite.config.mts", "vitest.config.mts"]
+  "include": ["electron", "shared", "src", "tests", "tests/e2e/run.mts", "tests/e2e/library.mts", "tests/e2e/privacy.mts", "tests/e2e/tools.mts", "tests/e2e/update.mts", "tests/e2e/news.mts", "electron.vite.config.mts", "mobile/ui", "mobile/tests/ui.mts", "mobile/tests/android.mts", "vitest.config.mts"]
 }

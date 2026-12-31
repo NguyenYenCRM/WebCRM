@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="old_webview">WebCRM cần Android System WebView mới hơn. Hãy mở CH Play, cập nhật "Android System WebView" và "Google Chrome", rồi mở lại WebCRM.</string>
+    <color name="icon_background">#FFFFFF</color>
+    <style name="WebCRM" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">#155DFC</item>
+    </style>
+    <style name="WebCRM.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">#155DFC</item>
+    </style>
+    <style name="WebCRM.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">#8EC5FF</item>
+    </style>
+</resources>

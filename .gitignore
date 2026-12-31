@@ -3,6 +3,8 @@ out/
 out-legacy/
 dist/
 dist-legacy/
+mobile/ui/dist/
+dist-mobile/
 vendor/
 .DS_Store
 *.log

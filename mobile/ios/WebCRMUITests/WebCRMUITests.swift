@@ -1,0 +1,127 @@
+import XCTest
+
+/// Thử bản iPhone và iPad trên máy giả lập. Cần website thử (mobile/tests/site-server.mjs) ở cổng 8123 của máy Mac.
+final class WebCRMUITests: XCTestCase {
+    private let app = XCUIApplication()
+    private let site = "localhost:8123"
+    private var tablet: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    override func setUp() {
+        continueAfterFailure = false
+        app.launch()
+        XCTAssertTrue(address.waitForExistence(timeout: 40))
+    }
+
+    private var address: XCUIElement { app.textFields["Địa chỉ hoặc từ khóa"] }
+
+    private func shot(_ name: String) {
+        guard let folder = ProcessInfo.processInfo.environment["WEBCRM_SHOTS"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(folder)/\(tablet ? "ipad" : "iphone")-\(name).png"))
+    }
+
+    private func open(_ text: String) {
+        address.tap()
+        XCTAssertTrue(app.buttons["Hủy"].waitForExistence(timeout: 5))
+        address.typeText(text + "\n")
+    }
+
+    private func wait(_ text: String, _ timeout: TimeInterval = 20, file: StaticString = #filePath, line: UInt = #line) {
+        let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.waitForExistence(timeout: timeout)
+        if !found { shot("hong-\(line)") }
+        XCTAssertTrue(found, "Không thấy: \(text)", file: file, line: line)
+    }
+
+    private func press(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons[label].firstMatch
+        if !button.waitForExistence(timeout: 10) { shot("hong-\(line)"); XCTFail("Không thấy nút \(label)", file: file, line: line) }
+        button.tap()
+    }
+
+    func test1TrangChu() {
+        wait("Giáo hội")
+        wait("giờ trước", 40)
+        sleep(4)
+        shot("1-trang-chu")
+    }
+
+    func test2DuyetWeb() {
+        open("\(site)/ung-dung")
+        wait("cầu nối: undefined,undefined")
+        open("\(site)/a")
+        wait("Bình an cho các con.")
+        shot("2-trang-web")
+        app.links["Sang trang B"].tap()
+        wait("Nội dung trang B")
+        press("Quay lại")
+        wait("Bình an cho các con.")
+        press("Hiện hộp thoại")
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        app.alerts.buttons["OK"].tap()
+        app.links["Mở B ở tab mới"].tap()
+        wait("Nội dung trang B")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label ENDSWITH 'tab đang mở' AND NOT label BEGINSWITH '1 '")).firstMatch.exists)
+        press("Lưu dấu trang")
+        wait("Sửa dấu trang")
+        press("Quay lại")
+        wait("Bình an cho các con.")
+    }
+
+    func test3TaiFile() {
+        open("\(site)/a")
+        wait("Bình an cho các con.")
+        app.links["Tải file thử"].tap()
+        press("Menu")
+        press("Tải xuống")
+        wait("Đã xong")
+        shot("3-tai-xuong")
+    }
+
+    func test4RiengTu() {
+        open("\(site)/cookie")
+        wait("cookie")
+        press("Tải lại")
+        wait("Đã có cookie")
+        for _ in 1...2 {
+            press("Menu")
+            press("Tab riêng tư")
+            wait("WebCRM không ghi lịch sử")
+            shot("4-rieng-tu")
+            open("\(site)/cookie")
+            wait("Chưa có cookie")
+            app.buttons.matching(NSPredicate(format: "label ENDSWITH 'tab đang mở'")).firstMatch.tap()
+            wait("Riêng tư (1)")
+            shot("5-danh-sach-tab")
+            app.buttons.matching(NSPredicate(format: "label == 'Đóng tab Chưa có cookie'")).allElementsBoundByIndex.last!.tap()
+            sleep(1)
+            if app.buttons["Đóng"].exists { press("Đóng") }
+        }
+    }
+
+    func test5MoLai() {
+        open("\(site)/b")
+        wait("Nội dung trang B")
+        sleep(2)
+        app.terminate()
+        app.launch()
+        wait("Nội dung trang B", 40)
+        press("Menu")
+        shot("6-menu")
+        press("Lịch sử")
+        wait("Hôm nay")
+        shot("7-lich-su")
+        press("Đóng")
+        open("khong-co-trang-nay-webcrm.vn")
+        wait("Không tìm thấy website này", 30)
+    }
+
+    func test6WebsiteThat() {
+        open("vi.wikipedia.org")
+        wait("Wikipedia", 40)
+        sleep(4)
+        shot("8-wikipedia")
+        press("Menu")
+        press("Cài đặt")
+        wait("Công cụ tìm kiếm")
+        shot("9-cai-dat")
+    }
+}

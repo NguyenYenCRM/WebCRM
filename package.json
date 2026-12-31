@@ -1,7 +1,7 @@
 {
   "name": "webcrm",
   "productName": "WebCRM",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "description": "WebCRM - Personal Web Browser",
   "author": "WebCRM",
   "license": "UNLICENSED",
@@ -43,6 +43,8 @@
     "dist:mac": "node scripts/build-mac.mjs",
     "dist:mac-cu": "node scripts/build-mac.mjs --legacy",
     "dist:ubuntu": "electron-vite build && electron-builder --config electron-builder.cjs --linux --publish never",
+    "mobile:build": "vite build -c mobile/ui/vite.config.mts",
+    "mobile:test": "node mobile/tests/ui.mts",
     "test:sqlite-cu": "node scripts/fetch-sqlite.mjs node-v127-linux-x64 && vitest run -c vitest.legacy.config.mts"
   }
 }
