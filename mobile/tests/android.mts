@@ -66,7 +66,7 @@ let failed = 0;
 let count = 0;
 async function test(name: string, body: () => Promise<void>): Promise<void> {
   try {
-    await body();
+    await Promise.race([body(), sleep(100_000).then(() => { throw new Error('Bước thử quá 100 giây'); })]);
     count++;
     console.log(`đạt  ${name}`);
   } catch (error) {
