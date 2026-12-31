@@ -1,6 +1,6 @@
 /**
  * Mở bản WebCRM đã cài hoặc đã giải nén trên máy thật rồi kiểm tra các việc cơ bản.
- * Dùng: node tests/e2e/installed.mjs <file chạy> [thư mục ảnh] [tiền tố lệnh, ví dụ: arch -x86_64]
+ * Dùng: node tests/e2e/installed.mjs <file chạy> [thư mục ảnh]
  * Bộ cài đã khóa cổng gỡ lỗi Node nên đi qua cổng gỡ lỗi của Chromium.
  */
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const [binary, shots = 'anh-chup', ...prefix] = process.argv.slice(2);
+const [binary, shots = 'anh-chup'] = process.argv.slice(2);
 mkdirSync(shots, { recursive: true });
 const { version } = JSON.parse(await (await import('node:fs/promises')).readFile('package.json', 'utf8'));
 
@@ -35,17 +35,31 @@ async function until(what, probe, ms = 20_000) {
   }
 }
 
+/** Ứng dụng treo trên Mac: ghi lại nó đang kẹt ở đâu. */
+function diagnose(pid) {
+  if (process.platform !== 'darwin') return;
+  try {
+    const text = execFileSync('sample', [String(pid), '2'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1e8 });
+    console.log(text.split('\n').slice(0, 90).join('\n'));
+    console.log(execFileSync('ps', ['-axo', 'pid,ppid,etime,command'], { encoding: 'utf8' }).split('\n').filter((line) => /WebCRM|SecurityAgent|CoreServicesUIAgent/.test(line)).join('\n'));
+  } catch (error) { console.log(`Không lấy được mẫu: ${error.message}`); }
+}
+
 /** Một phiên chạy ứng dụng, điều khiển giao diện qua giao thức của Chromium. */
 async function open(port) {
-  const [command, ...args] = [...prefix, resolve(binary), `--remote-debugging-port=${port}`, `--user-data-dir=${userData}`];
-  const child = spawn(command, args, { stdio: ['ignore', 'inherit', 'inherit'] });
+  const started = Date.now();
+  const child = spawn(resolve(binary), [`--remote-debugging-port=${port}`, `--user-data-dir=${userData}`], { stdio: ['ignore', 'inherit', 'inherit'] });
   let exit = null;
   child.on('exit', (code, signal) => { exit = `mã ${code}, tín hiệu ${signal}`; });
   child.on('error', (error) => { exit = error.message; });
   const target = await until('cửa sổ WebCRM', async () => {
     const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
     return pages.find((page) => page.url.startsWith('webcrm://ui'));
-  }, 60_000).catch((error) => { throw new Error(`${error.message}; ứng dụng ${exit ? `đã thoát: ${exit}` : 'vẫn đang chạy'}`); });
+  }, 120_000).catch((error) => {
+    if (!exit) diagnose(child.pid);
+    throw new Error(`${error.message}; ứng dụng ${exit ? `đã thoát: ${exit}` : 'vẫn đang chạy'}`);
+  });
+  console.log(`Cửa sổ hiện sau ${((Date.now() - started) / 1000).toFixed(1)} giây`);
   const socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; });
   const waiting = new Map();
@@ -100,6 +114,7 @@ try {
   assert.equal(state.tabs[0].page, 'newtab');
   await sleep(5000);
   assert.ok((await first.evaluate('document.body.innerText.length')) > 0, 'giao diện trống');
+  console.log('Trang tab mới:', (await first.evaluate('document.body.innerText')).replace(/\s+/g, ' ').slice(0, 400));
   shoot('1-tab-moi');
   await first.evaluate(`window.webcrm.navigate(${JSON.stringify(site)})`);
   await until('website mở xong', async () => (await first.state()).tabs.some((tab) => tab.title === 'Trang thử' && !tab.loading));
@@ -114,7 +129,7 @@ try {
   await until('tab được mở lại', async () => (await second.state()).tabs.some((tab) => tab.url === site));
   console.log('✓ Mở lại vẫn còn tab');
   await second.close();
-  console.log(`WebCRM ${version} chạy được trên ${process.platform} ${process.arch}${prefix.length ? ` (${prefix.join(' ')})` : ''}`);
+  console.log(`WebCRM ${version} chạy được trên ${process.platform} ${process.arch}`);
 } catch (error) {
   failed = true;
   console.error('✗', error);

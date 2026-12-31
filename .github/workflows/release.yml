@@ -40,15 +40,6 @@ jobs:
           $app = Get-Item "$env:LOCALAPPDATA/Programs/*/WebCRM.exe"
           node tests/e2e/installed.mjs $app.FullName
           exit $LASTEXITCODE
-      - name: Giải nén và mở thử trên Mac (chip Apple, rồi chip Intel qua Rosetta)
-        if: runner.os == 'macOS'
-        run: |
-          mkdir -p "$RUNNER_TEMP/app"
-          ditto -x -k dist/WebCRM-*.zip "$RUNNER_TEMP/app"
-          codesign --verify --deep --strict "$RUNNER_TEMP/app/WebCRM.app"
-          app="$RUNNER_TEMP/app/WebCRM.app/Contents/MacOS/WebCRM"
-          node tests/e2e/installed.mjs "$app" anh-chup/apple
-          node tests/e2e/installed.mjs "$app" anh-chup/intel arch -x86_64
       - name: Cài và mở thử trên Ubuntu
         if: matrix.name == 'ubuntu'
         run: |
@@ -68,8 +59,41 @@ jobs:
           path: dist/WebCRM-*.*
           if-no-files-found: error
           retention-days: 7
-  release:
+  mo-thu-mac:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, bundle: mac }
+          - { os: macos-15-intel, bundle: mac }
+          # GitHub không còn máy macOS 10.15 đến 12; đây là các máy cũ nhất còn có.
+          - { os: macos-15, bundle: mac-cu }
+          - { os: macos-15-intel, bundle: mac-cu }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: '${{ matrix.bundle }}', path: files }
+      - name: Giải nén và mở thử
+        run: |
+          sw_vers
+          ditto -x -k files/WebCRM-*.zip "$RUNNER_TEMP/app"
+          codesign --verify --deep --strict "$RUNNER_TEMP/app/WebCRM.app"
+          node tests/e2e/installed.mjs "$RUNNER_TEMP/app/WebCRM.app/Contents/MacOS/WebCRM"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: anh-chup-${{ matrix.bundle }}-${{ matrix.os }}
+          path: anh-chup
+          if-no-files-found: ignore
+          retention-days: 7
+  release:
+    needs: [build, mo-thu-mac]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
