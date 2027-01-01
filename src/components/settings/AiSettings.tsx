@@ -17,7 +17,7 @@ export function AiSettings() {
   return (
     <>
       <Card>
-        <Toggle name="ai.button" label="Hiện nút Trợ lý AI cạnh thanh địa chỉ" note="Trợ lý vẫn mở được bằng Ctrl/Cmd+Shift+A hoặc từ menu WebCRM." />
+        <Toggle name="ai.button" label="Hiện nút Trợ lý AI cạnh thanh địa chỉ" note="Trợ lý vẫn mở được bằng Ctrl/Cmd+Shift+Y hoặc từ menu WebCRM." />
         <Row label="Dịch vụ AI" htmlFor={id} note="Đổi dịch vụ thì cuộc trò chuyện bắt đầu lại.">
           <select id={id} className={SELECT} value={state.provider} onChange={(e) => void window.webcrm.ai.setProvider(e.target.value as AiProvider)}>
             {AI_PROVIDERS.map((p) => <option key={p} value={p}>{PROVIDER_INFO[p].name}</option>)}

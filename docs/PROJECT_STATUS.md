@@ -87,7 +87,7 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 
 **Chưa phát hành: trợ lý AI** (máy tính; bản điện thoại chưa có)
 
-- Nút Trợ lý AI cạnh thanh địa chỉ, Ctrl/Cmd+Shift+A, hoặc menu: hỏi đáp, tóm tắt trang đang mở, hỏi về đoạn đã bôi đen (chuột phải). Chọn Gemini, ChatGPT, Claude hoặc Ollama và nhập khóa trong Cài đặt, Trợ lý AI. Cách làm ở `docs/ARCHITECTURE.md`; bài thử ở `tests/e2e/ai.mts`.
+- Nút Trợ lý AI cạnh thanh địa chỉ, Ctrl/Cmd+Shift+Y, hoặc menu: hỏi đáp, tóm tắt trang đang mở, hỏi về đoạn đã bôi đen (chuột phải). Chọn Gemini, ChatGPT, Claude hoặc Ollama và nhập khóa trong Cài đặt, Trợ lý AI. Cách làm ở `docs/ARCHITECTURE.md`; bài thử ở `tests/e2e/ai.mts`.
 - Mới thử với dịch vụ AI giả. Chưa có câu trả lời thật nào từ Gemini, OpenAI, Claude hay Ollama, vì môi trường thử không có khóa. Chưa đọc được file PDF và khung nhúng.
 
 **Dịch trang web** (máy tính; bản điện thoại chưa có)

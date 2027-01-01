@@ -41,10 +41,10 @@ export class WindowManager {
     private media: MediaService,
     private safety: SafetyGuard,
     private ai: AiService,
-    private passwords: PasswordManager
-    private translate: TranslateService
-    private dns: SecureDns
-    private requests: PageRequests
+    private passwords: PasswordManager,
+    private translate: TranslateService,
+    private dns: SecureDns,
+    private requests: PageRequests,
     private ads: AdLists
   ) {
     startTabSleeper(() => [...this.windows]);

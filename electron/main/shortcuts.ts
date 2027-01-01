@@ -55,7 +55,7 @@ export function matchShortcut(input: KeyInput, platform: NodeJS.Platform): Short
     if (letter === 'n') return { type: 'new-private-window' };
     if (key === 'delete' || (mac && key === 'backspace')) return { type: 'open-clear-data' };
     if (letter === 'o') return { type: 'panel-bookmarks' };
-    if (letter === 'a') return { type: 'panel-ai' };
+    if (letter === 'y') return { type: 'panel-ai' };
     if (letter === 'a') return { type: 'search-tabs' };
     if (letter === 's') return { type: 'screenshot-visible' };
     if (letter === 'b') return { type: 'toggle-bookmarks-bar' };
