@@ -42,7 +42,7 @@ Sau đó ai đọc được email đều vào được tài khoản, kể cả k
 
 Tài khoản tạo khi **Confirm email** còn tắt thì chưa ai kiểm tra chủ của email. Trước khi bật, hãy xem danh sách người dùng và xóa tài khoản lạ.
 
-Không làm đăng nhập bằng mã QR: cách đó cần một máy đã đăng nhập sẵn để duyệt, không giúp được lần đầu hay khi quên mật khẩu, và bản điện thoại chưa có đồng bộ.
+Không làm đăng nhập bằng mã QR: cách đó cần một máy đã đăng nhập sẵn để duyệt, không giúp được lần đầu hay khi quên mật khẩu.
 
 ## Cách gộp
 
@@ -56,7 +56,7 @@ Không làm đăng nhập bằng mã QR: cách đó cần một máy đã đăng
 
 | Nơi | Việc |
 | --- | --- |
-| `shared/sync/merge.ts`, `rank.ts`, `engine.ts` | Phép gộp và một lượt đồng bộ, không phụ thuộc Electron hay SQLite. Bản điện thoại chỉ cần viết `SyncStore` cho file JSON của nó |
+| `shared/sync/merge.ts`, `rank.ts`, `engine.ts` | Phép gộp và một lượt đồng bộ, không phụ thuộc Electron hay SQLite. Bản điện thoại dùng lại, với `SyncStore` cho file JSON của nó ở `mobile/ui/src/library.ts` |
 | `shared/sync/supabase.ts` | Đăng nhập, lấy về, gửi lên bằng HTTP |
 | `electron/database/repositories/sync.ts` | Nối với SQLite; sổ ghi nhớ ở bảng `sync_state`, `sync_items` |
 | `electron/main/sync-manager.ts` | Phiên đăng nhập, lịch chạy, trạng thái |

@@ -69,12 +69,12 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Tải video theo độ phân giải và MP3: `electron/main/media/`. yt-dlp và ffmpeg được tải và kiểm tra mã SHA-256 khi người dùng mở bảng tải video lần đầu, không nằm trong bộ cài. Video có khóa bản quyền thì không tải.
 - Tiện ích mở rộng kiểu Chrome: `electron/main/extensions/`, thư viện `electron-chrome-extensions` 4.10.0 (MIT) được sửa lúc build trong `electron.vite.config.mts`. Không gắn bộ nghe `session.webRequest` nào lên session của hồ sơ, vì nó làm tắt mọi tiện ích chặn quảng cáo.
 
-**Bản 0.11.0: mật khẩu** (máy tính; bản điện thoại chưa có)
+**Bản 0.11.0: mật khẩu** (máy tính)
 
 - Hỏi lưu mật khẩu sau khi đăng nhập, tự điền, chọn giữa nhiều tài khoản, gợi ý mật khẩu mạnh khi đăng ký, hỏi cập nhật khi mật khẩu đổi.
 - Cài đặt, Mật khẩu: tìm, xem, chép, sửa, xóa, thêm tay, kiểm tra mật khẩu yếu hoặc dùng chung, nhập và xuất CSV. Cách làm ở `docs/ARCHITECTURE.md`.
 - Mỗi hồ sơ một kho, chỉ nằm trên máy, không đồng bộ. Chưa có mật khẩu chính: ai dùng chung tài khoản máy tính thì xem được, trừ máy Mac có Touch ID được hỏi vân tay (phần này chưa thử trên Mac thật).
-- Chưa có passkey, và chưa có trên bản điện thoại.
+- Chưa có passkey.
 
 **Bản 0.10.0**
 
@@ -85,12 +85,12 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Biểu tượng trên thanh dấu trang: biểu tượng lớn (trên 24 KB) trước đây bị bỏ, giờ được thu nhỏ (`electron/main/{site-icon,icon-parser}.ts`). Dấu trang chưa có biểu tượng thì WebCRM hỏi trang chủ của chính website đó, qua session riêng không cookie, tối đa 300 website mỗi lần mở, bỏ qua trang trong danh sách chặn (`electron/main/bookmark-icons.ts`).
 - Mỗi tài khoản đồng bộ có hồ sơ riêng trên máy, không gộp dấu trang của hai tài khoản: xem `docs/DONG_BO.md`.
 
-**Bản 0.11.0: trợ lý AI** (máy tính; bản điện thoại chưa có)
+**Bản 0.11.0: trợ lý AI** (máy tính)
 
 - Nút Trợ lý AI cạnh thanh địa chỉ, Ctrl/Cmd+Shift+Y, hoặc menu: hỏi đáp, tóm tắt trang đang mở, hỏi về đoạn đã bôi đen (chuột phải). Chọn Gemini, ChatGPT, Claude hoặc Ollama và nhập khóa trong Cài đặt, Trợ lý AI. Cách làm ở `docs/ARCHITECTURE.md`; bài thử ở `tests/e2e/ai.mts`.
 - Mới thử với dịch vụ AI giả. Chưa có câu trả lời thật nào từ Gemini, OpenAI, Claude hay Ollama, vì môi trường thử không có khóa. Chưa đọc được file PDF và khung nhúng.
 
-**Bản 0.11.0: dịch trang web** (máy tính; bản điện thoại chưa có)
+**Bản 0.11.0: dịch trang web** (máy tính)
 
 - Mở trang tiếng nước ngoài thì hiện thanh hỏi dịch sang tiếng Việt, có "Luôn dịch" và "Không hỏi nữa" cho từng ngôn ngữ. Chế độ tự dịch, ngôn ngữ đích và các bộ đã tải nằm ở Cài đặt, Chung, Dịch trang web. Cũng có ở menu và chuột phải.
 - Dịch từ 54 ngôn ngữ, ngay trên máy, miễn phí, không cần khóa. Lần đầu dùng một ngôn ngữ phải tải bộ của nó, khoảng 26 MB cho tiếng Anh, thêm 26 đến 50 MB cho mỗi tiếng khác.
@@ -104,11 +104,16 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Cố ý chưa làm: lưu thẻ thanh toán, vì cần cách bảo vệ riêng.
 - Chưa kiểm chứng: đặt làm trình duyệt mặc định trên Windows và Mac thật, giọng đọc tiếng Việt thật, chia sẻ màn hình trên Mac (phải cấp quyền ghi màn hình), chia sẻ tiếng của máy trên Windows.
 
-**Bản 0.11.0: chặn quảng cáo có sẵn** (máy tính; bản điện thoại chưa có)
+**Bản 0.11.0: chặn quảng cáo có sẵn** (máy tính)
 
 - Bật sẵn, không cần cài tiện ích, chạy cả trong cửa sổ riêng tư. Nút hình khiên cạnh thanh địa chỉ cho biết số yêu cầu đã chặn và tắt được cho riêng từng trang; mục Chặn quảng cáo trong Cài đặt. Mã ở `electron/main/adblock/`, kiểm thử ở `tests/e2e/adblock.mts`, cách làm ở `docs/ARCHITECTURE.md`.
 - "Yêu cầu không theo dõi" giờ chạy được cùng lúc với tiện ích lọc nội dung.
 - Đã thử với trang chủ thật của VnExpress, Tuổi Trẻ, VietnamPlus. YouTube: đã thử phần sửa dữ liệu với nội dung trang thật, chưa xem được video nào vì YouTube đòi xác minh máy thử trên đám mây. YouTube hay đổi cách đưa quảng cáo nên phần này có lúc phải sửa lại.
+
+**Sau bản 0.11.0: điện thoại theo kịp máy tính**
+
+- Android, iPhone, iPad có thêm: đăng nhập và đồng bộ dấu trang, trợ lý AI (Gemini, ChatGPT, Claude), lưu và tự điền mật khẩu, chặn quảng cáo, mở trang bị mạng chặn tên, dịch trang ngay trên máy. Cách làm và phần còn khác bản máy tính: [mobile/README.md](../mobile/README.md).
+- Máy tính: trong Cài đặt có sao lưu, khôi phục và xuất lịch sử.
 
 ## Kết quả kiểm thử (Linux, Electron 45.8.3)
 
@@ -142,7 +147,7 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 
 ## Giới hạn hiện tại
 
-- DNS bảo mật không vượt được kiểu chặn theo địa chỉ IP hoặc theo tên trong kết nối mã hóa; các kiểu đó cần VPN. Trang chặn do nhà mạng hiện ra qua http thì WebCRM không tự nhận ra, hãy chọn Luôn dùng. Bộ tải video (yt-dlp) vẫn dùng DNS của mạng. Bản điện thoại chưa có.
+- DNS bảo mật không vượt được kiểu chặn theo địa chỉ IP hoặc theo tên trong kết nối mã hóa; các kiểu đó cần VPN. Trang chặn do nhà mạng hiện ra qua http thì WebCRM không tự nhận ra, hãy chọn Luôn dùng. Bộ tải video (yt-dlp) vẫn dùng DNS của mạng.
 - Bản cho macOS 10.15 đến 12 dùng Electron 32.3.3 (Chrome 128), không còn được vá bảo mật; tab mở lại không giữ các trang trước đó.
 - Tiện ích mở rộng: cài từ Chrome Web Store, file .crx/.zip hoặc thư mục; không tự cập nhật. Chưa chạy: quyền activeTab, thanh bên, phím tắt, đăng nhập qua tài khoản Google, tab mới thay thế. Không chạy trong cửa sổ riêng tư.
 - Giao diện chỉ có tiếng Việt. Mục ngôn ngữ trong cài đặt áp dụng cho website.

@@ -79,9 +79,9 @@ const TABS = 'button[aria-label$="tab đang mở"]';
 const tabCount = async (): Promise<number> => parseInt((await (await ui()).locator(TABS).getAttribute('aria-label'))!, 10);
 let failed = 0;
 let count = 0;
-async function test(name: string, body: () => Promise<void>): Promise<void> {
+async function test(name: string, body: () => Promise<void>, ms = 100_000): Promise<void> {
   try {
-    await Promise.race([body(), sleep(100_000).then(() => { throw new Error('Bước thử quá 100 giây'); })]);
+    await Promise.race([body(), sleep(ms).then(() => { throw new Error(`Bước thử quá ${ms / 1000} giây`); })]);
     count++;
     console.log(`đạt  ${name}`);
   } catch (error) {
@@ -177,6 +177,61 @@ await test('tìm trong trang', async () => {
   if (await page.locator('.find-bar').isVisible()) adb('shell', 'input', 'keyevent', 'BACK');
   await page.locator('.find-bar').waitFor({ state: 'detached' });
 });
+const panel = async (name: string): Promise<void> => { await (await ui()).getByRole('region', { name }).waitFor({ timeout: 20_000 }); };
+await test('quảng cáo: file không tải, hộp bị ẩn; tắt cho một trang thì hiện lại', async () => {
+  // Bộ lọc được nạp ở luồng nền lúc mở ứng dụng.
+  await open(`${SITE}/quang-cao`);
+  const page = await site('/quang-cao');
+  assert.equal(await page.locator('#kq').textContent(), 'File quảng cáo bị chặn');
+  await until('hộp quảng cáo bị ẩn', async () => !(await page.locator('.adsbygoogle-box').isVisible()));
+  shot('14-chan-quang-cao');
+  await menu('Đang chặn quảng cáo');
+  await until('quảng cáo hiện lại', async () => (await (await site('/quang-cao')).locator('#kq').textContent()) === 'File quảng cáo đã chạy');
+  assert.ok(await (await site('/quang-cao')).locator('.adsbygoogle-box').isVisible());
+  await menu('Chặn quảng cáo');
+  await until('chặn lại', async () => (await (await site('/quang-cao')).locator('#kq').textContent()) === 'File quảng cáo bị chặn');
+});
+const PASSWORD = '[name=password]';
+await test('mật khẩu: hỏi lưu sau khi vào trang', async () => {
+  await open(`${SITE}/dang-nhap`);
+  const page = await site('/dang-nhap');
+  await touch(page, '[name=username]');
+  await sleep(500);
+  adb('shell', 'input', 'text', 'an');
+  await page.locator(PASSWORD).focus();
+  adb('shell', 'input', 'text', 'HoaBinh2027');
+  await until('chữ trong ô mật khẩu', async () => (await page.locator(PASSWORD).inputValue()) === 'HoaBinh2027');
+  adb('shell', 'input', 'keyevent', 'ENTER');
+  await site('/da-vao');
+  await panel('Lưu mật khẩu');
+  await sleep(500);
+  shot('15-luu-mat-khau');
+  await (await ui()).getByRole('button', { name: 'Lưu', exact: true }).click();
+  await sleep(1500);
+});
+await test('trợ lý AI gọi được máy chủ thật; khóa sai thì báo', async () => {
+  await menu('Trợ lý AI');
+  const page = await ui();
+  await page.getByRole('button', { name: 'Chọn dịch vụ AI' }).click();
+  await page.getByLabel('Khóa API').fill('khoa-thu-khong-dung');
+  await page.getByRole('button', { name: 'Lưu khóa' }).click();
+  await page.getByText('Khóa không đúng').waitFor({ timeout: 30_000 });
+  shot('16-tro-ly-ai');
+  adb('shell', 'input', 'keyevent', 'BACK');
+  await sleep(500);
+  if (await page.getByRole('dialog').first().isVisible()) adb('shell', 'input', 'keyevent', 'BACK');
+  await page.getByRole('dialog').first().waitFor({ state: 'detached' });
+});
+await test('dịch trang tiếng Anh: tải bộ ngôn ngữ, dịch ngay trên máy, xem lại bản gốc', async () => {
+  await open(`${SITE}/tieng-anh`);
+  const page = await site('/tieng-anh');
+  await panel('Dịch trang');
+  await (await ui()).getByRole('button', { name: 'Dịch sang tiếng Việt' }).click();
+  await until('bản dịch', async () => /hòa bình/i.test((await page.locator('#tin').textContent())!), 200_000);
+  shot('17-dich-trang');
+  await (await ui()).getByRole('button', { name: 'Xem bản gốc' }).click();
+  await until('bản gốc', async () => (await page.locator('#tin').textContent())!.startsWith('Pope Leo'));
+}, 240_000);
 await test('tab riêng tư có cookie riêng và cookie mất khi đóng', async () => {
   const title = async (): Promise<string> => { const list = (await pages()).filter((p) => p.url().endsWith('/cookie')); return (await Promise.all(list.map((p) => p.title()))).join('|'); };
   await open(`${SITE}/cookie`);
@@ -240,6 +295,28 @@ await test('ứng dụng khác nhờ mở địa chỉ; tắt hẳn rồi mở l
   assert.equal(await page.getByText('khong-co-trang-nay').count(), 0);
   shot('7-lich-su');
   await touch(page, button('Đóng'));
+});
+await test('mật khẩu còn sau khi tắt hẳn ứng dụng và tự điền; trên đĩa không có chữ thường', async () => {
+  await open(`${SITE}/dang-nhap`);
+  const page = await site('/dang-nhap');
+  await until('mật khẩu được điền', async () => (await page.locator(PASSWORD).inputValue()) === 'HoaBinh2027');
+  assert.equal(await page.locator('[name=username]').inputValue(), 'an');
+  const files = adb('shell', `run-as ${APP} ls files`);
+  assert.match(files, /bi-mat-passwords\.bin/);
+  assert.equal(adb('shell', `run-as ${APP} grep -rl HoaBinh2027 files || true`).trim(), '');
+});
+await test('DNS bảo mật: trang thật mở được qua proxy trong ứng dụng, website trên máy vẫn mở được', async () => {
+  await menu('Cài đặt');
+  await (await ui()).getByLabel('Trang bị mạng chặn tên').selectOption('always');
+  await touch(await ui(), button('Đóng'));
+  await open('example.com');
+  const title = await until('example.com', async () => { const page = (await pages()).find((p) => /example\.com/.test(p.url())); return page && (await page.title()); }, 40_000);
+  assert.equal(title, 'Example Domain');
+  await open(`${SITE}/b`);
+  await site('/b');
+  await menu('Cài đặt');
+  await (await ui()).getByLabel('Trang bị mạng chặn tên').selectOption('auto');
+  await touch(await ui(), button('Đóng'));
 });
 await test('website thật và bàn phím', async () => {
   await open('vi.wikipedia.org');

@@ -1,5 +1,5 @@
 /** Phần chặn quảng cáo của giao diện: bật tắt theo trang và trả lời trang cần ẩn những gì. Việc chặn mạng nằm ở phần native. */
-import { belongsTo, parseSites, siteOf } from '../../../shared/safety';
+import { belongsTo, siteOf } from '../../../shared/safety';
 
 /** Lấy ra từ resources/adblock.json.gz, do vite.config.mts ghi vào file `an-quang-cao.js`. */
 export interface HideRules {
@@ -70,5 +70,5 @@ export const adsBlockedOn = (url: string, settings: { blockAds: boolean; adsAllo
 };
 export function toggleAdsOn(url: string, allowed: string[]): string[] {
   const site = siteOf(url);
-  return allowed.some((s) => belongsTo(site, s)) ? allowed.filter((s) => !belongsTo(site, s)) : parseSites([...allowed, site].join('\n'));
+  return allowed.some((s) => belongsTo(site, s)) ? allowed.filter((s) => !belongsTo(site, s)) : [...allowed, site].sort();
 }

@@ -41,6 +41,8 @@ android {
     buildFeatures { buildConfig = true }
     // Giao diện do `npm run mobile:build` tạo ra.
     sourceSets["main"].assets.srcDir("../../ui/dist")
+    // Bộ lọc quảng cáo viết cho iPhone.
+    androidResources { ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:!quang-cao-ios.json" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

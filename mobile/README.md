@@ -11,9 +11,27 @@ Giao diện nằm dưới, khung web đè lên đúng vùng giao diện chừa r
 
 Tab, tab riêng tư (cookie riêng, bị xóa khi đóng tab riêng tư cuối cùng), thanh địa chỉ có gợi ý, bốn cột tin có hình, lối tắt, dấu trang có thư mục, nhập và xuất dấu trang HTML, lịch sử, tải xuống, tìm trong trang, in và lưu PDF, bản máy tính của trang, cỡ chữ, sáng và tối, màu nhấn, công cụ tìm kiếm, xóa dữ liệu, mở lại tab lần trước, chặn trang nguy hiểm, khiêu dâm và cờ bạc (`Safety.kt`, `Safety.swift`, cùng danh sách với bản máy tính), kiểm tra bản mới.
 
+Các chức năng dưới đây dùng chung phần lõi với bản máy tính, chỉ khác chỗ nối với máy:
+
+| Chức năng | Phần lõi | Android | iPhone, iPad |
+| --- | --- | --- | --- |
+| Đăng nhập, đồng bộ dấu trang | `shared/sync/`, `ui/src/library.ts` | `Network.kt` | `Requests.swift` |
+| Trợ lý AI | `electron/main/ai/`, `ui/src/ai.ts` | `Network.kt` | `Requests.swift` |
+| Mật khẩu | `shared/login-form.ts`, `ui/src/passwords.ts` | `Secrets.kt` (Android Keystore) | `Secrets.swift` (Keychain) |
+| Chặn quảng cáo | `resources/adblock.json.gz`, `ui/src/ads.ts`, `ui/ad-rules.ts` | `Ads.kt` xét từng yêu cầu | `PageTools.swift`, WebKit tự lọc |
+| Trang bị mạng chặn tên | `shared/dns.ts`, `ui/src/dns.ts` | `SecureDns.kt` | `SecureDns.swift`, từ iOS 17 |
+| Dịch trang | `electron/translate/core.ts`, `ui/src/translate.ts` | file ngôn ngữ ở `files/models` | file ngôn ngữ ở `Application Support` |
+
+Mã `ui/agent/` chạy trong trang chính của mỗi tab để đọc chữ, điền mật khẩu, ẩn hộp quảng cáo và thay bản dịch. Trên iPhone nó ở một thế giới JavaScript riêng; trên Android nó chung thế giới với trang, nên nó lấy đường dây về rồi xóa khỏi `window` trước khi mã của trang chạy. Giao diện luôn lấy địa chỉ trang từ phần chạy trên máy, không tin địa chỉ do trang tự khai.
+
+DNS bảo mật: khung web của hai hệ điều hành không cho chọn máy chủ DNS nhưng cho chọn proxy, nên ứng dụng mở một proxy SOCKS5 nhỏ chỉ nghe trên chính máy đó, hỏi tên qua 1.1.1.1 hoặc 8.8.8.8 rồi nối thẳng tới website. Android không cho ứng dụng chặn các ứng dụng khác dùng cổng này khi nó đang mở.
+
 ## Khác bản máy tính
 
-- Chưa có nhiều hồ sơ, hình nền tùy chọn, và đồng bộ với máy tính. Chuyển dấu trang bằng cách xuất file ở máy này rồi nhập ở máy kia.
+- Chưa có nhiều hồ sơ, hình nền tùy chọn, tải video, tiện ích mở rộng, và trợ lý AI chạy bằng Ollama.
+- Mật khẩu chỉ nằm trên từng máy, không đồng bộ. Khung nhúng không được tự điền và không được dịch.
+- Android: cần Android System WebView đủ mới (có `DOCUMENT_START_SCRIPT`) để dịch, ẩn hộp quảng cáo, lưu mật khẩu và để trợ lý AI đọc trang.
+- iPhone, iPad: mở trang bị mạng chặn tên cần iOS 17.
 - Thư mục dấu trang chỉ có một cấp; thư mục lồng nhau được ghi thành "Cha / Con".
 - Tab mở lại chỉ còn trang cuối, không còn các trang trước đó.
 - Dữ liệu lưu trong file JSON riêng của ứng dụng, không dùng SQLite.

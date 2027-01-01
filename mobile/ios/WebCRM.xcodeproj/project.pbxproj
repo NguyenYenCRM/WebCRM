@@ -12,6 +12,10 @@
 		00CEB0000000000000000007 /* Files.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00CEB0000000000000000008 /* Files.swift */; };
 		00CEB0000000000000000009 /* Tabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00CEB000000000000000000A /* Tabs.swift */; };
 		00CEB0000000000000000101 /* Safety.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00CEB0000000000000000102 /* Safety.swift */; };
+		00CEB0000000000000000103 /* Secrets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00CEB0000000000000000104 /* Secrets.swift */; };
+		00CEB0000000000000000105 /* Requests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00CEB0000000000000000106 /* Requests.swift */; };
+		00CEB0000000000000000107 /* PageTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00CEB0000000000000000108 /* PageTools.swift */; };
+		00CEB0000000000000000109 /* SecureDns.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00CEB0000000000000000110 /* SecureDns.swift */; };
 		00CEB000000000000000000B = {isa = PBXBuildFile; fileRef = 00CEB000000000000000000C /* Assets.xcassets */; };
 		00CEB000000000000000000D = {isa = PBXBuildFile; fileRef = 00CEB000000000000000000E /* dist */; };
 		00CEB000000000000000000F = {isa = PBXBuildFile; fileRef = 00CEB0000000000000000010 /* WebCRMUITests.swift */; };
@@ -21,6 +25,10 @@
 		00CEB0000000000000000008 /* Files.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Files.swift; sourceTree = "<group>"; };
 		00CEB000000000000000000A /* Tabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tabs.swift; sourceTree = "<group>"; };
 		00CEB0000000000000000102 /* Safety.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Safety.swift; sourceTree = "<group>"; };
+		00CEB0000000000000000104 /* Secrets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Secrets.swift; sourceTree = "<group>"; };
+		00CEB0000000000000000106 /* Requests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Requests.swift; sourceTree = "<group>"; };
+		00CEB0000000000000000108 /* PageTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageTools.swift; sourceTree = "<group>"; };
+		00CEB0000000000000000110 /* SecureDns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureDns.swift; sourceTree = "<group>"; };
 		00CEB000000000000000000C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		00CEB0000000000000000011 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		00CEB000000000000000000E /* dist */ = {isa = PBXFileReference; lastKnownFileType = folder; name = dist; path = ../ui/dist; sourceTree = SOURCE_ROOT; };
@@ -28,10 +36,10 @@
 		00CEB0000000000000000012 /* WebCRM.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WebCRM.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		00CEB0000000000000000013 /* WebCRMUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WebCRMUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		00CEB0000000000000000017 = {isa = PBXGroup; children = (00CEB0000000000000000014, 00CEB0000000000000000015, 00CEB0000000000000000016,); sourceTree = "<group>"; };
-		00CEB0000000000000000014 = {isa = PBXGroup; children = (00CEB0000000000000000002, 00CEB0000000000000000004, 00CEB0000000000000000006, 00CEB0000000000000000008, 00CEB000000000000000000A, 00CEB0000000000000000102, 00CEB000000000000000000C, 00CEB0000000000000000011, 00CEB000000000000000000E,); path = WebCRM; sourceTree = "<group>"; };
+		00CEB0000000000000000014 = {isa = PBXGroup; children = (00CEB0000000000000000002, 00CEB0000000000000000004, 00CEB0000000000000000006, 00CEB0000000000000000008, 00CEB000000000000000000A, 00CEB0000000000000000102, 00CEB0000000000000000104, 00CEB0000000000000000106, 00CEB0000000000000000108, 00CEB0000000000000000110, 00CEB000000000000000000C, 00CEB0000000000000000011, 00CEB000000000000000000E,); path = WebCRM; sourceTree = "<group>"; };
 		00CEB0000000000000000015 = {isa = PBXGroup; children = (00CEB0000000000000000010,); path = WebCRMUITests; sourceTree = "<group>"; };
 		00CEB0000000000000000016 = {isa = PBXGroup; children = (00CEB0000000000000000012, 00CEB0000000000000000013,); name = "Products"; sourceTree = "<group>"; };
-		00CEB0000000000000000018 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (00CEB0000000000000000001, 00CEB0000000000000000003, 00CEB0000000000000000005, 00CEB0000000000000000007, 00CEB0000000000000000009, 00CEB0000000000000000101,); runOnlyForDeploymentPostprocessing = 0; };
+		00CEB0000000000000000018 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (00CEB0000000000000000001, 00CEB0000000000000000003, 00CEB0000000000000000005, 00CEB0000000000000000007, 00CEB0000000000000000009, 00CEB0000000000000000101, 00CEB0000000000000000103, 00CEB0000000000000000105, 00CEB0000000000000000107, 00CEB0000000000000000109,); runOnlyForDeploymentPostprocessing = 0; };
 		00CEB0000000000000000019 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (00CEB000000000000000000B, 00CEB000000000000000000D,); runOnlyForDeploymentPostprocessing = 0; };
 		00CEB000000000000000001A = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (00CEB000000000000000000F,); runOnlyForDeploymentPostprocessing = 0; };
 		00CEB000000000000000001B /* WebCRM */ = {isa = PBXNativeTarget; buildConfigurationList = 00CEB000000000000000001C; buildPhases = (00CEB0000000000000000018, 00CEB0000000000000000019,); buildRules = (); dependencies = (); name = WebCRM; productName = WebCRM; productReference = 00CEB0000000000000000012; productType = "com.apple.product-type.application"; };

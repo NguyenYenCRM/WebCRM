@@ -38,7 +38,7 @@ export function SettingsPanel() {
         <Engines />
       </Group>
       <Group title="Chặn quảng cáo">
-        <Toggle label="Chặn quảng cáo" detail="Cũng bỏ phần lớn quảng cáo trong video YouTube." on={settings.blockAds} onChange={(blockAds) => changeSettings({ blockAds })} />
+        <Toggle label="Chặn quảng cáo" detail="Cũng bỏ phần lớn quảng cáo trong video YouTube. Bộ lọc: EasyList (The EasyList authors, easylist.to, CC BY-SA 3.0), hostsVN (MIT)." on={settings.blockAds} onChange={(blockAds) => changeSettings({ blockAds })} />
         <Sites title="Trang không chặn quảng cáo" label="Thêm trang" list={settings.adsAllowed} onChange={(adsAllowed) => changeSettings({ adsAllowed })} />
       </Group>
       <Group title="Dịch trang web">
