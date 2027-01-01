@@ -198,6 +198,27 @@ await test('cài đặt và xóa dữ liệu', PHONE, async (page) => {
   assert.deepEqual(await saved(page, 'history'), []);
   assert.equal((await saved(page, 'state')).settings.engine, 'bing');
 });
+await test('tự cập nhật: tải ngầm, cài khi rời ứng dụng, không cài khi đang có tab riêng tư', PHONE, async (page) => {
+  const name = 'WebCRM-99.0.0-Android.apk';
+  await page.evaluate(({ name, sha256 }) => {
+    Object.assign(window, { release: { tag_name: 'v99.0.0', body: 'Nhanh hơn', assets: [{ name, size: 10, digest: `sha256:${sha256}`, browser_download_url: `https://github.com/NguyenYenCRM/WebCRM/releases/download/v99.0.0/${name}` }] } });
+  }, { name, sha256: 'a'.repeat(64) });
+  const installs = () => page.evaluate(() => (window as unknown as { calls: { method: string; args: { asked: boolean } }[] }).calls.filter((c) => c.method === 'updateInstall').map((c) => c.args.asked));
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Cài đặt' }).click();
+  await page.getByRole('button', { name: /Kiểm tra ngay/ }).click();
+  await page.getByRole('button', { name: 'Cập nhật ngay' }).waitFor();
+  await shot(page, 'cap-nhat');
+  await emit(page, { type: 'pause' });
+  assert.deepEqual(await installs(), [false]);
+  await page.getByRole('button', { name: 'Cập nhật ngay' }).click();
+  assert.deepEqual(await installs(), [false, true]);
+  await page.getByRole('button', { name: 'Đóng' }).click();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Tab riêng tư' }).click();
+  await emit(page, { type: 'pause' });
+  assert.deepEqual(await installs(), [false, true]);
+});
 await test('iPad: dãy tab phía trên, không có thanh dưới', TABLET, async (page) => {
   await page.getByRole('tablist').waitFor();
   assert.equal(await page.getByRole('navigation', { name: 'Thanh công cụ' }).count(), 0);

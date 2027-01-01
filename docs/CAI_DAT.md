@@ -63,13 +63,18 @@ Dấu trang, lịch sử, hồ sơ và cài đặt nằm ở `%APPDATA%\WebCRM` 
 
 ## Nâng cấp
 
-Mở **Cài đặt > Giới thiệu và cập nhật** và bấm **Kiểm tra ngay**. Khi có bản mới, WebCRM cũng tự báo.
+Từ bản 0.12.0, WebCRM tự cập nhật. Mỗi giờ nó hỏi GitHub một lần, tự tải bản mới trong lúc bạn dùng, và không bao giờ tự đóng khi bạn đang dùng. Dữ liệu và các tab được giữ nguyên. Tắt được ở **Cài đặt > Giới thiệu và cập nhật > Tự cập nhật**.
+
+- Windows, Mac: bản mới tự cài khi bạn đóng WebCRM. Muốn dùng ngay thì bấm **Cập nhật ngay**, WebCRM mở lại cùng các tab. Trên Mac, WebCRM phải nằm trong thư mục Ứng dụng; nếu macOS không cho tự thay (ứng dụng chưa có chữ ký Apple), WebCRM đưa file ra thư mục Tải xuống và chỉ cách thay.
+- Ubuntu: bấm **Cập nhật ngay** rồi nhập mật khẩu của máy.
+- Android: lần đầu bấm **Cập nhật ngay** trong Cài đặt và cho phép WebCRM cài ứng dụng. Sau đó, trên Android 12 trở lên, bản mới tự cài khi bạn rời WebCRM khoảng 15 phút. Android cũ hơn hỏi lại mỗi lần.
+- iPhone và iPad: Apple không cho ứng dụng cài ngoài App Store tự cập nhật. WebCRM chỉ báo có bản mới; bạn cài lại từ máy Mac như lần đầu.
+
+Từ bản 0.7.0 đến 0.11.0, WebCRM chỉ báo có bản mới, nên bạn phải tự cài một lần nữa để lên 0.12.0:
 
 - Windows: bấm Tải bản mới, rồi Cài và mở lại.
 - Mac: bấm Tải bản mới, thoát WebCRM, giải nén file, kéo WebCRM vào thư mục Ứng dụng và chọn Thay thế.
 - Ubuntu: bấm Tải bản mới rồi chạy lệnh mà WebCRM hiện ra.
-
-- Android: mở **Cài đặt**, bấm Tải bản mới, mở file vừa tải và bấm Cập nhật. Dữ liệu vẫn còn.
-- iPhone và iPad: cài lại từ máy Mac như lần đầu. Dữ liệu vẫn còn.
+- Android: mở **Cài đặt**, bấm Tải bản mới, mở file vừa tải và bấm Cập nhật.
 
 Bản 0.6.0 trở về trước chưa có mục này, nên lần đầu phải tự tải và cài đè.

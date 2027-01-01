@@ -51,8 +51,8 @@ export interface ProfileDataPort {
   popClosedTab(id?: number): ClosedTab | null;
   closedTabCount(): number;
 
-  /** Gọi đúng một lần khi mở hồ sơ, trước saveSession đầu tiên. */
-  loadSession(): SavedWindow[];
+  /** Gọi đúng một lần khi mở hồ sơ, trước saveSession đầu tiên. `always`: mở lại tab dù cài đặt khởi động là tab mới. */
+  loadSession(always?: boolean): SavedWindow[];
   saveSession(windows: SavedWindow[], cleanExit: boolean): void;
 }
 

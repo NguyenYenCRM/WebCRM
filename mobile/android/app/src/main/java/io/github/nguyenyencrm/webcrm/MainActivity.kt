@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var ui: WebView
     private lateinit var pages: FrameLayout
     private lateinit var downloads: Downloads
+    private lateinit var updates: Updates
     lateinit var safety: Safety
         private set
     lateinit var ads: Ads
@@ -127,6 +128,7 @@ class MainActivity : ComponentActivity() {
         root.addView(ui, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(pages, FrameLayout.LayoutParams(0, 0))
         downloads = Downloads(this)
+        updates = Updates(this, this)
         safety = Safety(applicationContext)
         ads = Ads { assets.open("quang-cao-android.json").use { it.readBytes().decodeToString() } }
         secrets = Secrets(applicationContext)
@@ -280,6 +282,17 @@ class MainActivity : ComponentActivity() {
             "downloadOpen" -> downloads.open(id())
             "downloadCancel" -> downloads.cancel(id())
             "downloadCheck" -> args.getJSONArray("ids").let { ids -> downloads.check(List(ids.length(), ids::getString)) }
+            "updateFetch" -> {
+                val (url, sha256) = args.getString("url") to args.getString("sha256")
+                val size = args.getLong("size")
+                return later(slow) { updates.fetch(url, size, sha256) }
+            }
+            "updateInstall" -> {
+                val (sha256, asked) = args.getString("sha256") to args.getBoolean("asked")
+                // Đang chờ chọn file, xác nhận quyền hay mở khóa thì WebCRM chỉ tạm khuất.
+                val away = fileCallback == null && permissionCallback == null && unlockAnswer == null && exportText == null
+                if (asked) return later(slow) { updates.install(sha256, true); null } else if (away) updates.installLater(sha256)
+            }
             "minimize" -> moveTaskToBack(true)
             else -> error("Không có lệnh $method")
         }
@@ -440,7 +453,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::ui.isInitialized) emit("resume")
+        if (::ui.isInitialized) {
+            updates.stay()
+            emit("resume")
+        }
     }
 
     override fun onPause() {
@@ -455,6 +471,7 @@ class MainActivity : ComponentActivity() {
         if (::ui.isInitialized) {
             port = null
             downloads.stop()
+            updates.stop()
             tabs.closeAll()
             root.removeAllViews()
             ui.destroy()

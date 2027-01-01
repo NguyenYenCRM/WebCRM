@@ -1,6 +1,6 @@
 import { app, BaseWindow, nativeTheme, type WebContents } from 'electron';
 import type { LibraryTopic } from '../../shared/library';
-import type { UpdateState } from '../../shared/update-api';
+import type { UpdateState, UpdateWay } from '../../shared/update-api';
 import type { AiService } from './ai/service';
 import type { AdLists } from './adblock/ad-lists';
 import { BrowserWindowController } from './browser-window';
@@ -45,7 +45,8 @@ export class WindowManager {
     private translate: TranslateService,
     private dns: SecureDns,
     private requests: PageRequests,
-    private ads: AdLists
+    private ads: AdLists,
+    private onQuitCancelled: () => void
   ) {
     startTabSleeper(() => [...this.windows]);
     app.on('before-quit', () => {
@@ -109,6 +110,7 @@ export class WindowManager {
         onCloseCancelled: () => {
           this.quitting = false;
           this.frozen.clear();
+          this.onQuitCancelled();
         }
       },
       initial
@@ -127,13 +129,13 @@ export class WindowManager {
     return controller;
   }
 
-  /** Đưa hồ sơ ra trước; lần đầu trong phiên chạy thì mở lại các tab cũ của nó. */
-  openProfile(profile: ProfileContext): void {
+  /** Đưa hồ sơ ra trước; lần đầu trong phiên chạy thì mở lại các tab cũ của nó. `always`: bất kể cài đặt khởi động. */
+  openProfile(profile: ProfileContext, always = false): void {
     const existing = this.of(profile).at(-1);
     if (existing) return this.show(existing);
     if (this.restored.has(profile)) return void this.open(profile);
     this.restored.add(profile);
-    const saved = profile.data.loadSession().filter((w) => w.tabs.length > 0);
+    const saved = profile.data.loadSession(always).filter((w) => w.tabs.length > 0);
     const home = profile.prefs.get('general.startup') === 'home' ? profile.prefs.get('general.homepage') : '';
     if (saved.length === 0) this.open(profile, home ? { url: home } : {});
     else for (const window of saved) this.open(profile, { saved: window });
@@ -157,13 +159,33 @@ export class WindowManager {
     this.windows.forEach((w) => w.push());
   }
 
-  /** Báo ở mọi cửa sổ mà hồ sơ của nó cho phép tự tìm bản mới. */
-  announceUpdate(version: string): void {
-    for (const w of this.windows) if (w.profile.prefs.get('general.checkUpdates')) w.notify(`Có bản WebCRM mới: ${version}`, { update: true });
+  /** Báo ở mọi cửa sổ mà hồ sơ của nó cho phép tự cập nhật. */
+  announceUpdate(version: string, way: UpdateWay): void {
+    const text = {
+      self: `WebCRM ${version} đã tải xong, sẽ tự cài khi bạn đóng ứng dụng.`,
+      password: `WebCRM ${version} đã tải xong. Ubuntu cần mật khẩu của máy để cài.`,
+      manual: `Có bản WebCRM mới: ${version}`
+    }[way];
+    for (const w of this.windows) if (w.profile.prefs.get('general.checkUpdates')) w.notify(text, { update: way === 'manual' ? 'view' : 'open' });
+  }
+
+  /** Các hồ sơ đang có cửa sổ, hồ sơ dùng gần nhất đứng cuối. */
+  get openProfiles(): string[] {
+    const ids = [...this.windows].filter((w) => !w.profile.isPrivate).map((w) => w.profile.id);
+    const last = this.profiles.last().id;
+    return [...new Set(ids)].sort((a, b) => Number(a === last) - Number(b === last));
+  }
+
+  get isDownloading(): boolean {
+    return this.profiles.active.some((p) => p.downloads.list({ limit: 50 }).some((d) => d.state === 'progressing'));
+  }
+
+  get hasPrivate(): boolean {
+    return [...this.windows].some((w) => w.profile.isPrivate);
   }
 
   get mayCheckUpdates(): boolean {
-    return [...this.windows].some((w) => w.profile.prefs.get('general.checkUpdates'));
+    return this.profiles.active.some((p) => p.prefs.get('general.checkUpdates'));
   }
 
   /** Gộp các thay đổi liền nhau (tiến độ tải, tiêu đề trang) thành một lần báo cho mọi cửa sổ. */

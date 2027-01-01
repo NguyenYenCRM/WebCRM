@@ -6,7 +6,8 @@ plugins {
 }
 
 /** Phiên bản dùng chung với bản máy tính, ghi ở package.json. */
-val webcrmVersion = (JsonSlurper().parse(rootDir.resolve("../../package.json")) as Map<*, *>)["version"] as String
+/** `-PwebcrmVersion`: chỉ để tạo bản "mới hơn" cho bài thử cập nhật. */
+val webcrmVersion = providers.gradleProperty("webcrmVersion").orNull ?: (JsonSlurper().parse(rootDir.resolve("../../package.json")) as Map<*, *>)["version"] as String
 val webcrmCode = webcrmVersion.split(".").map(String::toInt).let { (a, b, c) -> a * 10000 + b * 100 + c }
 /** Khóa ký nằm ngoài kho mã. Không có khóa thì bản release được ký bằng khóa thử của máy đang tạo. */
 val signingKey = System.getenv("WEBCRM_KEYSTORE")?.let(::File)?.takeIf(File::exists)

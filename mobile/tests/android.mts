@@ -1,13 +1,15 @@
 /**
  * Thử bản Android thật trên máy giả lập đang mở. Cần `adb` và website thử (site-server.mjs) ở cổng 8123.
- * Chạy: node mobile/tests/android.mts <app-debug.apk> <app-release.apk> <thư mục lưu ảnh>
+ * Chạy: node mobile/tests/android.mts <app-debug.apk> <app-release.apk> <thư mục lưu ảnh> <app-debug.apk của bản 99.0.0>
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { _android, type Page } from 'playwright-core';
 
-const [debugApk, releaseApk, shots] = process.argv.slice(2) as [string, string, string];
+const [debugApk, releaseApk, shots, newerApk] = process.argv.slice(2) as [string, string, string, string];
 const APP = 'io.github.nguyenyencrm.webcrm';
 const SITE = 'localhost:8123';
 mkdirSync(shots, { recursive: true });
@@ -348,6 +350,47 @@ await test('màn hình máy tính bảng', async () => {
   shot('11-may-tinh-bang');
   for (const what of ['size', 'density']) adb('shell', 'wm', what, 'reset');
   adb('shell', 'settings', 'put', 'system', 'user_rotation', '0');
+});
+const installedVersion = (): string => /versionName=(\S+)/.exec(adb('shell', 'dumpsys', 'package', APP))![1]!;
+await test('tự cập nhật: tải bản mới, cài ngầm sau khi rời ứng dụng, mở lại vẫn còn tab', async () => {
+  const apk = readFileSync(newerApk);
+  const sha256 = createHash('sha256').update(apk).digest('hex');
+  createServer((_req, res) => res.writeHead(200, { 'Content-Length': apk.length }).end(apk)).listen(8124, '127.0.0.1').unref();
+  adb('reverse', 'tcp:8124', 'tcp:8124');
+  await open(`${SITE}/b`);
+  await site('/b');
+  const call = async (method: string, args: object): Promise<unknown> => (await ui()).evaluate(({ method, args }) => new Promise((done) => {
+    const port = window.webcrmPort!;
+    const before = port.onmessage;
+    port.onmessage = (event) => {
+      const message = JSON.parse(event.data) as { id?: number; result?: unknown; error?: string };
+      if (message.id !== 999_999) return before?.(event);
+      port.onmessage = before;
+      done(message.error ?? message.result);
+    };
+    port.postMessage(JSON.stringify({ id: 999_999, method, args }));
+  }), { method, args });
+  const url = 'http://localhost:8124/webcrm.apk';
+  assert.match(String(await call('updateFetch', { url, size: apk.length, sha256: 'a'.repeat(64) })), /không khớp/);
+  assert.equal(await call('updateFetch', { url, size: apk.length, sha256 }), true);
+  const before = installedVersion();
+  // Người dùng chưa cho phép cài ứng dụng: rời đi thì không có gì được hẹn.
+  const jobs = (): boolean => adb('shell', 'dumpsys', 'jobscheduler', APP).includes(`${APP}/.UpdateJob`);
+  adb('shell', 'appops', 'set', APP, 'REQUEST_INSTALL_PACKAGES', 'deny');
+  await call('updateInstall', { sha256, asked: false });
+  assert.ok(!jobs(), 'chưa được phép mà đã hẹn cài');
+  adb('shell', 'appops', 'set', APP, 'REQUEST_INSTALL_PACKAGES', 'allow');
+  adb('shell', 'input', 'keyevent', 'HOME');
+  await sleep(1500);
+  await call('updateInstall', { sha256, asked: false });
+  await until('việc cài được hẹn', jobs);
+  assert.equal(installedVersion(), before);
+  adb('shell', 'cmd', 'jobscheduler', 'run', '-f', APP, '1');
+  await until('bản 99.0.0', () => installedVersion() === '99.0.0', 40_000);
+  await sleep(2000);
+  start();
+  await site('/b');
+  shot('13-sau-cap-nhat');
 });
 await Promise.race([device.close(), sleep(5000)]);
 

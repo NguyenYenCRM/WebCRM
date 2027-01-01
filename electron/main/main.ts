@@ -137,14 +137,24 @@ async function start(): Promise<void> {
   });
   const updater = new Updater({
     onChanged: () => windows.pushAll(),
-    onFound: (version) => windows.announceUpdate(version),
-    mayCheck: () => windows.mayCheckUpdates
+    onReady: (version, way) => windows.announceUpdate(version, way),
+    allowed: () => windows.mayCheckUpdates,
+    profiles: () => windows.openProfiles,
+    confirm: async () => {
+      const losses = [windows.hasPrivate && 'Các tab trong cửa sổ riêng tư sẽ mất.', windows.isDownloading && 'File đang tải sẽ bị ngắt.'].filter(Boolean);
+      if (!losses.length) return true;
+      const { response } = await dialog.showMessageBox({
+        type: 'question', message: 'Mở lại WebCRM để cập nhật ngay?', detail: `${losses.join(' ')} Nếu để sau, bản mới tự cài khi bạn đóng ứng dụng.`, buttons: ['Mở lại ngay', 'Để sau'], defaultId: 1, cancelId: 1
+      });
+      return response === 0;
+    }
   });
   windows = new WindowManager(sessions, profiles, permissions, join(app.getAppPath(), 'build/icon.png'), () => updater.state, (id) => {
     sync.changed(id);
     icons.schedule();
-  }, media, safety, ai, passwords, translate, new SecureDns(), requests, ads);
+  }, media, safety, ai, passwords, translate, new SecureDns(), requests, ads, () => updater.stay());
   app.on('will-quit', () => {
+    updater.finish();
     sync.closeAll();
     icons.closeAll();
     profiles.close();
@@ -160,7 +170,10 @@ async function start(): Promise<void> {
   const first = profiles.last();
   await Promise.race([Promise.all([first.adblock.ready, first.extensions?.ready]), new Promise((done) => setTimeout(done, 4000))]);
   const filledFrom = autoFill(first.store, profiles.list().length);
-  windows.openProfile(first);
+  const { updatedTo, reopen } = updater.begin();
+  for (const { id } of profiles.list()) if (reopen.includes(id) && id !== first.id) windows.openProfile(profiles.get(id), true);
+  windows.openProfile(first, reopen.includes(first.id));
+  if (updatedTo) windows.of(first).at(-1)?.notify(`Đã cập nhật WebCRM lên bản ${updatedTo}.`, { update: 'view' });
   if (filledFrom.length) windows.of(first).at(-1)?.notify(`Đã tự lấy dấu trang từ ${filledFrom.join(', ')}.`);
   if (profiles.restored) windows.of(first).at(-1)?.notify(profiles.restored);
   openExternal = (url) => windows.openExternal(url);
@@ -182,6 +195,13 @@ async function start(): Promise<void> {
   });
   // WindowManager tự quyết định khi nào thoát; giữ ứng dụng sống trên macOS.
   app.on('window-all-closed', () => undefined);
+  // Trên Mac ứng dụng vẫn chạy khi không còn cửa sổ nào: đó là lúc thay bản mới mà không làm phiền ai.
+  let emptySince = 0;
+  setInterval(() => {
+    if (windows.count > 0 || windows.isDownloading || !updater.installsOnQuit) emptySince = 0;
+    else if (!emptySince) emptySince = Date.now();
+    else if (Date.now() - emptySince > 60_000) app.quit();
+  }, 15_000).unref();
 }
 
 if (app.requestSingleInstanceLock()) void app.whenReady().then(start);

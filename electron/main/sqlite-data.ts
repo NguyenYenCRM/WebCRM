@@ -71,10 +71,10 @@ export class SqliteProfileData implements ProfileDataPort {
     return this.guard(0, () => this.store.sessions.closedTabs().length);
   }
 
-  loadSession(): SavedWindow[] {
+  loadSession(always = false): SavedWindow[] {
     const previous = this.guard(null, () => this.store.sessions.begin());
     this.started = true;
-    if (!previous || !this.store.settings.get('session.restoreOnStartup')) return [];
+    if (!previous || !(always || this.store.settings.get('session.restoreOnStartup'))) return [];
     return previous.windows.map((w) => ({
       bounds: w.bounds,
       maximized: w.maximized,

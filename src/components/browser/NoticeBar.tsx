@@ -21,8 +21,12 @@ export function NoticeBar() {
         </button>
       )}
       {notice.update && (
-        <button type="button" className="shrink-0 rounded px-2 py-0.5 font-medium text-blue-700 hover:bg-blue-600/10 dark:text-blue-300" onClick={() => { showSettingsSection('about'); void window.webcrm.dismissNotice(notice.id); }}>
-          Xem
+        <button type="button" className="shrink-0 rounded px-2 py-0.5 font-medium text-blue-700 hover:bg-blue-600/10 dark:text-blue-300" onClick={() => {
+          if (notice.update === 'open') void window.webcrm.updates.open();
+          else showSettingsSection('about');
+          void window.webcrm.dismissNotice(notice.id);
+        }}>
+          {notice.update === 'open' ? 'Cập nhật ngay' : 'Xem'}
         </button>
       )}
       <button type="button" aria-label="Ẩn thông báo" className="ml-auto grid size-6 place-items-center rounded hover:bg-black/10 dark:hover:bg-white/10" onClick={() => void window.webcrm.dismissNotice(notice.id)}>

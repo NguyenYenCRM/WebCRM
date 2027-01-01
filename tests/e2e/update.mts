@@ -106,39 +106,87 @@ await test('kho chưa có bản phát hành, GitHub giới hạn, bản mới th
   await github({ status: 403 }); await check(); await says(/giới hạn số lần hỏi/);
   await github({ asset: { name: 'khac.zip' } }); await check(); await says(/chưa có file cho máy này/);
 });
-await test('có bản mới: hiện ghi chú và thông báo dẫn tới mục cập nhật', async () => {
+const folder = () => app.evaluate(({ app }) => `${app.getPath('userData')}/updates`);
+const held = async () => existsSync(await folder()) ? readdirSync(await folder()) : [];
+const button = (name: string) => ui.getByRole('button', { name, exact: true });
+const allow = (on: boolean) => ui.evaluate((value) => window.webcrm.settings.set('general.checkUpdates', value), on);
+
+await test('đã tắt tự cập nhật: chỉ báo có bản mới, không tải', async () => {
+  await allow(false);
   await github({});
   await check();
   await says('Có bản mới 9.0.0');
   await ui.getByText('Sửa lỗi và thêm tính năng.').waitFor();
-  await ui.getByRole('button', { name: 'Chung', exact: true }).click();
-  await ui.getByText('Có bản WebCRM mới: 9.0.0').waitFor();
-  await ui.getByRole('button', { name: 'Xem', exact: true }).click();
-  await says('Có bản mới 9.0.0');
+  assert.equal((await seen()).length, 1);
 });
 await test('file tải về sai nội dung thì bị xóa', async () => {
   await github({ body: CONTENT.replace('nội', 'nôi') });
-  await ui.getByRole('button', { name: 'Tải bản mới' }).click();
+  await button('Tải bản mới').click();
   await says(/không khớp với bản trên GitHub/);
+  assert.deepEqual(await held(), []);
+  await allow(true);
+});
+await test('tự tải khi thấy bản mới và báo ở mọi trang; chưa đụng tới thư mục Tải xuống', async () => {
+  await github({});
+  await ui.getByRole('button', { name: 'Chung', exact: true }).click();
+  await ui.evaluate(() => window.webcrm.updates.check());
+  await ui.getByText('Có bản WebCRM mới: 9.0.0').waitFor();
+  await button('Xem').click();
+  await says('Đã tải xong bản 9.0.0');
+  assert.deepEqual(await held(), [FILE]);
   assert.deepEqual(readdirSync(downloads), []);
 });
-await test('tải đúng: lưu vào Tải xuống, hướng dẫn cài, mở thư mục', async () => {
-  await github({});
-  await check();
-  await ui.getByRole('button', { name: 'Tải bản mới' }).click();
-  await says('Đã tải xong bản 9.0.0');
-  assert.deepEqual(readdirSync(downloads), [FILE]);
+await test('máy không tự cài được: đưa file ra Tải xuống, hướng dẫn cài, mở thư mục', async () => {
+  await button('Mở thư mục chứa file').click();
+  await until('mở thư mục', async () => await app.evaluate(() => (globalThis as never as { shown?: string }).shown) === join(downloads, FILE));
   assert.equal(readFileSync(join(downloads, FILE), 'utf8'), CONTENT);
   await ui.getByText(`sudo apt install "./${FILE}"`).waitFor();
-  await ui.screenshot({ path: join(SHOTS, '30-cap-nhat.png') });
-  await ui.getByRole('button', { name: 'Mở thư mục chứa file' }).click();
-  await until('mở thư mục', async () => await app.evaluate(() => (globalThis as never as { shown?: string }).shown) === join(downloads, FILE));
 });
-await test('file đã tải bị sửa thì không mở', async () => {
-  writeFileSync(join(downloads, FILE), 'bị sửa');
-  await ui.getByRole('button', { name: 'Mở thư mục chứa file' }).click();
+await test('kiểm tra lại khi đã có bản chờ cài thì không tải lại', async () => {
+  await github({});
+  await ui.evaluate(() => window.webcrm.updates.check());
+  await says('Đã tải xong bản 9.0.0');
+  assert.equal((await seen()).length, 1);
+});
+await test('bản đó bị rút lại thì không cài nữa; ra bản mới hơn thì tải bản mới hơn', async () => {
+  await github({ version: '0.0.1' });
+  await ui.evaluate(() => window.webcrm.updates.check());
+  await says('Bạn đang dùng bản mới nhất');
+  await github({ version: '9.0.1' });
+  await ui.evaluate(() => window.webcrm.updates.check());
+  await says('Đã tải xong bản 9.0.1');
+  assert.deepEqual(await held(), [FILE.replace('9.0.0', '9.0.1')]);
+});
+await test('file đã tải bị sửa thì không dùng', async () => {
+  writeFileSync(join(await folder(), FILE.replace('9.0.0', '9.0.1')), 'bị sửa');
+  await button('Mở thư mục chứa file').click();
   await says(/không còn nguyên vẹn/);
-  await ui.getByRole('button', { name: 'Tải bản mới' }).waitFor();
+});
+await test('Ubuntu: hỏi mật khẩu, bấm Hủy thì giữ nguyên, nhập đúng thì cài đúng file rồi mở lại cùng tab', async () => {
+  // Lệnh hỏi mật khẩu giả, trả lời theo nội dung file "tra-loi".
+  const bin = join(work, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'pkexec'), `#!/bin/sh\n[ "$1" = --version ] && exit 0\nprintf '%s\\n' "$@" > "${work}/lenh"\nexit "$(cat "${work}/tra-loi")"\n`, { mode: 0o755 });
+  writeFileSync(join(work, 'tra-loi'), '126');
+  await app.evaluate(({ app }, path) => {
+    process.env['PATH'] = `${path}:${process.env['PATH']}`;
+    Object.defineProperty(app, 'isPackaged', { value: true });
+    app.relaunch = () => void ((globalThis as never as { relaunched: boolean }).relaunched = true);
+    app.quit = () => undefined;
+  }, bin);
+  await button('Tải bản mới').click();
+  await ui.getByText(/Ubuntu sẽ hỏi mật khẩu của máy/).waitFor();
+  await ui.screenshot({ path: join(SHOTS, '30-cap-nhat.png') });
+  await button('Cài ngay').click();
+  await says('Chưa cài vì bạn chưa nhập mật khẩu.');
+  writeFileSync(join(work, 'tra-loi'), '0');
+  await button('Cập nhật WebCRM ngay').click();
+  await until('mở lại', () => app.evaluate(() => (globalThis as never as { relaunched?: boolean }).relaunched));
+  const command = readFileSync(join(work, 'lenh'), 'utf8').trim().split('\n');
+  assert.deepEqual(command.slice(-2), [join(await folder(), FILE.replace('9.0.0', '9.0.1')), createHash('sha256').update(CONTENT).digest('hex')]);
+  const record = JSON.parse(readFileSync(join(await folder(), 'dang-cai.json'), 'utf8')) as { version: string; reopen: string[] };
+  assert.equal(record.version, '9.0.1');
+  assert.equal(record.reopen.length, 1);
 });
 await app.close();
 console.log(`${passed} đạt, ${failed} lỗi`);
