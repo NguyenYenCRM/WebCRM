@@ -7,6 +7,7 @@ import type { MediaService } from './media/media-service';
 import type { PermissionManager } from './permission-manager';
 import type { SafetyGuard } from './safety/safety-guard';
 import type { ProfileManager } from './profile-manager';
+import type { SecureDns } from './secure-dns';
 import type { SessionManager } from './session-manager';
 import type { ShortcutAction } from './shortcuts';
 
@@ -32,7 +33,8 @@ export class WindowManager {
     private update: () => UpdateState,
     private onBookmarksChanged: (profileId: string) => void,
     private media: MediaService,
-    private safety: SafetyGuard
+    private safety: SafetyGuard,
+    private dns: SecureDns
   ) {
     app.on('before-quit', () => {
       this.saveNow(true);
@@ -48,7 +50,7 @@ export class WindowManager {
   open(profile: ProfileContext, initial: { url?: string; saved?: SavedWindow } = {}): BrowserWindowController {
     this.frozen.delete(profile);
     this.profiles.touch(profile);
-    this.applyTheme(profile);
+    this.applyShared(profile);
     const controller = new BrowserWindowController(
       profile,
       {
@@ -60,6 +62,7 @@ export class WindowManager {
         update: this.update,
         media: this.media,
         safety: this.safety,
+        dns: this.dns,
         openWindow: (p, url) => void this.open(p, url ? { url } : {}),
         openProfile: (id) => this.openProfile(this.profiles.get(id)),
         removeProfile: (id) => this.removeProfile(id),
@@ -69,7 +72,7 @@ export class WindowManager {
         },
         onPreferencesChanged: (changed) => {
           this.profiles.applyPreferences(changed);
-          this.applyTheme(changed);
+          this.applyShared(changed);
           this.windows.forEach((w) => w.push());
         },
         onSessionChanged: () => this.scheduleSave(),
@@ -96,7 +99,7 @@ export class WindowManager {
     this.windows.add(controller);
     controller.window.on('focus', () => {
       this.profiles.touch(profile);
-      this.applyTheme(profile);
+      this.applyShared(profile);
     });
     controller.window.once('closed', () => {
       this.windows.delete(controller);
@@ -189,10 +192,11 @@ export class WindowManager {
     else if (action.type === 'new-tab' || action.type === 'new-window') this.open(profile);
   }
 
-  /** Sáng/tối là cài đặt của cả ứng dụng trong Electron, nên theo hồ sơ của cửa sổ đang dùng. */
-  private applyTheme(profile: ProfileContext): void {
+  /** Sáng/tối và DNS là cài đặt của cả ứng dụng trong Electron, nên theo hồ sơ của cửa sổ đang dùng. */
+  private applyShared(profile: ProfileContext): void {
     const theme = profile.prefs.get('appearance.theme');
     if (nativeTheme.themeSource !== theme) nativeTheme.themeSource = theme;
+    this.dns.setMode(profile.prefs.get('privacy.secureDns'));
   }
 
   private show(controller: BrowserWindowController): void {

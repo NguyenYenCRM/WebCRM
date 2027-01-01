@@ -16,6 +16,8 @@ export interface TabError {
   kind: 'network' | 'certificate' | 'crashed' | 'blocked';
   /** Lý do bị chặn, khi kind là 'blocked'. */
   category?: SafetyCategory;
+  /** Đang kiểm tra xem mạng có chặn DNS không, hoặc đã mở lại bằng DNS bảo mật mà vẫn lỗi. */
+  dns?: 'checking' | 'tried';
 }
 
 export interface TabState {

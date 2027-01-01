@@ -69,6 +69,14 @@ Electron bỏ macOS 10.15 từ bản 33, macOS 11 từ bản 38 và macOS 12 t�
 - Trang bị chặn không được tải. Trang cảnh báo do giao diện vẽ, trang đang xem còn nguyên bên dưới. Trang nguy hiểm có nút vẫn mở (nhớ tới khi tắt ứng dụng); hai loại kia chỉ mở được qua Cài đặt.
 - `.github/workflows/blocklist.yml` tạo lại danh sách mỗi ngày vào nhánh `danh-sach-chan`. Bản máy tính hỏi bản mới mỗi 6 giờ, điện thoại hỏi khi danh sách quá 3 ngày. File hỏng, thiếu hoặc cũ hơn thì bị bỏ qua. Lịch của GitHub chỉ chạy khi file này nằm ở nhánh mặc định.
 
+## Mở trang bị chặn DNS
+
+- Khi trang chính không mở được, `Tab` hỏi `electron/main/secure-dns.ts`. Nếu lỗi có thể do DNS, WebCRM so địa chỉ hệ điều hành trả về với câu trả lời của Cloudflare và Google qua HTTPS. Mạng giấu hoặc trả sai địa chỉ thì ứng dụng chuyển sang DNS bảo mật tới khi tắt, rồi mở lại trang, mỗi lần mở chỉ thử một lần.
+- Dùng chế độ "secure" của Chromium. Chế độ "automatic" không dùng được ngay sau khi bật: thử trên Electron 45, gần 2 giây sau vẫn chưa hỏi máy chủ nào.
+- Tên chỉ mạng nội bộ biết thì chuyển ngược về DNS của mạng. Tên không có dấu chấm, `.local`, `.lan`… và địa chỉ IP không được gửi ra ngoài để hỏi.
+- Electron chỉ có một bộ phân giải tên cho cả ứng dụng, nên lựa chọn đi theo hồ sơ của cửa sổ đang dùng, giống sáng/tối.
+- Chặn trang xấu chạy trước bước này, nên trang trong danh sách chặn không được mở lại.
+
 ## Tải video và MP3
 
 `electron/main/media/`:

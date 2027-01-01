@@ -1,4 +1,4 @@
-import { RotateCw, ShieldAlert, TriangleAlert, WifiOff } from 'lucide-react';
+import { LoaderCircle, RotateCw, ShieldAlert, TriangleAlert, WifiOff } from 'lucide-react';
 import type { TabError } from '../../../shared/types';
 import { BlockedPanel } from './BlockedPanel';
 
@@ -14,6 +14,17 @@ const MESSAGES: Record<number, string> = {
 
 export function ErrorPanel({ error }: { error: TabError }) {
   if (error.category) return <BlockedPanel url={error.url} category={error.category} />;
+  if (error.dns === 'checking') {
+    return (
+      <section role="status" className="grid h-full place-items-center bg-white p-8 text-slate-800 dark:bg-slate-900 dark:text-slate-100">
+        <div className="max-w-md">
+          <LoaderCircle className="size-10 animate-spin text-blue-600 dark:text-blue-400" aria-hidden />
+          <h1 className="mt-4 text-xl font-semibold">Đang thử cách khác</h1>
+          <p className="mt-2 text-slate-600 dark:text-slate-300">Trang chưa mở được. WebCRM đang kiểm tra xem mạng có chặn trang này không.</p>
+        </div>
+      </section>
+    );
+  }
   const [Icon, title, text] =
     error.kind === 'certificate'
       ? [ShieldAlert, 'Kết nối không an toàn', 'Chứng chỉ bảo mật của trang này không hợp lệ, nên WebCRM đã dừng kết nối để bảo vệ bạn.'] as const
@@ -26,6 +37,7 @@ export function ErrorPanel({ error }: { error: TabError }) {
         <Icon className="size-10 text-blue-600 dark:text-blue-400" aria-hidden />
         <h1 className="mt-4 text-xl font-semibold">{title}</h1>
         <p className="mt-2 text-slate-600 dark:text-slate-300">{text}</p>
+        {error.dns === 'tried' && <p className="mt-2 text-slate-600 dark:text-slate-300">WebCRM đã thử DNS bảo mật nhưng vẫn không mở được. Trang có thể đang hỏng, hoặc mạng chặn theo cách mà chỉ VPN mới vượt qua được.</p>}
         <p className="mt-3 text-sm break-all text-slate-500 dark:text-slate-400">{error.url}</p>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{error.description} ({error.code})</p>
         <button
