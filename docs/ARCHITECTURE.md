@@ -92,3 +92,11 @@ Giấy phép: các công cụ không nằm trong bộ cài hay kho mã. yt-dlp b
 - `assistant.ts` giữ cuộc trò chuyện của mỗi cửa sổ trong bộ nhớ. Đổi dịch vụ thì bắt đầu lại, để nội dung đã gửi cho dịch vụ này không tự sang dịch vụ khác.
 
 Nội dung trang là lời của người lạ và có thể gài yêu cầu cho AI. Vì vậy trợ lý không có công cụ nào để hành động, và câu trả lời chỉ được vẽ thành chữ: không nạp hình, không có liên kết bấm được.
+
+## Dịch trang web
+
+- Bộ dịch là Bergamot, nhân của chức năng dịch trong Firefox: gói npm `@browsermt/bergamot-translator` 0.4.9 (WebAssembly, MPL-2.0, mã nguồn ở github.com/browsermt/bergamot-translator). Các bộ ngôn ngữ do Mozilla công bố, tải từ kho công khai của họ (`electron/main/translate/registry.ts`), mô hình được kiểm tra SHA-256. Cặp không có bộ dịch thẳng thì đi qua tiếng Anh.
+- `electron/translate/engine.ts` chạy trong `utilityProcess` riêng, tự tắt sau 2 phút không dùng. Nó sập hoặc treo thì `engine-client.ts` mở lại và thử từng đoạn.
+- `page-script.ts` chạy trong trang ở một "thế giới" tách riêng, website không thấy. Nó gom chữ theo câu, thay chữ và xếp lại chính các thẻ cũ thay vì tạo thẻ mới, để nút và liên kết còn hoạt động. Phần đang nhìn thấy được dịch trước; tab ẩn thì tạm dừng.
+- `detect.ts` nhận ra ngôn ngữ bằng chữ trên trang (`eld`, Apache-2.0), vì nhiều trang khai sai `lang`. Trang có `notranslate` thì không hỏi, nhưng nút trong thanh địa chỉ vẫn dịch được.
+- Nội dung trang không rời khỏi máy; mạng chỉ dùng để tải bộ ngôn ngữ, không cookie.

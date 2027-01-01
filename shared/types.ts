@@ -5,6 +5,7 @@ import type { SafetyCategory } from './safety';
 import type { PermissionPrompt, ProfileInfo } from './privacy';
 import type { MediaState } from './media';
 import type { Preferences } from './settings';
+import type { TranslationState } from './translate';
 import type { UpdateState } from './update-api';
 
 export type Platform = 'darwin' | 'win32' | 'linux';
@@ -71,6 +72,8 @@ export interface WindowState {
   /** Các file đang tải: số lượng và phần đã xong (0..1, null khi chưa biết). */
   downloading: { count: number; progress: number | null };
   media: MediaState;
+  /** Việc dịch trang của tab đang mở. */
+  translation: TranslationState;
   extensions: ExtensionsState;
 }
 

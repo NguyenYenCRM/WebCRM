@@ -13,6 +13,7 @@ import { TabStrip } from './components/tabs/TabStrip';
 import { Dialog } from './components/browser/Dialog';
 import { FindBar } from './components/navigation/FindBar';
 import { ProfileManager } from './components/profiles/ProfileManager';
+import { TranslateBar } from './components/translate/TranslateBar';
 import { Sidebar, SIDEBAR_REM } from './components/sidebar/Sidebar';
 import { NewTabPage } from './pages/NewTabPage';
 import { PrivatePage } from './pages/PrivatePage';
@@ -63,6 +64,7 @@ export function App() {
         {showBar && <BookmarksBar />}
         <FindBar />
         <PermissionBar />
+        <TranslateBar />
         <NoticeBar />
       </header>
       {/* Vùng này trong suốt; trang web nằm đè lên, trừ trang nội bộ và trang lỗi. */}

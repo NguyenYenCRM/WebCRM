@@ -82,6 +82,12 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Nút Trợ lý AI cạnh thanh địa chỉ, Ctrl/Cmd+Shift+A, hoặc menu: hỏi đáp, tóm tắt trang đang mở, hỏi về đoạn đã bôi đen (chuột phải). Chọn Gemini, ChatGPT, Claude hoặc Ollama và nhập khóa trong Cài đặt, Trợ lý AI. Cách làm ở `docs/ARCHITECTURE.md`; bài thử ở `tests/e2e/ai.mts`.
 - Mới thử với dịch vụ AI giả. Chưa có câu trả lời thật nào từ Gemini, OpenAI, Claude hay Ollama, vì môi trường thử không có khóa. Chưa đọc được file PDF và khung nhúng.
 
+**Dịch trang web** (máy tính; bản điện thoại chưa có)
+
+- Mở trang tiếng nước ngoài thì hiện thanh hỏi dịch sang tiếng Việt, có "Luôn dịch" và "Không hỏi nữa" cho từng ngôn ngữ. Chế độ tự dịch, ngôn ngữ đích và các bộ đã tải nằm ở Cài đặt, Chung, Dịch trang web. Cũng có ở menu và chuột phải.
+- Dịch từ 54 ngôn ngữ, ngay trên máy, miễn phí, không cần khóa. Lần đầu dùng một ngôn ngữ phải tải bộ của nó, khoảng 26 MB cho tiếng Anh, thêm 26 đến 50 MB cho mỗi tiếng khác.
+- Chưa dịch: khung nhúng (iframe), chữ trong hình, PDF, tên tab. Cách làm ở `docs/ARCHITECTURE.md`; kiểm thử ở `tests/e2e/translate.mts`.
+
 ## Kết quả kiểm thử (Linux, Electron 45.8.3)
 
 - Bộ cài `.exe`: cài, tạo lối tắt và gỡ đều được trong Wine (đã bỏ PowerShell giả của Wine). WebCRM không mở được trong Wine, và bản Electron gốc cũng vậy; trên Windows thật của GitHub thì cài và mở được.

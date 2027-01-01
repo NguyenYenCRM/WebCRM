@@ -9,11 +9,13 @@ import { registerNewsIpc } from './news';
 import { registerPrivacyIpc } from './privacy';
 import { registerSettingsIpc } from './settings';
 import { registerSyncIpc } from './sync';
+import { registerTranslateIpc } from './translate';
 import { registerUpdateIpc } from './update';
 import { suggest } from '../suggestions';
 import type { SyncManager } from '../sync-manager';
 import type { AiService } from '../ai/service';
 import type { MediaService } from '../media/media-service';
+import type { TranslateService } from '../translate/translate-service';
 import type { Updater } from '../updater';
 import type { WindowManager } from '../window-manager';
 import { asBoolean, asEngineInput, asInsets, asInteger, asOneOf, asString } from './validate';
@@ -31,7 +33,7 @@ function authorize(event: IpcMainInvokeEvent, windows: WindowManager): BrowserWi
   return controller;
 }
 
-export function registerIpc(windows: WindowManager, updater: Updater, sync: SyncManager, media: MediaService, ai: AiService): void {
+export function registerIpc(windows: WindowManager, updater: Updater, sync: SyncManager, media: MediaService, ai: AiService, translate: TranslateService): void {
   const handle: Handle = (channel, run) => {
     ipcMain.handle(channel, (event, ...args: unknown[]) => run(authorize(event, windows), ...args));
   };
@@ -45,6 +47,7 @@ export function registerIpc(windows: WindowManager, updater: Updater, sync: Sync
   registerUpdateIpc(handle, updater);
   registerMediaIpc(handle, media);
   registerAiIpc(handle, ai);
+  registerTranslateIpc(handle, translate);
   handle(CHANNELS.getState, (c) => c.state());
   handle(CHANNELS.command, (c, name) => c.command(asOneOf(name, COMMANDS)));
   handle(CHANNELS.tabCommand, (c, name, id) => c.tabCommand(asOneOf(name, TAB_COMMANDS), asString(id, ID_LENGTH)));
