@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { app, dialog, type BaseWindow, type Session } from 'electron';
 import type { HistoryRange } from '../../shared/library';
 import type { DataKind } from '../../shared/privacy';
+import type { ImportResult } from '../database/bookmark-html';
 import type { ProfileContext } from './data-port';
 
 const MAX_IMPORT_BYTES = 50_000_000;
@@ -39,7 +40,10 @@ export async function importBookmarks(window: BaseWindow, { store }: ProfileCont
   const file = filePaths[0];
   if (canceled || !file) return null;
   if ((await stat(file)).size > MAX_IMPORT_BYTES) throw new Error('File dấu trang quá lớn.');
-  const { bookmarks, folders, duplicates, unsupported } = store.importBookmarks(await readFile(file, 'utf8'));
+  return importSummary(store.importBookmarks(await readFile(file, 'utf8')));
+}
+
+export function importSummary({ bookmarks, folders, duplicates, unsupported }: ImportResult): string {
   const parts = [`Đã nhập ${bookmarks} dấu trang và ${folders} thư mục.`];
   if (duplicates) parts.push(`${duplicates} mục đã có sẵn.`);
   if (unsupported) parts.push(`${unsupported} mục có địa chỉ không dùng được.`);

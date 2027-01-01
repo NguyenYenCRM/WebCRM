@@ -12,7 +12,6 @@ const DIRECT: Record<string, SitePermission> = {
 };
 /** Không hỗ trợ: luôn từ chối, nhưng nói cho người dùng biết. */
 const REFUSED: Record<string, string> = {
-  'display-capture': 'Quay màn hình chưa được hỗ trợ.',
   openExternal: 'Đã chặn yêu cầu mở một ứng dụng khác.'
 };
 const MAX_PENDING_PER_TAB = 5;
@@ -76,7 +75,10 @@ export class PermissionManager {
 
   attach(session: Session, store: ProfileStore, prefs: PreferenceStore): void {
     session.setPermissionRequestHandler((contents, permission, callback, details) => {
-      if (HARMLESS.has(permission)) return callback(true);
+      // Chia sẻ màn hình: WebCRM hỏi và cho chọn màn hình ở tools/screen-share.ts, không có lựa chọn nhớ sẵn.
+      // Electron 32 báo yêu cầu này là 'media' không kèm camera hay micrô nào.
+      const screen = permission === 'display-capture' || (permission === 'media' && 'mediaTypes' in details && details.mediaTypes?.length === 0);
+      if (HARMLESS.has(permission) || screen) return callback(true);
       const wanted = toSitePermissions(permission, 'mediaTypes' in details ? details.mediaTypes : undefined);
       const origin = webOrigin(contents.getURL());
       const embedded = !details.isMainFrame && webOrigin(details.requestingUrl) !== origin;

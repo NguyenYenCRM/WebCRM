@@ -41,6 +41,11 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Bộ cài trả mã $($p.ExitCode)" }
           $app = Get-Item "$env:LOCALAPPDATA/Programs/*/WebCRM.exe"
           foreach ($f in $setup, $app) { "$($f.Name): $($f.VersionInfo.CompanyName) | $($f.VersionInfo.LegalCopyright)"; if ($f.VersionInfo.CompanyName -ne (Get-Content package.json -Raw -Encoding utf8 | ConvertFrom-Json).author) { throw 'Sai tên tác giả' } }
+          # Windows chỉ liệt kê WebCRM trong Ứng dụng mặc định khi có các khóa này (build/installer.nsh).
+          $caps = (Get-ItemProperty 'HKCU:/Software/RegisteredApplications').WebCRM
+          $class = (Get-ItemProperty "HKCU:/$caps/URLAssociations").https
+          $open = (Get-ItemProperty "HKCU:/Software/Classes/$class/shell/open/command").'(default)'
+          if ($open -ne "`"$($app.FullName)`" `"%1`"") { throw "Sai lệnh mở liên kết: $open" }
           node tests/e2e/installed.mjs $app.FullName
           exit $LASTEXITCODE
       - name: Cài và mở thử trên Ubuntu
@@ -92,6 +97,7 @@ jobs:
           ditto "$RUNNER_TEMP/dmg/WebCRM.app" /Applications/WebCRM.app
           hdiutil detach "$RUNNER_TEMP/dmg"
           codesign --verify --deep --strict /Applications/WebCRM.app
+          plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes json -o - /Applications/WebCRM.app/Contents/Info.plist | grep -q '"https"'
           node tests/e2e/installed.mjs /Applications/WebCRM.app/Contents/MacOS/WebCRM
       - uses: actions/upload-artifact@v7
         if: always()
@@ -141,6 +147,8 @@ jobs:
       - run: node tests/e2e/safety.mts
         if: '!cancelled()'
       - run: node tests/e2e/translate.mts
+        if: '!cancelled()'
+      - run: node tests/e2e/extras.mts
         if: '!cancelled()'
   dien-thoai:
     if: github.event_name == 'workflow_dispatch'

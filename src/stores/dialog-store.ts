@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type DialogName = 'open-profiles' | 'open-clear-data';
+export type DialogName = 'open-profiles' | 'open-clear-data' | 'search-tabs' | `edit-group:${string}`;
 
 export const useDialogStore = create<{ dialog: DialogName | null }>(() => ({ dialog: null }));
 export const openDialog = (dialog: DialogName): void => useDialogStore.setState({ dialog });

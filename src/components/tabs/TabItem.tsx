@@ -1,4 +1,4 @@
-import { Globe, LoaderCircle, Volume2, VolumeX, X } from 'lucide-react';
+import { Globe, LoaderCircle, Moon, Volume2, VolumeX, X } from 'lucide-react';
 import type { PointerEvent } from 'react';
 import type { TabState } from '../../../shared/types';
 
@@ -6,10 +6,12 @@ interface Props {
   tab: TabState;
   active: boolean;
   dragging: boolean;
+  /** Vạch màu của nhóm, hoặc rỗng. */
+  groupLine: string;
   onPointerDown: (event: PointerEvent<HTMLDivElement>, tab: TabState) => void;
 }
 
-export function TabItem({ tab, active, dragging, onPointerDown }: Props) {
+export function TabItem({ tab, active, dragging, groupLine, onPointerDown }: Props) {
   const { tabCommand } = window.webcrm;
   const icon = tab.loading
     ? <LoaderCircle className="size-4 shrink-0 animate-spin text-blue-600 dark:text-blue-400" aria-label="Đang tải" />
@@ -26,7 +28,8 @@ export function TabItem({ tab, active, dragging, onPointerDown }: Props) {
       aria-selected={active}
       aria-label={tab.title}
       tabIndex={active ? 0 : -1}
-      title={tab.title}
+      title={tab.asleep ? `${tab.title}\nĐang ngủ, bấm để tải lại` : tab.title}
+      data-after-tab={tab.id}
       onPointerDown={(e) => onPointerDown(e, tab)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') void tabCommand('activate', tab.id);
@@ -44,11 +47,13 @@ export function TabItem({ tab, active, dragging, onPointerDown }: Props) {
         active
           ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
           : 'text-slate-700 hover:bg-white/50 dark:text-slate-300 dark:hover:bg-white/5',
-        dragging ? 'opacity-70' : ''
+        groupLine ? `border-b-2 ${groupLine}` : '',
+        dragging ? 'opacity-70' : tab.asleep && !active ? 'opacity-75' : ''
       ].join(' ')}
     >
       {tab.pinned && (tab.audible || tab.muted) && !tab.loading ? null : icon}
       {!tab.pinned && <span className="min-w-0 flex-1 truncate">{tab.title}</span>}
+      {tab.asleep && !tab.pinned && <Moon className="size-3 shrink-0" aria-label="Đang ngủ" />}
       {(tab.audible || tab.muted) && (
         <button
           type="button"

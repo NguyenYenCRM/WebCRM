@@ -7,6 +7,7 @@ import type { PrivacyApi } from './privacy';
 import type { SettingsApi } from './settings-api';
 import type { SyncApi } from './sync/api';
 import type { TranslateApi } from './translate';
+import type { ToolsApi } from './tools';
 import type { UpdateApi } from './update-api';
 import type { ContentInsets, Platform, SearchEngineList, Suggestion, WindowState } from './types';
 
@@ -15,7 +16,8 @@ export const COMMANDS = [
   'ui-ready',
   'new-tab', 'new-window', 'new-private-window', 'restore-tab', 'back', 'forward', 'reload', 'stop', 'home',
   'minimize', 'toggle-maximize', 'close-window', 'show-main-menu', 'focus-page', 'toggle-bookmarks-bar',
-  'open-settings', 'zoom-in', 'zoom-out', 'zoom-reset', 'print', 'save-pdf', 'open-pdf', 'view-source', 'toggle-dev-tools', 'toggle-fullscreen', 'open-anyway', 'leave-blocked'
+  'open-settings', 'zoom-in', 'zoom-out', 'zoom-reset', 'print', 'save-pdf', 'open-pdf', 'view-source', 'toggle-dev-tools', 'toggle-fullscreen', 'open-anyway', 'leave-blocked',
+  'toggle-reader', 'toggle-split', 'toggle-pip', 'screenshot-visible', 'screenshot-whole', 'screenshot-copy'
 ] as const;
 export type Command = (typeof COMMANDS)[number];
 
@@ -25,7 +27,8 @@ export type TabCommand = (typeof TAB_COMMANDS)[number];
 
 export type UiEvent =
   | 'focus-address' | 'reset-address' | 'edit-bookmark' | 'open-find' | 'find-next' | 'find-previous'
-  | 'open-profiles' | 'open-clear-data' | 'open-sync' | 'open-extensions'
+  | 'open-profiles' | 'open-clear-data' | 'open-sync' | 'open-extensions' | 'open-autofill'
+  | 'search-tabs' | `edit-group:${string}`
   | 'panel-bookmarks' | 'panel-history' | 'panel-downloads' | 'panel-ai' | 'show-ai'
   | `edit-node:${BookmarkNode['type']}:${number}`;
 
@@ -56,7 +59,7 @@ export interface EngineInput {
 }
 
 /** API duy nhất mà giao diện điều khiển nhìn thấy. Trang web KHÔNG có API này. */
-export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi, SyncApi, MediaApi, ExtensionsApi, AiApi, TranslateApi {
+export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi, SyncApi, MediaApi, ExtensionsApi, AiApi, TranslateApi, ToolsApi {
   platform: Platform;
   getState(): Promise<WindowState>;
   command(name: Command): Promise<void>;

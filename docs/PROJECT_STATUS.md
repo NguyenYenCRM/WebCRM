@@ -79,7 +79,7 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 
 **Chưa phát hành: trợ lý AI** (máy tính; bản điện thoại chưa có)
 
-- Nút Trợ lý AI cạnh thanh địa chỉ, Ctrl/Cmd+Shift+A, hoặc menu: hỏi đáp, tóm tắt trang đang mở, hỏi về đoạn đã bôi đen (chuột phải). Chọn Gemini, ChatGPT, Claude hoặc Ollama và nhập khóa trong Cài đặt, Trợ lý AI. Cách làm ở `docs/ARCHITECTURE.md`; bài thử ở `tests/e2e/ai.mts`.
+- Nút Trợ lý AI cạnh thanh địa chỉ, Ctrl/Cmd+Shift+Y, hoặc menu: hỏi đáp, tóm tắt trang đang mở, hỏi về đoạn đã bôi đen (chuột phải). Chọn Gemini, ChatGPT, Claude hoặc Ollama và nhập khóa trong Cài đặt, Trợ lý AI. Cách làm ở `docs/ARCHITECTURE.md`; bài thử ở `tests/e2e/ai.mts`.
 - Mới thử với dịch vụ AI giả. Chưa có câu trả lời thật nào từ Gemini, OpenAI, Claude hay Ollama, vì môi trường thử không có khóa. Chưa đọc được file PDF và khung nhúng.
 
 **Dịch trang web** (máy tính; bản điện thoại chưa có)
@@ -87,6 +87,14 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Mở trang tiếng nước ngoài thì hiện thanh hỏi dịch sang tiếng Việt, có "Luôn dịch" và "Không hỏi nữa" cho từng ngôn ngữ. Chế độ tự dịch, ngôn ngữ đích và các bộ đã tải nằm ở Cài đặt, Chung, Dịch trang web. Cũng có ở menu và chuột phải.
 - Dịch từ 54 ngôn ngữ, ngay trên máy, miễn phí, không cần khóa. Lần đầu dùng một ngôn ngữ phải tải bộ của nó, khoảng 26 MB cho tiếng Anh, thêm 26 đến 50 MB cho mỗi tiếng khác.
 - Chưa dịch: khung nhúng (iframe), chữ trong hình, PDF, tên tab. Cách làm ở `docs/ARCHITECTURE.md`; kiểm thử ở `tests/e2e/translate.mts`.
+
+**Bổ sung cho bằng Edge, Chrome, Cốc Cốc** (máy tính; điện thoại chưa có)
+
+- Nhóm tab (tên, màu, thu gọn, nhớ khi mở lại), tìm tab và tab vừa đóng (Ctrl/Cmd+Shift+A), chia đôi màn hình, tab lâu không xem tự ngủ. Mã ở `electron/main/tab-manager.ts`, `electron/main/tools/tab-sleeper.ts`, `src/components/tabs/`, `src/components/browser/SplitView.tsx`.
+- Chế độ đọc (F9, Mac: Cmd+Option+R) và đọc to bằng giọng của hệ điều hành; chụp ảnh phần đang xem hoặc cả trang (Ctrl/Cmd+Shift+S); đưa video ra cửa sổ nổi; chia sẻ màn hình khi họp; đăng nhập website kiểu hộp thoại HTTP. Mã ở `electron/main/tools/`, `src/components/{reader,tools}/`.
+- Cài đặt: ô tìm kiếm, thông tin điền sẵn (địa chỉ, liên lạc), lấy dấu trang từ Cốc Cốc, Chrome, Edge, Brave, Chromium, trình duyệt mặc định, tăng tốc đồ họa, đặt lại cài đặt.
+- Cố ý chưa làm: lưu thẻ thanh toán, vì cần cách bảo vệ riêng.
+- Chưa kiểm chứng: đặt làm trình duyệt mặc định trên Windows và Mac thật, giọng đọc tiếng Việt thật, chia sẻ màn hình trên Mac (phải cấp quyền ghi màn hình), chia sẻ tiếng của máy trên Windows.
 
 ## Kết quả kiểm thử (Linux, Electron 45.8.3)
 
@@ -125,14 +133,11 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Sáng/tối là cài đặt chung của Electron, nên khi mở cùng lúc hai hồ sơ có lựa chọn khác nhau, cả ứng dụng theo cửa sổ đang dùng.
 - "Yêu cầu không theo dõi" được gửi qua HTTP; mã trong trang đọc `navigator.doNotTrack` sẽ không thấy.
 - Danh sách dữ liệu website chỉ gồm website có cookie. Dùng "Xóa dữ liệu duyệt web" để xóa cả các website còn lại.
-- Chưa có nhóm tab.
 - Bảng lịch sử hiện tối đa 1.000 mục, các mục cũ hơn tìm bằng ô tìm kiếm.
 - Tải nối tiếp sau khi mở lại cần máy chủ hỗ trợ; nếu không thì tải lại từ đầu.
 - Website kiểm tra `Notification.permission` thấy "denied" cho tới khi được cho phép, vì Electron chỉ cho trả lời có hoặc không. Website nào không gọi lời hỏi vì thế thì bật Thông báo ở biểu tượng đầu thanh địa chỉ.
-- Quay màn hình (chia sẻ màn hình khi họp) chưa được hỗ trợ.
 - Xóa cookie và bộ nhớ đệm luôn xóa toàn bộ, không theo khoảng thời gian.
 - Thư mục của hồ sơ đã xóa được dọn trống ngay, phần còn lại bị xóa ở lần mở ứng dụng kế tiếp.
-- Website đòi đăng nhập kiểu hộp thoại HTTP chưa được hỗ trợ.
 - Đóng cửa sổ có nhiều tab mà chọn "Ở lại" ở một trang: các tab khác vẫn đóng, lấy lại bằng Ctrl/Cmd+Shift+T.
 
 ## Tiếp theo
