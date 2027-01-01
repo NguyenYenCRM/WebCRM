@@ -1,6 +1,7 @@
 /** Kênh IPC và API của việc đồng bộ. Preload nạp file này nên nó không được kéo theo thư viện nào. */
 export const SYNC_CHANNELS = {
   state: 'webcrm:sync-state', signIn: 'webcrm:sync-sign-in', signUp: 'webcrm:sync-sign-up',
+  mailReady: 'webcrm:sync-mail-ready', sendCode: 'webcrm:sync-send-code', signInWithCode: 'webcrm:sync-sign-in-code',
   signOut: 'webcrm:sync-sign-out', now: 'webcrm:sync-now', setServer: 'webcrm:sync-set-server'
 } as const;
 
@@ -22,8 +23,13 @@ export interface SyncApi {
   sync: {
     state(): Promise<SyncState>;
     signIn(email: string, password: string): Promise<SignInResult>;
-    /** `confirm`: phải bấm liên kết trong thư rồi mới đăng nhập được. */
+    /** `confirm`: máy chủ đã gửi mã xác nhận tới email; gọi signInWithCode với mã đó. */
     signUp(email: string, password: string): Promise<SignInResult | 'confirm'>;
+    /** Máy chủ gửi được thư, nên đăng nhập bằng mã được. Không hỏi được máy chủ thì là false. */
+    mailReady(): Promise<boolean>;
+    /** Gửi mã tới email. Email chưa có tài khoản thì tài khoản được tạo khi mã đúng. */
+    sendCode(email: string): Promise<void>;
+    signInWithCode(email: string, code: string): Promise<SignInResult>;
     signOut(): Promise<void>;
     now(): Promise<void>;
     /** Địa chỉ rỗng để gỡ máy chủ. */

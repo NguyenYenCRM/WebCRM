@@ -1,6 +1,7 @@
 /**
  * Đăng nhập email và đồng bộ dấu trang giữa hai máy (hai thư mục dữ liệu). Chạy cùng cách với run.mts.
- * Mặc định dùng máy chủ giả. Đặt WEBCRM_SYNC_URL và WEBCRM_SYNC_KEY để chạy với một Supabase thật dùng riêng cho việc thử.
+ * Mặc định dùng máy chủ giả. Đặt WEBCRM_SYNC_URL và WEBCRM_SYNC_KEY để chạy với một Supabase thật dùng riêng cho việc thử;
+ * thêm WEBCRM_SYNC_MAILBOX (địa chỉ trả về mã mới nhất của ?to=) thì thử cả phần gửi mã.
  */
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, existsSync, writeFileSync } from 'node:fs';
@@ -27,6 +28,8 @@ function makeApp(syncServer: { url: string; key: string }): string {
   return root;
 }
 const EMAIL = `thu-${Date.now()}@example.com`;
+/** Ô mật khẩu, khi đăng nhập và khi tạo tài khoản. */
+const SECRET = /^(Mật khẩu WebCRM|Đặt mật khẩu cho WebCRM)$/;
 const PASSWORD = 'mat-khau-de-thu-123';
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_proxy$/i.test(k))) as Record<string, string>;
 
@@ -91,7 +94,7 @@ class Machine {
   }
   async signIn(email = EMAIL, password = PASSWORD): Promise<void> {
     await this.ui.getByLabel('Email').fill(email);
-    await this.ui.getByLabel('Mật khẩu', { exact: true }).fill(password);
+    await this.ui.getByLabel(SECRET).fill(password);
     await this.ui.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   }
   add = (title: string) => this.ui.evaluate(async (t) => {
@@ -118,41 +121,55 @@ async function test(name: string, run: () => Promise<void>): Promise<void> {
   }
 }
 
+/** Mã trong thư: của máy chủ giả, hoặc do hộp thư thử ở WEBCRM_SYNC_MAILBOX trả về. */
+const codeFor = (email: string): Promise<string> => until('thư có mã', async () =>
+  fake ? fake.codes.get(email) : (await fetch(`${process.env['WEBCRM_SYNC_MAILBOX']}/?to=${email}`)).text());
+/** Máy chủ thật có hộp thư thử thì bật "Confirm email", nên tạo tài khoản xong phải nhập mã. */
+async function enterCode(ui: Page, email: string): Promise<void> {
+  if (fake || !process.env['WEBCRM_SYNC_MAILBOX']) return;
+  await ui.getByLabel('Mã trong email').fill(await codeFor(email));
+  await ui.getByRole('button', { name: 'Xác nhận' }).click();
+}
+
 const [a, b] = await Promise.all([new Machine('may-a').start(), new Machine('may-b').start()]);
 
 await test('chưa có máy chủ: chỉ hỏi máy chủ, từ chối khóa bí mật', async () => {
   await a.open();
   await a.ui.getByLabel('Địa chỉ dự án').waitFor();
-  assert.equal(await a.ui.getByLabel('Mật khẩu', { exact: true }).count(), 0);
+  assert.equal(await a.ui.getByLabel(SECRET).count(), 0);
   await a.setServer(URL_, 'sb_secret_abcdefghijklmnop');
   await a.says(/Đây là khóa bí mật/);
   await a.setServer();
-  await a.ui.getByLabel('Mật khẩu', { exact: true }).waitFor();
+  await a.ui.getByLabel(SECRET).waitFor();
 });
 await test('bấm con mắt thì thấy mật khẩu, bấm lại thì ẩn', async () => {
-  const field = a.ui.getByLabel('Mật khẩu', { exact: true });
+  const field = a.ui.getByLabel(SECRET);
   const eye = a.ui.getByRole('button', { name: 'Hiện mật khẩu' });
   await field.fill('Mật khẩu 1');
   assert.equal(await field.getAttribute('type'), 'password');
   await eye.click();
   assert.equal(await field.getAttribute('type'), 'text');
   assert.equal(await field.inputValue(), 'Mật khẩu 1');
+  await a.says(/tắt bộ gõ tiếng Việt/);
   if (process.env['WEBCRM_SHOTS']) await a.ui.screenshot({ path: `${process.env['WEBCRM_SHOTS']}/mat-khau.png` });
   await eye.click();
   assert.equal(await field.getAttribute('type'), 'password');
 });
 await test('sai mật khẩu thì báo rõ', async () => {
   await a.signIn();
-  await a.says('Email hoặc mật khẩu không đúng.');
+  await a.says(/email này chưa có tài khoản WebCRM/);
+  await a.ui.screenshot({ path: join(SHOTS, '43-sai-mat-khau.png') });
+  if (fake) assert.equal(await a.ui.getByRole('button', { name: /Gửi mã qua email/ }).count(), 0, 'máy chủ chưa gửi được thư');
 });
 await test('tạo tài khoản trên máy A, dấu trang có sẵn được gửi đi', async () => {
   await a.add('tuoitre');
   await a.add('vaticannews');
   await a.ui.getByRole('button', { name: 'Tạo tài khoản mới' }).click();
-  await a.ui.getByLabel('Email').fill(EMAIL);
-  await a.ui.getByLabel('Mật khẩu', { exact: true }).fill(PASSWORD);
+  // Email và mật khẩu đã gõ ở lần đăng nhập hỏng vẫn còn.
+  assert.deepEqual([await a.ui.getByLabel('Email').inputValue(), await a.ui.getByLabel(SECRET).inputValue()], [EMAIL, PASSWORD]);
   await a.ui.screenshot({ path: join(SHOTS, '40-tao-tai-khoan.png') });
   await a.ui.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+  await enterCode(a.ui, EMAIL);
   await a.says(/Đã đồng bộ lúc/);
   await a.says(EMAIL);
 });
@@ -196,7 +213,7 @@ await test('cửa sổ riêng tư không đăng nhập được; lịch sử và
   await hidden.evaluate(() => window.webcrm.command('close-window')).catch(() => undefined);
   if (!fake) return;
   const paths = new Set(fake.requests.map((r) => r.path.split('?')[0]));
-  assert.deepEqual([...paths].sort(), ['/auth/v1/signup', '/auth/v1/token', '/rest/v1/rpc/webcrm_push', '/rest/v1/webcrm_bookmarks']);
+  assert.deepEqual([...paths].sort(), ['/auth/v1/settings', '/auth/v1/signup', '/auth/v1/token', '/rest/v1/rpc/webcrm_push', '/rest/v1/webcrm_bookmarks']);
   assert.ok(fake.requests.filter((r) => r.path.startsWith('/rest')).every((r) => !r.body.includes(PASSWORD) && !r.headers['cookie']));
 });
 if (fake) {
@@ -244,14 +261,15 @@ await test('đăng xuất rồi người khác đăng nhập: có hồ sơ riên
   assert.ok(mine.length >= 3, 'dấu trang còn trên máy');
   await b.answer(0);
   await b.ui.getByLabel('Email').fill(`khac-${EMAIL}`);
-  await b.ui.getByLabel('Mật khẩu', { exact: true }).fill(PASSWORD);
+  await b.ui.getByLabel(SECRET).fill(PASSWORD);
   await b.ui.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+  await enterCode(b.ui, `khac-${EMAIL}`);
   const other = await b.other();
   assert.deepEqual(await barOf(other), []);
   assert.deepEqual(await b.asked(), [], 'không hỏi gộp');
   assert.deepEqual([(await b.state()).email, await b.titles()], [null, mine]);
   await b.says(/trong cửa sổ riêng/);
-  assert.equal(await b.ui.getByLabel('Mật khẩu', { exact: true }).inputValue(), '', 'không để lại mật khẩu trong ô');
+  assert.equal(await b.ui.getByLabel(SECRET).inputValue(), '', 'không để lại mật khẩu trong ô');
   await other.evaluate(async () => {
     const [bar] = await window.webcrm.bookmarks.tree();
     await window.webcrm.bookmarks.addPage({ url: 'https://nguoi-khac.example/', title: 'nguoi-khac' }, bar!.id);
@@ -294,6 +312,46 @@ await test('máy đang có dấu trang chưa thuộc ai: hỏi là của ai; c�
   assert.deepEqual([(await d.state()).email, await d.titles()], [null, ['cua-chu-may']]);
   await d.app.close();
 });
+if (fake || process.env['WEBCRM_SYNC_MAILBOX']) {
+  const email = `ma-${EMAIL}`;
+  const e = await new Machine('may-e', makeApp({ url: URL_, key: KEY })).start();
+  const byCode = e.ui.getByRole('button', { name: /Gửi mã qua email/ });
+  const code = e.ui.getByLabel('Mã trong email');
+  const confirm = e.ui.getByRole('button', { name: 'Xác nhận' });
+  await test('máy chủ gửi được thư: vào bằng mã, không cần mật khẩu, kể cả khi chưa có tài khoản; mã sai thì báo rõ', async () => {
+    if (fake) fake.mail = true;
+    await e.open();
+    await byCode.waitFor();
+    await e.ui.screenshot({ path: join(SHOTS, '44-dang-nhap-bang-ma.png') });
+    await byCode.click();
+    assert.equal(await code.count(), 0, 'chưa có email thì chưa gửi');
+    await e.ui.getByLabel('Email').fill(email);
+    await byCode.click();
+    await e.says(new RegExp(`đã gửi mã tới ${email}`));
+    await code.fill('000000');
+    await confirm.click();
+    await e.says(/Mã không đúng hoặc đã hết hạn/);
+    await e.ui.screenshot({ path: join(SHOTS, '45-nhap-ma.png') });
+    await code.fill(` ${await codeFor(email)} `);
+    await confirm.click();
+    await e.says(/Đã đồng bộ lúc/);
+    assert.equal((await e.state()).email, email);
+  });
+  await test('đăng xuất rồi tạo lại cùng email: báo đã có tài khoản; tạo tài khoản mới thì nhập mã là xong', async () => {
+    await e.ui.getByRole('button', { name: 'Đăng xuất' }).click();
+    await e.ui.getByRole('button', { name: 'Tạo tài khoản mới' }).click();
+    await e.ui.getByLabel('Email').fill(email);
+    await e.ui.getByLabel(SECRET).fill(PASSWORD);
+    await e.ui.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+    await e.says(/đã có tài khoản WebCRM/);
+    await e.ui.getByLabel('Email').fill(`moi-${email}`);
+    await e.ui.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+    await code.fill(await codeFor(`moi-${email}`));
+    await confirm.click();
+    await e.says(/trong cửa sổ riêng/);
+  });
+  await e.app.close();
+}
 fake?.close();
 console.log(`${passed} đạt, ${failed} lỗi`);
 process.exit(failed ? 1 : 0);

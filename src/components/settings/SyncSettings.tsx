@@ -1,6 +1,6 @@
 import { Eye, EyeOff } from 'lucide-react';
-import { useId, useState, type FormEvent } from 'react';
-import type { SyncState } from '../../../shared/sync/api';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import type { SignInResult, SyncState } from '../../../shared/sync/api';
 import { useLibrary } from '../../hooks/useLibrary';
 import { useBrowserStore } from '../../stores/browser-store';
 import { errorText } from '../../utils/errors';
@@ -54,45 +54,79 @@ function Account({ state }: { state: SyncState }) {
 
 function SignIn({ expired }: { expired: string | null }) {
   const [creating, setCreating] = useState(false);
+  const [mailReady, setMailReady] = useState(false);
+  /** Email vừa được gửi mã; null là đang ở bước nhập email và mật khẩu. */
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(expired);
   const [notice, setNotice] = useState('');
-  const submit = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const email = String(data.get('email'));
-    const password = String(data.get('password'));
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => void window.webcrm.sync.mailReady().then(setMailReady), []);
+
+  const run = (email: string, action: () => Promise<SignInResult | 'confirm'>): void => {
     setBusy(true);
     setError(null);
     setNotice('');
-    const { signIn, signUp } = window.webcrm.sync;
-    void (creating ? signUp(email, password) : signIn(email, password))
+    void action()
       .then((result) => {
-        if (result === 'elsewhere') {
-          form.reset();
-          setNotice(`Đã mở ${email} trong cửa sổ riêng. Dấu trang ở cửa sổ này không đổi.`);
-        }
-        if (result !== 'confirm') return;
-        setCreating(false);
-        setNotice(`Đã gửi thư tới ${email}. Hãy bấm liên kết trong thư rồi đăng nhập ở đây.`);
+        if (result === 'confirm') return setSentTo(email);
+        if (result !== 'elsewhere') return;
+        setSentTo(null);
+        form.current?.reset();
+        setNotice(`Đã mở ${email} trong cửa sổ riêng. Dấu trang ở cửa sổ này không đổi.`);
       })
       .catch((reason: unknown) => setError(errorText(reason)))
       .finally(() => setBusy(false));
   };
+  const sendCode = (email: string): void => run(email, () => window.webcrm.sync.sendCode(email).then(() => 'confirm'));
+  const submit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const { signIn, signUp, signInWithCode } = window.webcrm.sync;
+    if (sentTo !== null) return run(sentTo, () => signInWithCode(sentTo, String(data.get('code'))));
+    const email = String(data.get('email')).trim();
+    const password = String(data.get('password'));
+    run(email, () => (creating ? signUp(email, password) : signIn(email, password)));
+  };
+  const messages = (
+    <>
+      {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {notice && <p role="status" className="text-sm">{notice}</p>}
+    </>
+  );
+  if (sentTo !== null) {
+    return (
+      <Card title="Nhập mã trong email" note={`WebCRM đã gửi mã tới ${sentTo}. Nếu không thấy, hãy xem cả mục thư rác.`}>
+        <form key="code" ref={form} onSubmit={submit} className="space-y-3 py-3">
+          <Field name="code" label="Mã trong email" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={40} autoFocus />
+          {messages}
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className={PRIMARY} disabled={busy}>{busy ? 'Đang kết nối…' : 'Xác nhận'}</button>
+            <button type="button" className={BUTTON} disabled={busy} onClick={() => sendCode(sentTo)}>Gửi mã khác</button>
+            <button type="button" className={BUTTON} disabled={busy} onClick={() => { setSentTo(null); setError(null); }}>Quay lại</button>
+          </div>
+        </form>
+      </Card>
+    );
+  }
   return (
-    <Card title={creating ? 'Tạo tài khoản' : 'Đăng nhập'} note="Dấu trang của tài khoản hiện ngay trên thanh dấu trang. Mỗi tài khoản có hồ sơ riêng, không thấy dữ liệu của nhau.">
-      <form onSubmit={submit} className="space-y-3 py-3">
+    <Card title={creating ? 'Tạo tài khoản WebCRM' : 'Đăng nhập tài khoản WebCRM'} note="Đây là tài khoản riêng của WebCRM, không phải tài khoản Gmail. Lần đầu dùng thì hãy tạo tài khoản. Mỗi tài khoản có hồ sơ riêng, không thấy dữ liệu của nhau.">
+      <form key="password" ref={form} onSubmit={submit} className="space-y-3 py-3">
         <Field name="email" label="Email" type="email" autoComplete="username" maxLength={320} />
-        <Field name="password" label="Mật khẩu" type="password" autoComplete={creating ? 'new-password' : 'current-password'} minLength={creating ? 8 : 1} maxLength={72}
-          {...(creating ? { note: 'Ít nhất 8 ký tự. Hãy ghi lại, vì WebCRM chưa có nút lấy lại mật khẩu.' } : {})} />
-        {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
-        {notice && <p role="status" className="text-sm">{notice}</p>}
-        <div className="flex gap-2">
+        <Field name="password" label={creating ? 'Đặt mật khẩu cho WebCRM' : 'Mật khẩu WebCRM'} type="password" autoComplete={creating ? 'new-password' : 'current-password'} minLength={creating ? 8 : 1} maxLength={72}
+          {...(creating ? { note: `Ít nhất 8 ký tự.${mailReady ? '' : ' Hãy ghi lại, vì WebCRM chưa có nút lấy lại mật khẩu.'}` } : {})} />
+        {messages}
+        <div className="flex flex-wrap gap-2">
           <button type="submit" className={PRIMARY} disabled={busy}>{busy ? 'Đang kết nối…' : creating ? 'Tạo tài khoản' : 'Đăng nhập'}</button>
           <button type="button" className={BUTTON} disabled={busy} onClick={() => { setCreating(!creating); setError(null); setNotice(''); }}>
             {creating ? 'Tôi đã có tài khoản' : 'Tạo tài khoản mới'}
           </button>
+          {mailReady && (
+            <button type="button" className={BUTTON} disabled={busy} onClick={() => {
+              const input = form.current!.elements.namedItem('email') as HTMLInputElement;
+              if (input.reportValidity()) sendCode(input.value.trim());
+            }}>Gửi mã qua email, không cần mật khẩu</button>
+          )}
         </div>
       </form>
     </Card>
@@ -129,16 +163,18 @@ function Server({ url }: { url: string | null }) {
   );
 }
 
-function Field({ label, note, type, ...input }: { label: string; note?: string; name: string; type: string; autoComplete?: string; placeholder?: string; minLength?: number; maxLength: number }) {
+function Field({ label, note, type, ...input }: { label: string; note?: string; name: string; type: string; autoComplete?: string; autoFocus?: boolean; inputMode?: 'numeric'; placeholder?: string; minLength?: number; maxLength: number }) {
   const id = useId();
   const [visible, setVisible] = useState(false);
+  const [accented, setAccented] = useState(false);
   const secret = type === 'password';
   const Icon = visible ? EyeOff : Eye;
   return (
     <div>
       <label htmlFor={id} className="text-sm">{label}</label>
       <div className="relative mt-1">
-        <input id={id} required spellCheck={false} type={secret && visible ? 'text' : type} className={`${FIELD} ${secret ? 'pr-11' : ''}`} {...input} />
+        <input id={id} required spellCheck={false} type={secret && visible ? 'text' : type} className={`${FIELD} ${secret ? 'pr-11' : ''}`} {...input}
+          {...(secret ? { onInput: (e: FormEvent<HTMLInputElement>) => setAccented(/[^\x20-\x7e]|^ | $/.test(e.currentTarget.value)) } : {})} />
         {secret && (
           <button type="button" aria-label="Hiện mật khẩu" title={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={visible} onClick={() => setVisible(!visible)}
             className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-r-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100">
@@ -146,6 +182,7 @@ function Field({ label, note, type, ...input }: { label: string; note?: string; 
           </button>
         )}
       </div>
+      {accented && <p role="status" className="mt-1 text-xs text-amber-700 dark:text-amber-400">Mật khẩu đang có chữ có dấu, hoặc có dấu cách ở đầu hay cuối. Nếu không cố ý, hãy tắt bộ gõ tiếng Việt rồi gõ lại.</p>}
       {note && <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{note}</p>}
     </div>
   );

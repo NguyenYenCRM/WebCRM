@@ -34,6 +34,10 @@ export class FakeAccount {
 
 export interface FakeSupabase {
   url: string;
+  /** Gửi được thư: tài khoản mới phải nhập mã, và đăng nhập bằng mã được. */
+  mail: boolean;
+  /** Mã mới nhất đã "gửi" cho từng email. */
+  codes: Map<string, string>;
   requests: { method: string; path: string; headers: Record<string, unknown>; body: string }[];
   /** Mã trạng thái trả về cho mọi yêu cầu; 0 là hoạt động bình thường, -1 là ngắt kết nối. */
   fail: number;
@@ -44,19 +48,37 @@ export async function startFakeSupabase(): Promise<FakeSupabase> {
   const users = new Map<string, { id: string; password: string; account: FakeAccount }>();
   const access = new Map<string, string>();
   const refresh = new Map<string, string>();
-  const fake: FakeSupabase = { url: '', requests: [], fail: 0, close: () => { server.closeAllConnections(); server.close(); } };
+  const fake: FakeSupabase = { url: '', mail: false, codes: new Map(), requests: [], fail: 0, close: () => { server.closeAllConnections(); server.close(); } };
   const issue = (email: string): object => {
     const [a, r] = [`a.${randomUUID()}`, randomUUID()];
     access.set(a, email);
     refresh.set(r, email);
     return { access_token: a, refresh_token: r, expires_in: 3600, user: { id: users.get(email)!.id, email } };
   };
+  /** Tài khoản đang chờ nhập mã. */
+  const waiting = new Map<string, string>();
+  const send = (email: string): void => void fake.codes.set(email, String(Math.floor(100_000 + Math.random() * 900_000)));
+  const create = (email: string, password: string): void => void users.set(email, { id: randomUUID(), password, account: new FakeAccount() });
   const answer = (path: URL, headers: Record<string, unknown>, body: Record<string, unknown>): [number, unknown] => {
     if (headers['apikey'] !== FAKE_KEY) return [401, { message: 'Invalid API key' }];
     const email = String(body['email'] ?? '').toLowerCase();
     if (path.pathname === '/auth/v1/signup') {
+      if (users.has(email) && fake.mail) return [200, { id: randomUUID(), email, identities: [] }];
       if (users.has(email)) return [422, { code: 422, error_code: 'user_already_exists', msg: 'User already registered' }];
-      users.set(email, { id: randomUUID(), password: String(body['password']), account: new FakeAccount() });
+      if (fake.mail) {
+        waiting.set(email, String(body['password']));
+        send(email);
+        return [200, { id: randomUUID(), email, identities: [{ provider: 'email' }] }];
+      }
+      create(email, String(body['password']));
+      return [200, issue(email)];
+    }
+    if (path.pathname === '/auth/v1/settings') return [200, { external: { email: true }, mailer_autoconfirm: !fake.mail }];
+    if (path.pathname === '/auth/v1/otp') return send(email), [200, {}];
+    if (path.pathname === '/auth/v1/verify') {
+      if (!fake.codes.has(email) || fake.codes.get(email) !== body['token']) return [403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' }];
+      fake.codes.delete(email);
+      if (!users.has(email)) create(email, waiting.get(email) ?? randomUUID());
       return [200, issue(email)];
     }
     if (path.pathname === '/auth/v1/token') {
