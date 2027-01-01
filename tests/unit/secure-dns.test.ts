@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { isPublicAddress, looksBlocked, publicHost, SecureDns } from '../../electron/main/secure-dns';
+import { SecureDns } from '../../electron/main/secure-dns';
+import { isPublicAddress, looksBlocked, publicHost } from '../../shared/dns';
 
 const net = vi.hoisted(() => ({ system: [] as string[], secure: null as string[] | null, modes: [] as string[], asked: [] as string[] }));
 vi.mock('node:dns/promises', () => ({ lookup: async () => { if (net.system.length === 0) throw new Error('ENOTFOUND'); return net.system.map((address) => ({ address })); } }));
@@ -17,7 +18,7 @@ const PAGE = 'https://www.bbc.com/vietnamese';
 
 describe('nhận ra trang bị chặn DNS', () => {
   it('phân biệt địa chỉ Internet với máy này và mạng nội bộ', () => {
-    expect(['151.101.0.81', '2606:4700::1111'].every(isPublicAddress)).toBe(true);
+    expect(['151.101.0.81', '172.15.0.1', '100.63.1.1'].every(isPublicAddress)).toBe(true);
     expect(['127.0.0.1', '0.0.0.0', '10.1.1.1', '192.168.1.1', '172.20.0.1', '::1', 'fe80::1', 'abc'].some(isPublicAddress)).toBe(false);
   });
   it('không hỏi ra ngoài về tên nội bộ', () => {
@@ -25,11 +26,11 @@ describe('nhận ra trang bị chặn DNS', () => {
     for (const url of ['http://may-in/', 'http://nas.local/', 'http://192.168.1.1/', 'http://[::1]/', 'http://crm.lan/', 'webcrm://newtab']) expect(publicHost(url), url).toBeNull();
   });
   it('so câu trả lời của mạng với DNS bảo mật', () => {
-    expect(looksBlocked(-105, [], ['1.2.3.4'])).toBe(true);
-    expect(looksBlocked(-102, ['127.0.0.1'], ['1.2.3.4'])).toBe(true);
-    expect(looksBlocked(-101, ['1.2.3.4'], ['1.2.3.4'])).toBe(false);
-    expect(looksBlocked(-105, [], [])).toBe(false);
-    expect(looksBlocked(-105, [], ['127.0.0.1'])).toBe(false);
+    expect(looksBlocked(true, [], ['1.2.3.4'])).toBe(true);
+    expect(looksBlocked(false, ['127.0.0.1'], ['1.2.3.4'])).toBe(true);
+    expect(looksBlocked(false, ['1.2.3.4'], ['1.2.3.4'])).toBe(false);
+    expect(looksBlocked(true, [], [])).toBe(false);
+    expect(looksBlocked(true, [], ['127.0.0.1'])).toBe(false);
   });
 });
 

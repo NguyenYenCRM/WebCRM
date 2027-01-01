@@ -162,6 +162,7 @@ async function start(): Promise<void> {
   const filledFrom = autoFill(first.store, profiles.list().length);
   windows.openProfile(first);
   if (filledFrom.length) windows.of(first).at(-1)?.notify(`Đã tự lấy dấu trang từ ${filledFrom.join(', ')}.`);
+  if (profiles.restored) windows.of(first).at(-1)?.notify(profiles.restored);
   openExternal = (url) => windows.openExternal(url);
   if (waitingUrl) openExternal(waitingUrl);
   updater.start();

@@ -3,6 +3,7 @@ import { CHANNELS, COMMANDS, TAB_COMMANDS } from '../../../shared/ipc';
 import type { BrowserWindowController } from '../browser-window';
 import { registerAiIpc } from './ai';
 import { registerAdBlockIpc } from './adblock';
+import { registerBackupIpc } from './backup';
 import { registerExtensionsIpc } from './extensions';
 import { registerLibraryIpc, type Handle } from './library';
 import { registerMediaIpc } from './media';
@@ -55,6 +56,7 @@ export function registerIpc(windows: WindowManager, updater: Updater, sync: Sync
   registerAiIpc(handle, ai);
   registerTranslateIpc(handle, translate);
   registerToolsIpc(handle);
+  registerBackupIpc(handle);
   registerAdBlockIpc(handle, ads);
   handle(CHANNELS.getState, (c) => c.state());
   handle(CHANNELS.command, (c, name) => c.command(asOneOf(name, COMMANDS)));

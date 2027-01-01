@@ -1,7 +1,6 @@
-import type { WebContents } from 'electron';
 import { EMPTY_CHAT, PROVIDER_INFO, type AiChat, type AiMessage, type AiProvider } from '../../../shared/ai';
 import type { AiKeys } from './keys';
-import { readPage, type PageText } from './page-text';
+import type { PageText } from './page-text';
 import { AiError, type AiClient, type Turn } from './providers';
 
 /** Ollama mặc định chỉ đọc khoảng 4.000 token và lặng lẽ bỏ phần đầu khi quá dài. */
@@ -28,9 +27,9 @@ export class Assistant {
   private error: string | null = null;
   private quoted: string | null = null;
   private provider: AiProvider | null = null;
-  private timer: NodeJS.Timeout | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private readonly client: AiClient, private readonly keys: AiKeys, private readonly onChange: (chat: AiChat) => void) {}
+  constructor(private readonly client: AiClient, private readonly keys: Pick<AiKeys, 'settings' | 'key'>, private readonly onChange: (chat: AiChat) => void) {}
 
   state(): AiChat {
     return { ...EMPTY_CHAT, messages: this.entries.map((e) => e.message), busy: this.running !== null, error: this.error, quote: this.quoted };
@@ -41,7 +40,8 @@ export class Assistant {
     this.push();
   }
 
-  async ask(question: string, contents: WebContents | null): Promise<void> {
+  /** `read`: lấy chữ của trang đang mở, tối đa chừng ấy chữ cái. */
+  async ask(question: string, read: ((limit: number) => Promise<PageText>) | null): Promise<void> {
     if (this.running) return;
     const { provider, model } = this.keys.settings();
     const key = this.keys.key(provider);
@@ -56,14 +56,14 @@ export class Assistant {
     this.error = null;
     this.push();
     const reply: AiMessage = { role: 'assistant', text: '' };
-    let idle: NodeJS.Timeout | undefined;
+    let idle: ReturnType<typeof setTimeout> | undefined;
     let timedOut = false;
     const alive = (): void => {
       clearTimeout(idle);
       idle = setTimeout(() => { timedOut = true; running.abort(); }, IDLE_MS);
     };
     try {
-      const page = contents ? await readPage(contents, provider === 'local' ? PAGE_LIMIT.local : PAGE_LIMIT.cloud) : undefined;
+      const page = read ? await read(provider === 'local' ? PAGE_LIMIT.local : PAGE_LIMIT.cloud) : undefined;
       if (running.signal.aborted) return;
       this.entries.push({
         message: {

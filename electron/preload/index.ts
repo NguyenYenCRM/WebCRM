@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { ADBLOCK_CHANNELS as ADS } from '../../shared/adblock';
 import { CHANNELS, type UiEvent, type WebCrmApi } from '../../shared/ipc';
 import { AI_CHANNELS as AI, type AiChat } from '../../shared/ai';
+import { BACKUP_CHANNELS as BACKUP } from '../../shared/backup';
 import { LIBRARY_CHANNELS as LIB, type LibraryTopic } from '../../shared/library';
 import { MEDIA_CHANNELS as MEDIA } from '../../shared/media';
 import { EXTENSION_CHANNELS as EXT } from '../../shared/extensions';
@@ -203,6 +204,11 @@ const api: WebCrmApi = {
     acceleration: () => ipcRenderer.invoke(TOOL.acceleration),
     setAcceleration: (on) => ipcRenderer.invoke(TOOL.setAcceleration, on),
     resetSettings: () => ipcRenderer.invoke(TOOL.reset)
+  },
+  backup: {
+    save: () => ipcRenderer.invoke(BACKUP.save),
+    restore: () => ipcRenderer.invoke(BACKUP.restore),
+    exportHistory: () => ipcRenderer.invoke(BACKUP.exportHistory)
   },
   onLibraryChanged: (listener) => subscribe<LibraryTopic>(LIB.changed, listener),
   onState: (listener) => subscribe<WindowState>(CHANNELS.stateChanged, listener),

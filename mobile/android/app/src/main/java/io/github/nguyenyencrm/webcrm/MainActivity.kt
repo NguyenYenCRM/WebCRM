@@ -2,6 +2,7 @@ package io.github.nguyenyencrm.webcrm
 
 import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -10,6 +11,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.print.PrintManager
 import android.util.AtomicFile
 import android.view.View
@@ -37,8 +39,10 @@ import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.InetAddress
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
@@ -55,6 +59,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var downloads: Downloads
     lateinit var safety: Safety
         private set
+    lateinit var ads: Ads
+        private set
+    private lateinit var secrets: Secrets
+    private val models by lazy { File(filesDir, "models").apply { mkdirs() } }
+    private val requests by lazy { Requests(models) }
     lateinit var tabs: TabManager
         private set
     private var port: JavaScriptReplyProxy? = null
@@ -65,6 +74,8 @@ class MainActivity : ComponentActivity() {
 
     private val disk = Executors.newSingleThreadExecutor()
     private val network = Executors.newFixedThreadPool(6)
+    /** Câu trả lời của AI và file ngôn ngữ tới chậm, không được chiếm chỗ của tin tức và gợi ý. */
+    private val slow = Executors.newCachedThreadPool()
 
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -84,14 +95,19 @@ class MainActivity : ComponentActivity() {
         permissionCallback?.invoke(granted.values.any { it })
         permissionCallback = null
     }
+    private var unlockAnswer: ((Boolean) -> Unit)? = null
+    private val unlocker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        unlockAnswer?.invoke(result.resultCode == RESULT_OK)
+        unlockAnswer = null
+    }
     private var exportText: String? = null
-    private val exporter = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
+    private val exporter = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val text = exportText
         exportText = null
         if (uri == null || text == null) return@registerForActivityResult
         disk.execute {
             val saved = runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) } }.isSuccess
-            runOnUiThread { toast(if (saved) "Đã xuất dấu trang." else "Không ghi được file.") }
+            runOnUiThread { toast(if (saved) "Đã xuất file." else "Không ghi được file.") }
         }
     }
 
@@ -112,6 +128,8 @@ class MainActivity : ComponentActivity() {
         root.addView(pages, FrameLayout.LayoutParams(0, 0))
         downloads = Downloads(this)
         safety = Safety(applicationContext)
+        ads = Ads { assets.open("quang-cao-android.json").use { it.readBytes().decodeToString() } }
+        secrets = Secrets(applicationContext)
         tabs = TabManager(this, pages, downloads)
         watchInsets()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -124,7 +142,8 @@ class MainActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun createUi(): WebView {
-        val assets = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+        val assets = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/models/", WebViewAssetLoader.InternalStoragePathHandler(this, models)).build()
         return WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.allowFileAccess = false
@@ -157,6 +176,9 @@ class MainActivity : ComponentActivity() {
         port?.postMessage(JSONObject().put("event", event).toString())
     }
 
+    /** Như `emit`, gọi được từ luồng nền và giữ đúng thứ tự. */
+    private fun post(type: String, fill: JSONObject.() -> Unit) = runOnUiThread { emit(type, fill) }
+
     fun toast(text: String) = emit("toast") { put("text", text) }
 
     private fun receive(text: String, reply: JavaScriptReplyProxy) {
@@ -180,14 +202,16 @@ class MainActivity : ComponentActivity() {
                 tabs.closeAll()
                 val url = launchUrl
                 launchUrl = null
+                SecureDns.set(false) {}
                 return later(disk) {
                     safety.load()
                     JSONObject().put("platform", "android").put("privateTabs", tabs.canBePrivate).put("insets", insets).put("systemDark", systemDark())
-                        .put("state", readFile("state") ?: JSONObject.NULL).put("history", readFile("history") ?: JSONObject.NULL).put("launchUrl", url ?: JSONObject.NULL)
+                        .put("state", readFile("state") ?: JSONObject.NULL).put("history", readFile("history") ?: JSONObject.NULL)
+                        .put("library", readFile("library") ?: JSONObject.NULL).put("launchUrl", url ?: JSONObject.NULL)
                 }
             }
             "save" -> {
-                val name = args.getString("name").also { require(it == "state" || it == "history") }
+                val name = args.getString("name").also { require(it in setOf("state", "history", "library")) }
                 val text = args.getString("text")
                 return later(disk) { writeFile(name, text); null }
             }
@@ -195,6 +219,32 @@ class MainActivity : ComponentActivity() {
                 val (url, limit) = args.getString("url") to args.getInt("limit")
                 return later(network) { fetchText(url, limit, tabs.mobileAgent) }
             }
+            "request" -> return later(slow) { requests.send(args) { text -> post("lines") { put("id", args.getString("id")).put("text", text) } } }
+            "requestCancel" -> id().let { slow.execute { requests.cancel(it) } }
+            "fileFetch" -> {
+                val (url, name) = args.getString("url") to args.getString("name")
+                val (id, limit) = id() to args.getLong("limit")
+                return later(slow) { requests.fetch(id, url, name, limit) { received, total -> post("received") { put("id", id).put("received", received).put("total", total) } }; null }
+            }
+            "fileList" -> return later(disk) { requests.list() }
+            "fileDelete" -> args.getString("name").let { name -> return later(disk) { requests.delete(name); null } }
+            "secretRead" -> args.getString("name").let { name -> return later(disk) { secrets.read(name) } }
+            "secretWrite" -> {
+                val (name, text) = args.getString("name") to if (args.isNull("text")) null else args.getString("text")
+                return later(disk) { secrets.write(name, text); null }
+            }
+            "pageScripts" -> tabs.useScripts(args.getString("agent"), args.getString("page"))
+            "pagePost" -> tabs[id()]?.post(args.getString("doc"), args.getString("text"))
+            "ads" -> {
+                ads.configure(args.getBoolean("on"), args.getJSONArray("allowed").let { List(it.length(), it::getString) })
+                network.execute { runCatching { ads.load() } }
+            }
+            "autofill" -> tabs.useAutofill(args.getBoolean("device"))
+            "authenticate" -> return unlock(args.getString("reason"), answer)
+            "lookup" -> args.getString("host").let { host ->
+                return later(network) { JSONArray(runCatching { InetAddress.getAllByName(host).map { it.hostAddress } }.getOrDefault(emptyList())) }
+            }
+            "dns" -> return SecureDns.set(args.getBoolean("on"), answer)
             "safety" -> {
                 safety.configure(args)
                 val source = args.getString("source")
@@ -222,7 +272,7 @@ class MainActivity : ComponentActivity() {
                 getSystemService(PrintManager::class.java).print(name, web.createPrintDocumentAdapter(name), null)
             }
             "share" -> share(args.getString("url"), args.getString("title"))
-            "copy" -> copy(args.getString("text"))
+            "copy" -> copy(args.getString("text"), args.optBoolean("secret"))
             "exportFile" -> {
                 exportText = args.getString("text")
                 exporter.launch(args.getString("name"))
@@ -241,18 +291,7 @@ class MainActivity : ComponentActivity() {
     private fun dataFile(name: String) = AtomicFile(File(filesDir, "$name.json"))
     private fun readFile(name: String): String? = runCatching { dataFile(name).readFully().decodeToString() }.getOrNull()
 
-    /** Ghi trọn vẹn rồi mới thay file cũ, nên tắt máy giữa chừng cũng không mất dữ liệu. */
-    private fun writeFile(name: String, text: String) {
-        val file = dataFile(name)
-        val stream = file.startWrite()
-        try {
-            stream.write(text.toByteArray())
-            file.finishWrite(stream)
-        } catch (error: Exception) {
-            file.failWrite(stream)
-            throw error
-        }
-    }
+    private fun writeFile(name: String, text: String) = dataFile(name).replace(text.toByteArray())
 
     private fun clearData(cookies: Boolean, cache: Boolean, done: () -> Unit) {
         if (cache) ui.clearCache(true)
@@ -373,7 +412,21 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, null))
     }
 
-    fun copy(text: String) = getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("WebCRM", text))
+    fun copy(text: String, secret: Boolean = false) {
+        val clip = ClipData.newPlainText("WebCRM", text)
+        // Android 13 trở lên hiện nội dung vừa chép ở góc màn hình, trừ khi có dấu này.
+        if (secret) clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+    }
+
+    /** Hỏi vân tay, khuôn mặt hoặc mã khóa của máy. Máy không đặt khóa thì không có gì để hỏi. */
+    private fun unlock(reason: String, done: (Boolean) -> Unit) {
+        @Suppress("DEPRECATION")
+        val ask = getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent("WebCRM", reason) ?: return done(true)
+        unlockAnswer?.invoke(false)
+        unlockAnswer = done
+        unlocker.launch(ask)
+    }
 
     private fun webUrl(intent: Intent?): String? =
         intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
@@ -383,6 +436,11 @@ class MainActivity : ComponentActivity() {
         val url = webUrl(intent) ?: return
         // Giao diện chưa sẵn sàng thì để dành cho lệnh `ready`.
         if (port == null) launchUrl = url else emit("open") { put("url", url) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::ui.isInitialized) emit("resume")
     }
 
     override fun onPause() {
@@ -403,6 +461,7 @@ class MainActivity : ComponentActivity() {
         }
         disk.shutdown()
         network.shutdownNow()
+        slow.shutdownNow()
         super.onDestroy()
     }
 }

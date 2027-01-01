@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -60,22 +60,52 @@ function openData(path: string): { data: WebCrmData; problem: string | null } {
   }
 }
 
+/** Bản sao lưu người dùng đã chọn, đợi lần mở ứng dụng này mới thay vào, khi chưa nơi nào dùng dữ liệu cũ. */
+const waitingRestore = (path: string): string => `${path}.restore`;
+
+function applyRestore(data: WebCrmData, path: string): string | null {
+  const waiting = waitingRestore(path);
+  if (!existsSync(waiting)) return null;
+  try {
+    const keptAt = data.restore(waiting);
+    return `Đã khôi phục dữ liệu từ bản sao lưu. Dữ liệu trước đó được giữ tại: ${keptAt}`;
+  } catch (error) {
+    console.error('[webcrm] Không khôi phục được:', error);
+    return `Không khôi phục được bản sao lưu, dữ liệu hiện tại vẫn còn nguyên. ${error instanceof Error ? error.message : String(error)}`;
+  } finally {
+    rmSync(waiting, { force: true });
+  }
+}
+
 /** Mở, tạo, xóa hồ sơ và phiên riêng tư. Mỗi hồ sơ có session, kho dữ liệu và bộ tải xuống riêng. */
 export class ProfileManager {
   readonly problem: string | null;
+  /** Kết quả của việc khôi phục được yêu cầu ở lần mở trước. */
+  readonly restored: string | null;
   private data: WebCrmData;
   private opened = new Map<string, ProfileContext>();
   /** Mỗi hồ sơ có tối đa một phiên riêng tư; mọi cửa sổ riêng tư của nó dùng chung. */
   private privates = new Map<ProfileContext, { context: ProfileContext; session: PrivateSession }>();
   private pending = new PendingCleanup(app.getPath('userData'));
 
-  constructor(path: string, private sessions: SessionManager, private permissions: PermissionManager, private events: ProfileEvents, private ads: AdLists) {
+  constructor(private path: string, private sessions: SessionManager, private permissions: PermissionManager, private events: ProfileEvents, private ads: AdLists) {
     this.pending.run();
     ({ data: this.data, problem: this.problem } = openData(path));
+    // Đang dùng file tạm thì giữ yêu cầu lại cho lần mở sau.
+    this.restored = this.data.path === path ? applyRestore(this.data, path) : null;
   }
 
   list(): ProfileInfo[] {
     return this.data.profiles.list().map(toInfo);
+  }
+
+  backup(target: string): void {
+    this.data.backup(target);
+  }
+
+  /** Kiểm tra file rồi để dành cho lần mở ứng dụng kế tiếp. Báo lỗi nếu file không dùng được. */
+  restoreOnNextStart(source: string): void {
+    WebCrmData.prepareRestore(source, waitingRestore(this.path));
   }
 
   last(): ProfileContext {

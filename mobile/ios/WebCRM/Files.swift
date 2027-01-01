@@ -3,13 +3,16 @@ import WebKit
 
 /// Phục vụ các file giao diện nằm trong ứng dụng qua `webcrm://ui/`.
 final class InterfaceFiles: NSObject, WKURLSchemeHandler {
-    private static let types = ["html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "svg": "image/svg+xml"]
+    private static let types = ["html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "svg": "image/svg+xml", "wasm": "application/wasm"]
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         let url = task.request.url!
         let name = url.lastPathComponent
-        guard url.host == "ui", let type = Self.types[url.pathExtension],
-              let file = Bundle.main.url(forResource: name, withExtension: nil, subdirectory: "dist"), let data = try? Data(contentsOf: file),
+        // Bộ ngôn ngữ đã tải về nằm ngoài ứng dụng.
+        let model = url.path.hasPrefix("/models/")
+        guard url.host == "ui", let type = model ? "application/octet-stream" : Self.types[url.pathExtension],
+              let file = model ? Requests.model(name) : Bundle.main.url(forResource: name, withExtension: nil, subdirectory: "dist"),
+              let data = try? Data(contentsOf: file, options: .mappedIfSafe),
               let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type, "Content-Length": String(data.count)]) else {
             return task.didFailWithError(URLError(.fileDoesNotExist))
         }
@@ -30,12 +33,15 @@ final class FileStore {
         return folder
     }()
 
+    /// Chưa lưu gì: ứng dụng vừa được cài.
+    var isEmpty: Bool { !FileManager.default.fileExists(atPath: folder.appendingPathComponent("state.json").path) }
+
     func read(_ name: String) -> String? {
         queue.sync { try? String(contentsOf: folder.appendingPathComponent("\(name).json"), encoding: .utf8) }
     }
 
     func write(_ name: String, _ text: String, done: @escaping (String?) -> Void) {
-        guard name == "state" || name == "history" else { return done("Tên file không hợp lệ") }
+        guard ["state", "history", "library"].contains(name) else { return done("Tên file không hợp lệ") }
         let file = folder.appendingPathComponent("\(name).json")
         queue.async {
             var problem: String?

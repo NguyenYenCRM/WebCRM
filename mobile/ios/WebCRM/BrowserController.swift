@@ -1,4 +1,5 @@
 import UIKit
+import UniformTypeIdentifiers
 import WebKit
 
 /// Một màn hình duy nhất: giao diện (HTML trong ứng dụng) phủ kín, các khung web nằm đè lên đúng vùng giao diện chừa ra.
@@ -9,6 +10,10 @@ final class BrowserController: UIViewController {
     private lazy var tabs = TabManager(controller: self, container: pages)
     private let store = FileStore()
     private(set) lazy var safety = Safety()
+    let ads = AdRules()
+    let dns = SecureDns()
+    private var wantsSecureDns = false
+    private let requests = Requests()
     private var darkInterface = false
     private var keyboardHeight: CGFloat = 0
 
@@ -35,6 +40,9 @@ final class BrowserController: UIViewController {
         view.addSubview(pages)
         pages.clipsToBounds = true
         pages.isHidden = true
+        ads.changed = { [weak self] in self?.tabs.applyAds() }
+        NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(cameBack), name: UIApplication.willEnterForegroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         ui.load(URLRequest(url: URL(string: "webcrm://ui/index.html")!))
     }
@@ -44,6 +52,12 @@ final class BrowserController: UIViewController {
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         emit("insets", ["insets": insets])
+    }
+
+    @objc private func becameActive() { emit("resume") }
+    /// iOS thu lại các cổng mạng khi ứng dụng nằm nền, nên mở cổng mới.
+    @objc private func cameBack() {
+        if wantsSecureDns { dns.set(true, stores: tabs.stores) { _ in } }
     }
 
     /// Bàn phím mở cho trang web thì khung web tự xử lý; mở cho giao diện thì giao diện thu lại phía trên bàn phím.
@@ -80,11 +94,36 @@ final class BrowserController: UIViewController {
         switch method {
         case "ready":
             tabs.closeAll()
+            if store.isEmpty { Secrets.removeAll() }
             return reply([
                 "platform": "ios", "privateTabs": true, "insets": insets, "systemDark": NSNull(), "launchUrl": NSNull(),
-                "state": store.read("state") ?? NSNull(), "history": store.read("history") ?? NSNull()
+                "state": store.read("state") ?? NSNull(), "history": store.read("history") ?? NSNull(), "library": store.read("library") ?? NSNull()
             ] as [String: Any], nil)
         case "save": return store.write(text("name"), text("text")) { reply(NSNull(), $0) }
+        case "request":
+            return requests.send(args, lines: { [weak self] in self?.emit("lines", ["id": id, "text": $0]) }, done: { reply($0, $1) })
+        case "requestCancel": requests.cancel(id)
+        case "fileFetch":
+            return requests.fetch(id, text("url"), name: text("name"), limit: Int64(number("limit")),
+                                  progress: { [weak self] in self?.emit("received", ["id": id, "received": $0, "total": $1]) }, done: { $0 == nil ? reply(NSNull(), nil) : reply(nil, $0) })
+        case "fileList": return reply(Requests.list(), nil)
+        case "fileDelete": if let file = Requests.model(text("name")) { try? FileManager.default.removeItem(at: file) }
+        case "secretRead":
+            do { return reply(try Secrets.read(text("name")) ?? NSNull(), nil) } catch { return reply(nil, error.localizedDescription) }
+        case "secretWrite":
+            do { try Secrets.write(text("name"), args["text"] as? String) } catch { return reply(nil, error.localizedDescription) }
+        case "pageScripts": tabs.useScripts(agent: text("agent"), page: text("page"))
+        case "pagePost": tab?.post(text("text"), to: text("doc"))
+        case "ads": ads.configure(on: flag("on"), allowed: args["allowed"] as? [String] ?? [])
+        case "autofill": break
+        case "authenticate": return Secrets.unlock(text("reason")) { reply($0, nil) }
+        case "lookup": return lookup(text("host")) { reply($0, nil) }
+        case "dns":
+            let on = flag("on")
+            return dns.set(on, stores: tabs.stores) { [weak self] worked in
+                self?.wantsSecureDns = on && worked
+                reply(worked, nil)
+            }
         case "fetchText": return fetchText(text("url"), limit: Int(number("limit"))) { reply($0, $1) }
         case "clearData": return clearData(cookies: flag("cookies"), cache: flag("cache")) { reply(NSNull(), nil) }
         case "layout": pages.frame = CGRect(x: number("x"), y: number("y"), width: number("width"), height: number("height"))
@@ -112,7 +151,10 @@ final class BrowserController: UIViewController {
         case "share":
             guard let url = URL(string: text("url")) else { break }
             present(sharing: [url])
-        case "copy": UIPasteboard.general.string = text("text")
+        case "copy":
+            guard flag("secret") else { UIPasteboard.general.string = text("text"); break }
+            // Mật khẩu không sang máy khác qua Handoff và tự mất sau một phút.
+            UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: text("text")]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)])
         case "exportFile": exportFile(named: text("name"), text("text"))
         case "downloadOpen": tabs.downloads.open(id)
         case "downloadCancel": tabs.downloads.cancel(id)

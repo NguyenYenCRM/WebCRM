@@ -34,7 +34,8 @@ const NO_NETWORK = 'Không kết nối được tới dịch vụ AI. Hãy kiể
 const timedOut = (signal: AbortSignal): boolean => signal.aborted && (signal.reason as Error | undefined)?.name === 'TimeoutError';
 
 export class AiClient {
-  constructor(private readonly fetch: Fetch) {}
+  /** `inBrowser`: trên điện thoại giao diện giữ khóa của chính người dùng, nên được gọi Claude thẳng từ đó. */
+  constructor(private readonly fetch: Fetch, private readonly inBrowser = false) {}
 
   async models(provider: AiProvider, key: string, signal: AbortSignal): Promise<string[]> {
     if (provider === 'claude') {
@@ -88,7 +89,7 @@ export class AiClient {
   }
 
   private claude(key: string): Anthropic {
-    return new Anthropic({ apiKey: key, authToken: null, baseURL: CLAUDE, fetch: (url, init) => this.fetch(String(url), init as RequestInit) });
+    return new Anthropic({ apiKey: key, authToken: null, baseURL: CLAUDE, dangerouslyAllowBrowser: this.inBrowser, fetch: (url, init) => this.fetch(String(url), init as RequestInit) });
   }
 
   private async answerClaude({ key, model, system, turns, signal, onText }: Request): Promise<void> {

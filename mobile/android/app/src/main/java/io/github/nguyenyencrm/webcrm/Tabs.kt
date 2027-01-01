@@ -27,8 +27,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.core.net.toUri
+import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
@@ -39,6 +41,7 @@ private const val PRIVATE_PREFIX = "rieng-tu-"
 /** Mã lỗi của trang bị chặn, theo sau là loại; giao diện dựa vào đây để vẽ trang cảnh báo. */
 private const val BLOCKED = "BLOCKED_"
 private const val BLANK = "about:blank"
+private val ANYWHERE = setOf("*")
 private fun isWeb(url: String?) = url != null && (url.startsWith("https://", true) || url.startsWith("http://", true))
 
 /** Các khung web. Tab riêng tư dùng một hồ sơ WebView riêng, bị dọn khi tab riêng tư cuối cùng đóng. */
@@ -54,6 +57,13 @@ class TabManager(val activity: MainActivity, private val container: FrameLayout,
     val mobileAgent: String = WebSettings.getDefaultUserAgent(activity).replace("; wv", "").replace(Regex(" Version/\\S+"), "")
     val desktopAgent: String = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ${Regex("Chrome/\\S+").find(mobileAgent)?.value ?: "Chrome/140.0.0.0"} Safari/537.36"
 
+    /** Mã chạy lúc bắt đầu mỗi trang; WebView cũ không có chỗ này thì các chức năng trong trang không có. */
+    val canScript = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+    var scripts = emptyList<String>()
+        private set
+    var deviceAutofill = false
+        private set
+
     init {
         // Hồ sơ riêng tư còn sót lại khi ứng dụng bị tắt giữa chừng.
         if (canBePrivate) ProfileStore.getInstance().run {
@@ -66,13 +76,13 @@ class TabManager(val activity: MainActivity, private val container: FrameLayout,
     fun open(id: String, url: String, isPrivate: Boolean, desktop: Boolean, zoom: Int) {
         this.zoom = zoom
         if (tabs.containsKey(id)) return
-        create(id, isPrivate, desktop, false).load(url)
+        create(id, isPrivate, desktop, null).load(url)
     }
 
-    private fun create(id: String, isPrivate: Boolean, desktop: Boolean, popup: Boolean): WebTab {
+    private fun create(id: String, isPrivate: Boolean, desktop: Boolean, opener: String?): WebTab {
         check(!isPrivate || canBePrivate) { "Máy này không có tab riêng tư" }
         val profile = if (isPrivate) privateProfile ?: "$PRIVATE_PREFIX${System.currentTimeMillis()}".also { privateProfile = it } else Profile.DEFAULT_PROFILE_NAME
-        val tab = WebTab(this, id, profile, isPrivate, desktop, popup)
+        val tab = WebTab(this, id, profile, isPrivate, desktop, opener)
         tabs[id] = tab
         tab.web.visibility = View.GONE
         container.addView(tab.web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -81,7 +91,7 @@ class TabManager(val activity: MainActivity, private val container: FrameLayout,
 
     /** Trang mở cửa sổ mới: tạo tab cùng loại (thường hoặc riêng tư) với tab đã mở nó. */
     fun openPopup(opener: WebTab, result: Message) {
-        val tab = create("n${UUID.randomUUID()}", opener.isPrivate, opener.desktop, true)
+        val tab = create("n${UUID.randomUUID()}", opener.isPrivate, opener.desktop, hostOf(opener.web.url.orEmpty()))
         activity.emit("opened") { put("id", tab.id).put("opener", opener.id).put("private", tab.isPrivate).put("url", BLANK).put("background", false) }
         (result.obj as WebView.WebViewTransport).webView = tab.web
         result.sendToTarget()
@@ -95,6 +105,16 @@ class TabManager(val activity: MainActivity, private val container: FrameLayout,
             activity.hideKeyboard()
             tabs[id]?.web?.requestFocus()
         }
+    }
+
+    fun useScripts(agent: String, page: String) {
+        scripts = listOf(agent, page).filter(String::isNotEmpty)
+        tabs.values.forEach(WebTab::applyScripts)
+    }
+
+    fun useAutofill(device: Boolean) {
+        deviceAutofill = device
+        tabs.values.forEach(WebTab::applyAutofill)
     }
 
     fun setZoom(value: Int) {
@@ -129,7 +149,9 @@ class TabManager(val activity: MainActivity, private val container: FrameLayout,
 }
 
 @SuppressLint("SetJavaScriptEnabled")
-class WebTab(private val manager: TabManager, val id: String, profile: String, val isPrivate: Boolean, var desktop: Boolean, private val popup: Boolean) {
+class WebTab(private val manager: TabManager, val id: String, profile: String, val isPrivate: Boolean, var desktop: Boolean, private val opener: String?) {
+    /** Tab do một trang mở ra; `opener` là tên của trang đó. */
+    private val popup = opener != null
     private val activity = manager.activity
     val web = WebView(activity)
     private var loading = true
@@ -140,6 +162,11 @@ class WebTab(private val manager: TabManager, val id: String, profile: String, v
     /** Các quyền đã đồng ý cho từng website, chỉ nhớ trong lúc tab còn mở. */
     private val granted = mutableSetOf<String>()
     private val cookies: CookieManager
+    /** Trang đang mở, đọc từ các luồng tải. */
+    @Volatile private var pageHost = ""
+    private var handlers = emptyList<ScriptHandler>()
+    /** Đường dây tới mã `agent` của trang đang mở, và số hiệu của trang đó. */
+    private var page: Pair<String, JavaScriptReplyProxy>? = null
 
     init {
         // Phải đặt hồ sơ trước mọi thao tác khác trên khung web.
@@ -165,6 +192,13 @@ class WebTab(private val manager: TabManager, val id: String, profile: String, v
             textZoom = manager.zoom
             userAgentString = if (desktop) manager.desktopAgent else manager.mobileAgent
         }
+        if (manager.canScript) {
+            WebViewCompat.addWebMessageListener(web, "webcrmPage", ANYWHERE) { _, message, origin, isMainFrame, reply ->
+                if (isMainFrame) message.data?.let { receive(it, origin.toString(), reply) }
+            }
+            applyScripts()
+        }
+        applyAutofill()
         web.webViewClient = Client()
         web.webChromeClient = Chrome()
         web.setFindListener { index, count, _ -> activity.emit("found") { put("id", id).put("index", index).put("count", count) } }
@@ -176,6 +210,29 @@ class WebTab(private val manager: TabManager, val id: String, profile: String, v
             if (popup && !isWeb(web.url)) activity.emit("closed") { put("id", id) } else sync()
         }
         web.setOnLongClickListener { showLinkMenu() }
+    }
+
+    /** Áp dụng từ trang mở sau đó. */
+    fun applyScripts() {
+        if (!manager.canScript) return
+        handlers.forEach(ScriptHandler::remove)
+        handlers = manager.scripts.map { WebViewCompat.addDocumentStartJavaScript(web, it, ANYWHERE) }
+    }
+
+    /** Mặc định WebCRM tự điền mật khẩu, nên bảo dịch vụ tự điền của máy đứng ngoài để không hỏi hai lần. */
+    fun applyAutofill() {
+        web.importantForAutofill = if (manager.deviceAutofill) View.IMPORTANT_FOR_AUTOFILL_AUTO else View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+    }
+
+    private fun receive(text: String, origin: String, reply: JavaScriptReplyProxy) {
+        val doc = runCatching { JSONObject(text).getString("doc") }.getOrNull() ?: return
+        page = doc to reply
+        val url = web.url?.takeIf { hostOf(it) == hostOf(origin) } ?: origin
+        activity.emit("page") { put("id", id).put("doc", doc).put("origin", origin).put("url", url).put("text", text) }
+    }
+    fun post(doc: String, text: String) {
+        val (current, reply) = page ?: return
+        if (doc == current) reply.postMessage(text)
     }
 
     fun load(url: String) {
@@ -249,6 +306,7 @@ class WebTab(private val manager: TabManager, val id: String, profile: String, v
 
     private inner class Client : WebViewClient() {
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            pageHost = hostOf(url)
             if (url != failedUrl) {
                 error = null
                 failedUrl = null
@@ -277,10 +335,24 @@ class WebTab(private val manager: TabManager, val id: String, profile: String, v
         /** Mọi đường còn lại (lùi, tiến, tải lại, tab con, khung nhúng, hình ảnh). Android gọi ở luồng khác. */
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val url = request.url.toString()
-            if (activity.safety.check(url) == null) return null
-            if (request.isForMainFrame) activity.runOnUiThread { blocks(url) }
-            return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+            if (activity.safety.check(url) != null) {
+                if (request.isForMainFrame) activity.runOnUiThread { blocks(url) }
+                return nothing()
+            }
+            if (!request.isForMainFrame) {
+                val headers = request.requestHeaders.orEmpty()
+                val from = hostOf(headers["Referer"].orEmpty()).ifEmpty { pageHost }
+                return if (activity.ads.blocks(url, AdMatcher.typesOf(url, headers["Accept"].orEmpty()), pageHost, from)) nothing() else null
+            }
+            // Cửa sổ quảng cáo bật ra khi chạm vào trang: đóng ngay, không để lại tab trống.
+            if (opener != null && pageHost.isEmpty() && activity.ads.blocks(url, emptyList(), opener, opener)) {
+                activity.runOnUiThread { activity.emit("closed") { put("id", id) } }
+                return nothing()
+            }
+            pageHost = hostOf(url)
+            return null
         }
+        private fun nothing() = WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url
             // Gồm cả lúc một trang tốt tự chuyển sang trang xấu. Khung nhúng bị chặn thì để trống.
@@ -288,6 +360,7 @@ class WebTab(private val manager: TabManager, val id: String, profile: String, v
                 if (request.isForMainFrame) blocks(url.toString())
                 return true
             }
+            if (request.isForMainFrame && isWeb(url.toString())) pageHost = hostOf(url.toString())
             if (isWeb(url.toString()) || url.scheme in setOf("about", "blob", "data")) return false
             if (request.isForMainFrame && (request.hasGesture() || request.isRedirect)) openExternal(url)
             return true
@@ -325,8 +398,6 @@ class WebTab(private val manager: TabManager, val id: String, profile: String, v
             }
         }
     }
-
-    private fun hostOf(origin: String) = origin.toUri().host ?: origin
 
     private inner class Chrome : WebChromeClient() {
         override fun onProgressChanged(view: WebView, value: Int) {
@@ -370,7 +441,7 @@ class WebTab(private val manager: TabManager, val id: String, profile: String, v
 
     private fun ask(origin: String, what: String, done: (Boolean) -> Unit) {
         if ("$origin $what" in granted) return done(true)
-        activity.confirm("${hostOf(origin)} muốn dùng $what.", "Cho phép", "Từ chối") { yes ->
+        activity.confirm("${hostOf(origin).ifEmpty { origin }} muốn dùng $what.", "Cho phép", "Từ chối") { yes ->
             if (yes) granted += "$origin $what"
             done(yes)
         }

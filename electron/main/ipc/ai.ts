@@ -1,5 +1,6 @@
 import { AI_CHANNELS as C, AI_PROVIDERS, MAX_QUESTION } from '../../../shared/ai';
 import type { AiKeys } from '../ai/keys';
+import { readPage } from '../ai/page-text';
 import type { AiService } from '../ai/service';
 import type { BrowserWindowController } from '../browser-window';
 import type { Handle } from './library';
@@ -56,7 +57,7 @@ export function registerAiIpc(handle: Handle, ai: AiService): void {
     const page = asBoolean(withPage) ? c.websiteContents : null;
     if (withPage && !page) throw new Error('Hãy mở một trang web trước.');
     // Câu trả lời tới dần qua sự kiện, nên không giữ lời gọi này lại.
-    void ai.chatOf(c).ask(question, page);
+    void ai.chatOf(c).ask(question, page && ((limit) => readPage(page, limit)));
   });
   handle(C.stop, (c) => ai.chatOf(c).stop());
   handle(C.clear, (c) => ai.chatOf(c).clear());

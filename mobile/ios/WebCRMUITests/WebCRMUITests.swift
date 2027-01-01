@@ -63,6 +63,7 @@ final class WebCRMUITests: XCTestCase {
     func test2DuyetWeb() {
         open("\(site)/ung-dung")
         wait("cầu nối: undefined,undefined")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'LỘ'")).firstMatch.exists)
         open("\(site)/a")
         wait("Bình an cho các con.")
         shot("2-trang-web")
@@ -146,6 +147,100 @@ final class WebCRMUITests: XCTestCase {
         wait("Trang này đã bị chặn")
         press("Quay lại")
         wait("Bình an cho các con.")
+    }
+
+    private func see(_ text: String) -> Bool { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists }
+
+    func test80ChanQuangCao() {
+        // Lần đầu WebKit phải dịch bộ lọc, nên tải lại tới khi bộ lọc có hiệu lực.
+        open("\(site)/quang-cao")
+        wait("File quảng cáo")
+        let end = Date().addingTimeInterval(240)
+        while !see("File quảng cáo bị chặn"), Date() < end {
+            press("Tải lại")
+            sleep(5)
+        }
+        wait("File quảng cáo bị chặn", 5)
+        XCTAssertFalse(see("Hộp quảng cáo"))
+        shot("11-chan-quang-cao")
+        press("Menu")
+        // iOS coi nút có hai trạng thái là một công tắc, không nằm trong `buttons`.
+        let shield = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Đang chặn quảng cáo'")).firstMatch
+        if !shield.waitForExistence(timeout: Self.patience) { shot("hong-khien"); XCTFail("Không thấy mục chặn quảng cáo. \(state)") }
+        settle()
+        shield.tap()
+        wait("File quảng cáo đã tải")
+        wait("Hộp quảng cáo")
+    }
+
+    func test81MatKhau() {
+        open("\(site)/dang-nhap")
+        wait("Đăng nhập")
+        settle()
+        app.textFields["Tên"].tap()
+        app.textFields["Tên"].typeText("an")
+        app.secureTextFields["Mật khẩu"].tap()
+        app.secureTextFields["Mật khẩu"].typeText("HoaBinh2027\n")
+        wait("Chào mừng bạn đã vào")
+        XCTAssertTrue(app.buttons["Không bao giờ"].waitForExistence(timeout: Self.patience), state)
+        shot("12-luu-mat-khau")
+        press("Lưu")
+        sleep(3)
+        app.terminate()
+        app.launch()
+        open("\(site)/dang-nhap")
+        let name = app.textFields["Tên"]
+        XCTAssertTrue(name.waitForExistence(timeout: Self.patience))
+        expectation(for: NSPredicate(format: "value == 'an'"), evaluatedWith: name)
+        waitForExpectations(timeout: Self.patience) { if $0 != nil { self.shot("hong-dien") } }
+    }
+
+    func test82DichTrang() {
+        open("\(site)/tieng-anh")
+        wait("Pope Leo")
+        press("Dịch sang tiếng Việt")
+        wait("hòa bình", 300)
+        shot("13-dich-trang")
+        press("Xem bản gốc")
+        wait("Pope Leo")
+    }
+
+    func test83TroLyAi() {
+        press("Menu")
+        press("Trợ lý AI")
+        press("Chọn dịch vụ AI")
+        let key = app.secureTextFields["Khóa API"]
+        XCTAssertTrue(key.waitForExistence(timeout: Self.patience), state)
+        key.tap()
+        key.typeText("khoa-thu-khong-dung")
+        press("Lưu khóa")
+        wait("Khóa không đúng")
+        shot("14-tro-ly-ai")
+    }
+
+    func test84DnsBaoMat() {
+        open("\(site)/b")
+        wait("Nội dung trang B")
+        press("Menu")
+        press("Cài đặt")
+        let choice = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Trang bị mạng chặn tên' AND value != nil")).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: Self.patience), state)
+        // Đưa mục này vào giữa màn hình, chờ trang cuộn dừng hẳn rồi mới chạm.
+        for _ in 0..<8 where !choice.isHittable || choice.frame.midY > app.frame.height * 0.75 { app.swipeUp(velocity: .slow) }
+        let always = app.buttons["Luôn dùng DNS bảo mật"].firstMatch
+        for _ in 0..<3 where !always.exists {
+            sleep(2)
+            choice.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+            _ = always.waitForExistence(timeout: 10)
+        }
+        if !always.exists { shot("hong-dns"); XCTFail("Danh sách chọn DNS không mở: \(choice.frame). \(state)") }
+        press("Luôn dùng DNS bảo mật")
+        press("Đóng")
+        open("example.com")
+        wait("Example Domain")
+        open("\(site)/a")
+        wait("Bình an cho các con.")
+        shot("15-dns")
     }
 
     func test6WebsiteThat() {

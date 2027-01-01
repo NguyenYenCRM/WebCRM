@@ -4,99 +4,8 @@
  * Phần thật (khung web, cookie, tải file) được thử trên máy giả lập Android và iPhone, xem .github/workflows/mobile.yml.
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { chromium, type Page } from 'playwright-core';
-
-const shots = process.argv[2];
-const dist = new URL('../ui/dist/', import.meta.url);
-const server = createServer((req, res) => {
-  const name = req.url === '/' ? 'index.html' : req.url!.slice(1);
-  try {
-    res.setHeader('Content-Type', name.endsWith('.html') ? 'text/html' : name.endsWith('.js') ? 'text/javascript' : 'image/svg+xml');
-    res.end(readFileSync(new URL(name, dist)));
-  } catch { res.statusCode = 404; res.end(); }
-}).listen(0, '127.0.0.1');
-await new Promise((r) => server.once('listening', r));
-const base = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
-
-/** Phần chạy trên máy, bản giả: ghi lại mọi lệnh và trả lời như Android. */
-function fakeNative(options: { platform: string; state: string | null; launchUrl: string | null }): void {
-  const w = window as unknown as Record<string, unknown> & { webcrmPort: { onmessage: ((e: { data: string }) => void) | null } };
-  const calls: { method: string; args: Record<string, unknown> }[] = [];
-  const files: Record<string, string> = {};
-  const answer = (data: unknown): void => { setTimeout(() => w.webcrmPort.onmessage?.({ data: JSON.stringify(data) }), 0); };
-  const event = (e: unknown): void => answer({ event: e });
-  const page = (id: unknown, url: unknown): void => {
-    event({ type: 'tab', id, url, title: '', loading: true, progress: 40, back: false, forward: false, error: null });
-    const category = { 'lua-dao.vn': 'danger', 'nguoi-lon.vn': 'adult' }[new URL(String(url)).host];
-    if (category && !w['accepted']) return event({ type: 'tab', id, url, title: '', loading: false, progress: 0, back: true, forward: false, error: { code: `BLOCKED_${category}`, message: '' } });
-    const bad = String(url).includes('hong.vn');
-    event({ type: 'tab', id, url, title: bad ? '' : `Trang ${new URL(String(url)).host}`, loading: false, progress: 100, back: false, forward: false, error: bad ? { code: 'DNS', message: 'Không tìm thấy máy chủ.' } : null });
-  };
-  Object.assign(w, {
-    calls, files, event,
-    webcrmPort: {
-      onmessage: null,
-      postMessage(text: string) {
-        const { id, method, args } = JSON.parse(text) as { id: number; method: string; args: Record<string, unknown> };
-        calls.push({ method, args });
-        let result: unknown = null;
-        if (method === 'ready') result = { platform: options.platform, privateTabs: true, insets: { top: 24, bottom: 16, left: 0, right: 0, keyboard: false }, systemDark: false, state: options.state, history: null, launchUrl: options.launchUrl };
-        if (method === 'save') files[String(args['name'])] = String(args['text']);
-        if (method === 'fetchText') result = { ok: false, status: 503, text: '' };
-        if (method === 'fetchText' && String(args['url']).includes('/complete/search')) result = { ok: true, status: 200, text: '["x",["lịch phụng vụ 2027","lịch công giáo"]]' };
-        if (method === 'fetchText' && String(args['url']).endsWith('.rss')) result = { ok: true, status: 200, text: `<rss>${[1, 2, 3, 4, 5, 6].map((n) => `<item><title>Tin ${n} ${args['url']}</title><link>https://bao.vn/${n}?${args['url']}</link><pubDate>${new Date(Date.now() - n * 3.6e6).toUTCString()}</pubDate></item>`).join('')}</rss>` };
-        const news = method === 'fetchText' && /rss|feed/.test(String(args['url']));
-        if (news && w['offline']) result = { ok: false, status: 0, text: '' };
-        if (news && w['hang'] && String(args['url']).includes('vnexpress')) return;
-        answer({ id, result });
-        if (method === 'tabAccept') { w['accepted'] = true; page(args['id'], 'https://lua-dao.vn/'); }
-        if (method === 'tabOpen' || method === 'tabLoad') page(args['id'], args['url']);
-      }
-    }
-  });
-}
-type Call = { method: string; args: Record<string, unknown> };
-const calls = (page: Page, method: string): Promise<Call[]> => page.evaluate((m) => (window as unknown as { calls: Call[] }).calls.filter((c) => c.method === m), method);
-const last = async (page: Page, method: string): Promise<Record<string, unknown>> => (await calls(page, method)).at(-1)!.args;
-const emit = (page: Page, event: unknown): Promise<void> => page.evaluate((e) => (window as unknown as { event(e: unknown): void }).event(e), event);
-const saved = async (page: Page, name: string): Promise<any> => {
-  await page.waitForTimeout(700);
-  return JSON.parse(await page.evaluate((n) => (window as unknown as { files: Record<string, string> }).files[n] ?? 'null', name));
-};
-
-const browser = await chromium.launch(process.env['CHROME'] ? { executablePath: process.env['CHROME'] } : { channel: 'chrome' });
-let passed = 0;
-async function test(name: string, viewport: { width: number; height: number }, body: (page: Page) => Promise<void>, options: Partial<Parameters<typeof fakeNative>[0]> = {}): Promise<void> {
-  const context = await browser.newContext({ viewport, hasTouch: true, locale: 'vi-VN', deviceScaleFactor: 1 });
-  await context.route((url) => !url.href.startsWith(base), (route) => route.abort());
-  const page = await context.newPage();
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.setDefaultTimeout(4000);
-  await page.addInitScript(fakeNative, { platform: 'android', state: null, launchUrl: null, ...options });
-  try {
-    await page.goto(base);
-    await body(page);
-    assert.deepEqual(errors, []);
-    passed++;
-    console.log(`đạt  ${name}`);
-  } catch (error) {
-    process.exitCode = 1;
-    console.log(`HỎNG ${name}\n`, error);
-    if (shots) await page.screenshot({ path: `${shots}/hong-${passed}.png` });
-  }
-  await context.close();
-}
-const shot = async (page: Page, name: string): Promise<void> => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
-const PHONE = { width: 390, height: 800 };
-const TABLET = { width: 1180, height: 820 };
-const open = async (page: Page, text: string): Promise<void> => {
-  await page.getByLabel('Địa chỉ hoặc từ khóa').click();
-  await page.getByLabel('Địa chỉ hoặc từ khóa').fill(text);
-  await page.keyboard.press('Enter');
-};
+import type { Page } from 'playwright-core';
+import { calls, emit, finish, last, marks, open, PHONE, saved, shot, sync, TABLET, test } from './fake-phone.mts';
 
 await test('trang chủ có bốn cột tin và không hiện khung web', PHONE, async (page) => {
   for (const name of ['Giáo hội', 'Việt Nam', 'Quốc tế', 'Sức khỏe']) await page.getByRole('region', { name: `Tin ${name}` }).waitFor();
@@ -151,14 +60,15 @@ await test('dấu trang: lưu, sửa vào thư mục, tìm không dấu, xuất,
   assert.match(String((await last(page, 'exportFile'))['text']), /<H3>Giáo hội<\/H3>[\s\S]*Tòa Thánh/);
   await page.getByLabel('Sửa Tòa Thánh').click();
   await page.getByRole('button', { name: 'Xóa' }).click();
-  assert.deepEqual((await saved(page, 'state')).bookmarks, []);
+  assert.deepEqual(await marks(page), []);
 });
 await test('nhập dấu trang từ file HTML của bản máy tính', PHONE, async (page) => {
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Dấu trang', exact: true }).click();
   await page.locator('input[type=file]').setInputFiles({ name: 'b.html', mimeType: 'text/html', buffer: Buffer.from('<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p><DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Thanh</H3><DL><p><DT><A HREF="https://a.vn/">Một</A></DL><p><DT><H3>Báo</H3><DL><p><DT><A HREF="https://b.vn/">Hai</A><DT><A HREF="javascript:1">X</A></DL><p></DL>') });
   await page.getByText('Đã nhập 2 dấu trang.').waitFor();
-  assert.deepEqual((await saved(page, 'state')).bookmarks.map((b: any) => [b.folder, b.title]), [['', 'Một'], ['Báo', 'Hai']]);
+  assert.deepEqual(await marks(page), ['Một', 'Hai']);
+  await page.getByRole('heading', { name: 'Báo' }).waitFor();
 });
 await test('lịch sử được ghi, tab riêng tư thì không và không được lưu', PHONE, async (page) => {
   await open(page, 'vatican.va');
@@ -295,6 +205,45 @@ await test('iPad: dãy tab phía trên, không có thanh dưới', TABLET, async
   await shot(page, 'may-tinh-bang');
 }, { platform: 'ios' });
 
-await browser.close();
-server.close();
-console.log(`${passed} đạt`);
+const signIn = async (page: Page, password = 'mat-khau-de-thu'): Promise<void> => {
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Đăng nhập' }).click();
+  await page.getByLabel('Email').fill('an@example.com');
+  await page.getByLabel('Mật khẩu WebCRM').fill(password);
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+};
+await test('đăng nhập: dấu trang trên máy lên tài khoản; phiên được cất trong kho mã hóa', PHONE, async (page) => {
+  await open(page, 'vatican.va');
+  await page.getByLabel('Lưu dấu trang').click();
+  await signIn(page);
+  await page.getByText('Đã đồng bộ lúc').waitFor();
+  await shot(page, 'tai-khoan');
+  const secrets = await page.evaluate(() => (window as unknown as { secrets: Record<string, string> }).secrets);
+  assert.match(secrets['sync']!, /an@example\.com/);
+  assert.ok(!JSON.stringify(await page.evaluate(() => (window as unknown as { files: unknown }).files)).includes('refreshToken'));
+});
+await test('máy thứ hai: sai mật khẩu thì báo, đúng thì thấy ngay dấu trang ở trang chủ; đăng xuất vẫn còn', TABLET, async (page) => {
+  await signIn(page, 'sai-mat-khau');
+  await page.getByText('mật khẩu không đúng').waitFor();
+  await page.getByLabel('Mật khẩu WebCRM').fill('mat-khau-de-thu');
+  await shot(page, 'dang-nhap');
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  await page.getByText('1 dấu trang trên máy này').waitFor();
+  await page.getByRole('button', { name: 'Đăng xuất' }).click();
+  await page.getByRole('button', { name: 'Đóng' }).click();
+  await page.getByRole('region', { name: 'Dấu trang' }).getByText('Trang vatican.va').waitFor();
+  assert.equal(await page.evaluate(() => (window as unknown as { secrets: Record<string, unknown> }).secrets['sync']), null);
+});
+await test('máy chủ không trả lời thì báo và thử lại khi quay lại ứng dụng', PHONE, async (page) => {
+  await signIn(page);
+  await page.getByText('Đã đồng bộ lúc').waitFor();
+  sync.fail = -1;
+  await page.getByRole('button', { name: /Đồng bộ ngay/ }).click();
+  await page.getByText('Không kết nối được tới máy chủ đồng bộ').waitFor();
+  sync.fail = 0;
+  await page.evaluate(() => { const real = Date.now; Date.now = () => real() + 60_000; });
+  await emit(page, { type: 'resume' });
+  await page.getByText('Đã đồng bộ lúc').waitFor();
+});
+
+await finish();

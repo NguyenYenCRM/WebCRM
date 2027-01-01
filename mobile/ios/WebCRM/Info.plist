@@ -20,6 +20,7 @@
 	<dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
 	<key>NSCameraUsageDescription</key><string>Website bạn đang xem muốn dùng camera.</string>
 	<key>NSMicrophoneUsageDescription</key><string>Website bạn đang xem muốn dùng micrô.</string>
+	<key>NSFaceIDUsageDescription</key><string>Để xem, chép hoặc xuất mật khẩu đã lưu.</string>
 	<key>NSLocationWhenInUseUsageDescription</key><string>Website bạn đang xem muốn biết vị trí của bạn.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>Để lưu hình từ website vào thư viện ảnh.</string>
 	<key>UIApplicationSceneManifest</key>

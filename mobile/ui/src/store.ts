@@ -1,11 +1,22 @@
 import { create } from 'zustand';
+import { Account, SIGNED_OUT, type AccountState } from './account';
+import { addBookmark, bookmarksOf, EMPTY, readLibrary, type Library, type Node } from './library';
 import { buildSearchUrl, resolveInput } from '../../../shared/address';
 import { isNewer, parseRelease } from '../../../shared/update';
 import {
   addVisit, BUILTIN_ENGINES, DEFAULT_SETTINGS, hostOf, isWeb, MAX_CLOSED, newId, readHistory, readSaved, renameVisit,
   type Bookmark, type Engine, type HistoryEntry, type Saved, type SavedTab, type Settings, type Shortcut, type Tab
 } from './model';
-import { native, onNativeEvent, send, type DownloadItem, type Insets, type NativeEvent, type Ready } from './native';
+import { PhoneAi } from './ai';
+import { blockedByDns } from './dns';
+import { EMPTY_VAULT, putLogin, readVault, type Vault } from './passwords';
+import { NO_BARS, PageLink, sendPageScripts, type PageBars } from './pages';
+import { toggleAdsOn } from './ads';
+import { EMPTY_CHAT, type AiChat, type AiSettings } from '../../../shared/ai';
+import agentScript from 'virtual:agent';
+import youtubeScript from '../../../electron/main/adblock/youtube.js?raw';
+import type { FromPage } from './page-messages';
+import { native, onNativeEvent, pushLines, pushReceived, send, type DownloadItem, type Insets, type NativeEvent, type Ready } from './native';
 
 declare const __VERSION__: string;
 declare const __AUTHOR__: string;
@@ -13,7 +24,7 @@ declare const __REPOSITORY__: string;
 export const VERSION = __VERSION__;
 export const AUTHOR = __AUTHOR__;
 
-export type Panel = 'tabs' | 'menu' | 'bookmarks' | 'history' | 'downloads' | 'settings' | 'clear' | 'edit-bookmark' | 'edit-shortcut' | null;
+export type Panel = 'tabs' | 'menu' | 'bookmarks' | 'history' | 'downloads' | 'settings' | 'clear' | 'account' | 'ai' | 'ai-settings' | 'passwords' | 'edit-bookmark' | 'edit-shortcut' | null;
 export interface UpdateInfo { status: 'idle' | 'checking' | 'current' | 'available' | 'error'; version: string; message: string; url: string | null }
 
 interface State {
@@ -25,7 +36,17 @@ interface State {
   tabs: Tab[];
   active: string;
   closed: SavedTab[];
+  library: Library;
+  /** Lấy ra từ `library` để hiện và tìm; chỉ `setLibrary` được đổi. */
   bookmarks: Bookmark[];
+  account: AccountState;
+  ai: AiSettings | null;
+  chat: AiChat;
+  vault: Vault;
+  /** Mật khẩu đã lưu không đọc được, nên không được ghi đè lên. */
+  vaultLocked: boolean;
+  /** Thanh hỏi mật khẩu và thanh dịch của từng tab. */
+  bars: Record<string, PageBars>;
   shortcuts: Shortcut[];
   history: HistoryEntry[];
   downloads: DownloadItem[];
@@ -44,7 +65,7 @@ interface State {
 
 export const useStore = create<State>()(() => ({
   ready: false, platform: 'android', privateTabs: false, insets: { top: 0, bottom: 0, left: 0, right: 0, keyboard: false }, systemDark: null,
-  tabs: [], active: '', closed: [], bookmarks: [], shortcuts: [], history: [], downloads: [], settings: DEFAULT_SETTINGS, engines: [],
+  tabs: [], active: '', closed: [], library: EMPTY, bookmarks: [], account: SIGNED_OUT, ai: null, chat: EMPTY_CHAT, vault: EMPTY_VAULT, vaultLocked: false, bars: {}, shortcuts: [], history: [], downloads: [], settings: DEFAULT_SETTINGS, engines: [],
   panel: null, editing: null, typing: false, typed: '', find: null, toast: null, update: { status: 'idle', version: '', message: '', url: null }
 }));
 const get = useStore.getState;
@@ -91,6 +112,7 @@ export function closeTab(id: string): void {
   const tab = tabs[at];
   if (!tab) return;
   if (tab.live) send('tabClose', { id });
+  forgetPage(id);
   const left = tabs.filter((t) => t.id !== id);
   const next = left.find((t) => t.id === tab.opener) ?? left.slice(0, at).reverse().find((t) => t.private === tab.private) ?? left.find((t) => t.private === tab.private) ?? left.at(-1);
   set({ tabs: left, closed: tab.url && !tab.private ? [savedTab(tab), ...closed].slice(0, MAX_CLOSED) : closed });
@@ -139,6 +161,7 @@ export function goHome(): void {
   if (!tab) return;
   stopFind();
   if (tab.live) send('tabClose', { id: tab.id });
+  forgetPage(tab.id);
   patchTab(tab.id, { url: '', title: '', live: false, loading: false, back: false, forward: false, error: null });
   set({ panel: null, typing: false });
 }
@@ -177,11 +200,30 @@ function hardwareBack(): void {
   const { panel, typing, find } = get();
   if (typing) (document.activeElement as HTMLElement | null)?.blur(), set({ typing: false });
   else if (panel === 'edit-shortcut' || panel === 'menu' || panel === 'tabs') set({ panel: null });
-  else if (panel) set({ panel: panel === 'clear' ? 'settings' : null });
+  else if (panel) set({ panel: panel === 'clear' || panel === 'passwords' ? 'settings' : panel === 'ai-settings' ? 'ai' : null });
   else if (find) stopFind();
   else if (activeTab(get())?.url) goBack();
   else send('minimize', {});
 }
+
+/* ---- Dấu trang và tài khoản ---- */
+
+function setLibrary(library: Library): void {
+  set((s) => (s.library.nodes === library.nodes ? { library } : { library, bookmarks: bookmarksOf(library.nodes) }));
+}
+/** Người dùng sửa dấu trang; việc gửi lên tài khoản đi theo sau. */
+export function changeBookmarks(change: (nodes: Node[]) => Node[]): void {
+  const { library } = get();
+  const nodes = change(library.nodes);
+  if (nodes === library.nodes) return;
+  setLibrary({ ...library, nodes });
+  account.schedule();
+}
+export const account = new Account({
+  library: () => get().library,
+  setLibrary,
+  show: (state) => set({ account: state })
+});
 
 /* ---- Dữ liệu ---- */
 
@@ -196,11 +238,135 @@ export const changeSettings = (changes: Partial<Settings>): void => {
   set((s) => ({ settings: { ...s.settings, ...changes } }));
   if (changes.zoom) send('zoom', { value: changes.zoom });
   if ('blockDanger' in changes || 'blockAdult' in changes || 'blockGambling' in changes || 'allowed' in changes) sendSafety();
+  if ('blockAds' in changes || 'adsAllowed' in changes) sendAds();
+  if ('passwords' in changes) send('autofill', { device: get().settings.passwords === 'device' });
+  if ('dns' in changes) void useSecureDns(changes.dns === 'always');
 };
 
 function sendSafety(): void {
   const { blockDanger: danger, blockAdult: adult, blockGambling: gambling, allowed } = get().settings;
   send('safety', { danger, adult, gambling, allowed, source: `https://raw.githubusercontent.com/${__REPOSITORY__}/danh-sach-chan` });
+}
+
+/* ---- Trang đang mở ---- */
+
+function sendAds(): void {
+  const { settings } = get();
+  send('ads', { on: settings.blockAds, allowed: settings.adsAllowed });
+  void sendPageScripts(agentScript, youtubeScript, settings).catch((error: unknown) => console.error('[webcrm] pageScripts:', error));
+}
+/** Bật hoặc tắt chặn quảng cáo cho website đang mở rồi tải lại trang. */
+export function toggleAds(): void {
+  const url = activeTab(get())?.url;
+  if (!url) return;
+  changeSettings({ adsAllowed: toggleAdsOn(url, get().settings.adsAllowed) });
+  reload();
+}
+
+const links = new Map<string, PageLink>();
+export const pageOf = (id: string): PageLink | undefined => links.get(id);
+function forgetPage(id: string): void {
+  links.get(id)?.dispose();
+  links.delete(id);
+  set((s) => { const { [id]: _, ...bars } = s.bars; return { bars }; });
+}
+function onPageMessage({ id, doc, origin, url, text }: Extract<NativeEvent, { type: 'page' }>): void {
+  const tab = get().tabs.find((t) => t.id === id);
+  if (!tab?.live) return;
+  let message: FromPage;
+  try {
+    message = JSON.parse(text) as FromPage;
+  } catch {
+    return;
+  }
+  let link = links.get(id);
+  if (!link) {
+    link = new PageLink(id, tab.private, {
+      vault: () => get().vault, changeVault, passwordsOn: () => get().settings.passwords === 'webcrm' && !get().vaultLocked, ads: () => get().settings,
+      translate: () => { const s = get().settings; return { mode: s.translateMode, target: s.translateTarget, always: s.translateAlways, never: s.translateNever }; },
+      loading: (tabId) => get().tabs.find((t) => t.id === tabId)?.loading ?? false,
+      show: (tabId, bars) => { if (links.has(tabId)) set((s) => ({ bars: { ...s.bars, [tabId]: bars } })); }
+    });
+    links.set(id, link);
+  }
+  link.receive(doc, origin, url, message);
+}
+export const barsOf = (s: Pick<State, 'bars'>, id: string): PageBars => s.bars[id] ?? NO_BARS;
+
+/* ---- Mật khẩu ---- */
+
+export function changeVault(vault: Vault): void {
+  if (get().vaultLocked) return;
+  const before = get().vault;
+  set({ vault });
+  native('secretWrite', { name: 'passwords', text: JSON.stringify(vault) }).catch(() => {
+    if (get().vault === vault) set({ vault: before });
+    notify('Không lưu được mật khẩu trên máy này.');
+  });
+}
+export function answerPassword(answer: 'save' | 'never' | 'dismiss', username = ''): void {
+  const id = get().active;
+  const bar = barsOf(get(), id).passwords;
+  if (bar?.kind !== 'save') return pageOf(id)?.closeBar();
+  const { vault } = get();
+  if (answer === 'save') {
+    changeVault(putLogin(vault, { origin: bar.origin, username: username.trim(), password: bar.password, used: Date.now() }));
+    notify('Đã lưu mật khẩu trên máy này.');
+  }
+  if (answer === 'never') changeVault({ ...vault, never: [...new Set([...vault.never, bar.origin])] });
+  pageOf(id)?.closeBar();
+}
+async function openVault(): Promise<void> {
+  try {
+    set({ vault: readVault(await native('secretRead', { name: 'passwords' })) });
+  } catch (error) {
+    console.error('[webcrm] Không mở được mật khẩu đã lưu:', error);
+    set({ vaultLocked: true });
+  }
+}
+/** Bỏ các mật khẩu không đọc được để bắt đầu lại. */
+export function resetVault(): void {
+  set({ vaultLocked: false });
+  changeVault(EMPTY_VAULT);
+}
+
+/* ---- Trợ lý AI ---- */
+
+export const ai = new PhoneAi({ settings: (settings) => set({ ai: settings }), chat: (chat) => set({ chat }) });
+export function askAi(question: string, withPage: boolean): void {
+  const tab = activeTab(get());
+  const link = tab && pageOf(tab.id);
+  const page = withPage && tab ? { title: tab.title, url: tab.url, read: () => (link ? link.ask('read') : Promise.reject(new Error('Trang này chưa sẵn sàng. Hãy tải lại trang rồi thử lại.'))) } : null;
+  void ai.ask(question, page);
+}
+
+/* ---- DNS bảo mật ---- */
+
+let secureDns = false;
+async function useSecureDns(on: boolean): Promise<boolean> {
+  if (on === secureDns) return on;
+  secureDns = await native('dns', { on }).catch(() => false) && on;
+  return secureDns === on;
+}
+/** Các trang đang được thử lại bằng DNS bảo mật; trang lỗi chờ tới khi có kết quả. */
+const rescuing = new Map<string, string>();
+function rescue(id: string, url: string, code: string): boolean {
+  if (rescuing.get(id) === url) return true;
+  if (get().settings.dns !== 'auto' || secureDns) return false;
+  const check = blockedByDns(get().platform, url, code);
+  if (!check) return false;
+  rescuing.set(id, url);
+  void check.then(async (blocked) => {
+    const switched = blocked && await useSecureDns(true);
+    rescuing.delete(id);
+    const tab = get().tabs.find((t) => t.id === id);
+    if (!tab?.live || tab.url !== url || !tab.error) return;
+    if (!switched) return patchTab(id, { loading: false });
+    patchTab(id, { error: null, loading: true, progress: 0 });
+    send('tabReload', { id });
+    notify('Mạng này chặn tên của website. WebCRM đang mở lại bằng DNS bảo mật.');
+  });
+  return true;
 }
 
 /** Mở trang nguy hiểm dù đã được cảnh báo. */
@@ -216,7 +382,7 @@ export function toggleBookmark(): void {
   if (!tab || !isWeb(tab.url)) return;
   const saved = get().bookmarks.find((b) => b.url === tab.url);
   if (saved) return set({ panel: 'edit-bookmark', editing: saved });
-  set((s) => ({ bookmarks: [...s.bookmarks, { id: newId(), url: tab.url, title: tab.title || hostOf(tab.url), folder: '' }] }));
+  changeBookmarks((nodes) => addBookmark(nodes, { url: tab.url, title: tab.title || hostOf(tab.url), folder: '' }));
   notify('Đã lưu vào dấu trang. Bấm lại ngôi sao để sửa.');
 }
 
@@ -228,7 +394,9 @@ function onTabEvent(event: Extract<NativeEvent, { type: 'tab' }>): void {
   const tab = get().tabs.find((t) => t.id === event.id);
   if (!tab?.live) return;
   const url = isWeb(event.url) ? event.url : tab.url;
-  patchTab(tab.id, { url, title: event.title, loading: event.loading, progress: event.progress, back: event.back, forward: event.forward, error: event.error });
+  const waiting = event.error !== null && rescue(tab.id, url, event.error.code);
+  patchTab(tab.id, { url, title: event.title, loading: event.loading || waiting, progress: event.progress, back: event.back, forward: event.forward, error: event.error });
+  if (tab.loading && !event.loading && !event.error) pageOf(tab.id)?.translation.loaded();
   if (tab.private || event.error || !isWeb(event.url)) return;
   if (!event.loading && (tab.loading || tab.url !== url)) set((s) => ({ history: addVisit(s.history, { url, title: event.title || hostOf(url), time: Date.now() }) }));
   else if (event.title !== tab.title) set((s) => ({ history: renameVisit(s.history, url, event.title) }));
@@ -254,6 +422,7 @@ function onEvent(event: NativeEvent): void {
     case 'dark': return set({ systemDark: event.on });
     case 'closed': return closeTab(event.id);
     case 'crashed':
+      forgetPage(event.id);
       patchTab(event.id, { live: false, loading: false, error: { code: 'CRASH', message: 'Trang này đã dừng đột ngột, thường do máy thiếu bộ nhớ.' } });
       return;
     case 'download': {
@@ -270,6 +439,10 @@ function onEvent(event: NativeEvent): void {
       return;
     case 'insets': return set({ insets: event.insets });
     case 'open': return isWeb(event.url) ? openTab(event.url, { private: false }) : undefined;
+    case 'lines': return pushLines(event.id, event.text);
+    case 'received': return pushReceived(event.id, event.received, event.total);
+    case 'page': return onPageMessage(event);
+    case 'resume': return account.refresh();
     case 'toast': return notify(event.text);
     case 'pause': return flush();
     case 'back': return hardwareBack();
@@ -279,20 +452,32 @@ function onEvent(event: NativeEvent): void {
 /* ---- Lưu xuống máy. Tab riêng tư không bao giờ được ghi. ---- */
 const savedTab = ({ id, url, title, desktop }: Tab): SavedTab => ({ id, url, title, desktop });
 
-function snapshot(s: State): Saved {
+function snapshot(s: State): Omit<Saved, 'bookmarks'> {
   const tabs = s.tabs.filter((t) => !t.private).map(savedTab);
   return {
-    settings: s.settings, engines: s.engines, closed: s.closed, bookmarks: s.bookmarks, shortcuts: s.shortcuts, downloads: s.downloads,
+    settings: s.settings, engines: s.engines, closed: s.closed, shortcuts: s.shortcuts, downloads: s.downloads,
     tabs: s.settings.restoreTabs ? tabs : [], active: tabs.some((t) => t.id === s.active) ? s.active : null
   };
 }
 
 const written = { state: '', history: '' };
+/** Bản dấu trang đã ghi gần nhất. Dấu trang và sổ đồng bộ nằm chung một file để không bao giờ lệch nhau khi máy tắt giữa chừng. */
+let writtenLibrary: Library = EMPTY;
+const NOT_SAVED = 'Không lưu được dữ liệu. Hãy kiểm tra chỗ trống trên máy.';
 let saveTimer = 0;
 function flush(): void {
   clearTimeout(saveTimer);
   saveTimer = 0;
   if (!get().ready) return;
+  const { library } = get();
+  if (library !== writtenLibrary) {
+    const before = writtenLibrary;
+    writtenLibrary = library;
+    native('save', { name: 'library', text: JSON.stringify(library) }).catch(() => {
+      writtenLibrary = before;
+      notify(NOT_SAVED);
+    });
+  }
   for (const [name, value] of [['state', snapshot(get())], ['history', get().history]] as const) {
     const text = JSON.stringify(value);
     if (text === written[name]) continue;
@@ -300,7 +485,7 @@ function flush(): void {
     written[name] = text;
     native('save', { name, text }).catch(() => {
       written[name] = before;
-      notify('Không lưu được dữ liệu. Hãy kiểm tra chỗ trống trên máy.');
+      notify(NOT_SAVED);
     });
   }
 }
@@ -332,19 +517,29 @@ export async function checkUpdate(quiet: boolean): Promise<void> {
 export async function start(): Promise<void> {
   onNativeEvent(onEvent);
   const info = await native('ready', {});
-  const saved = readSaved(info.state);
+  const { bookmarks: old, ...saved } = readSaved(info.state);
+  const library = readLibrary(info.library, old);
+  // Dấu trang của bản cũ được ghi sang file mới ở lần lưu đầu tiên.
+  writtenLibrary = info.library ? library : EMPTY;
   const history = readHistory(info.history);
   written.state = info.state ?? '';
   written.history = info.history ?? '';
   const tabs = saved.settings.restoreTabs ? saved.tabs.map((t) => makeTab(t)) : [];
-  set({ ...saved, tabs, history, active: tabs.find((t) => t.id === saved.active)?.id ?? tabs[0]?.id ?? '', platform: info.platform, privateTabs: info.privateTabs, insets: info.insets, systemDark: info.systemDark, ready: true });
+  set({ ...saved, library, bookmarks: bookmarksOf(library.nodes), tabs, history, active: tabs.find((t) => t.id === saved.active)?.id ?? tabs[0]?.id ?? '', platform: info.platform, privateTabs: info.privateTabs, insets: info.insets, systemDark: info.systemDark, ready: true });
   // Trước khi mở tab đầu tiên, để tab đó cũng được kiểm tra theo đúng cài đặt.
   sendSafety();
+  sendAds();
+  if (saved.settings.passwords === 'device') send('autofill', { device: true });
+  await openVault();
+  if (saved.settings.dns === 'always') await useSecureDns(true);
   const unfinished = saved.downloads.filter((d) => d.status === 'running').map((d) => d.id);
   if (unfinished.length > 0) send('downloadCheck', { ids: unfinished });
   if (info.launchUrl && isWeb(info.launchUrl)) openTab(info.launchUrl, { private: false });
   else if (tabs.length === 0) openTab('', { private: false });
   else selectTab(get().active);
   useStore.subscribe(() => { saveTimer ||= window.setTimeout(flush, 500); });
+  if (writtenLibrary !== library) saveTimer = window.setTimeout(flush, 500);
+  void account.open();
+  void ai.open();
   if (saved.settings.checkUpdates) window.setTimeout(() => void checkUpdate(true), 10_000);
 }

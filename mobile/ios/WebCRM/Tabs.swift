@@ -10,6 +10,8 @@ final class TabManager {
     private var shown: String?
     private var privateStore: WKWebsiteDataStore?
     private(set) var zoom: CGFloat = 1
+    private(set) var scripts: [WKUserScript] = []
+    var stores: [WKWebsiteDataStore] { [.default()] + (privateStore.map { [$0] } ?? []) }
 
     init(controller: BrowserController, container: UIView) {
         self.controller = controller
@@ -25,6 +27,7 @@ final class TabManager {
         let configuration = WKWebViewConfiguration()
         if isPrivate {
             let store = privateStore ?? .nonPersistent()
+            if privateStore == nil { controller.dns.apply(to: store) }
             privateStore = store
             configuration.websiteDataStore = store
         }
@@ -58,6 +61,15 @@ final class TabManager {
         for tab in tabs.values { tab.web.isHidden = tab.id != id }
     }
 
+    func useScripts(agent: String, page: String) {
+        scripts = []
+        if !agent.isEmpty { scripts.append(WKUserScript(source: agent, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: agentWorld)) }
+        if !page.isEmpty { scripts.append(WKUserScript(source: page, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page)) }
+        tabs.values.forEach { $0.applyScripts() }
+    }
+
+    func applyAds() { tabs.values.forEach { $0.applyAds(for: $0.web.url?.host) } }
+
     func setZoom(_ percent: CGFloat) {
         zoom = percent / 100
         tabs.values.forEach { $0.web.pageZoom = zoom }
@@ -89,6 +101,10 @@ final class WebTab: NSObject {
     private var watchers: [NSKeyValueObservation] = []
     private var failure: (url: String, code: String, message: String)?
     private var lastEvent: NSDictionary?
+    private let content = WKUserContentController()
+    private var filtered = false
+    /// Số hiệu của trang đang mở, do mã `agent` của nó tự đặt.
+    private var page = ""
 
     init(manager: TabManager, id: String, configuration: WKWebViewConfiguration, isPrivate: Bool, desktop: Bool, popup: Bool = false) {
         self.manager = manager
@@ -96,8 +112,14 @@ final class WebTab: NSObject {
         self.isPrivate = isPrivate
         self.desktop = desktop
         self.popup = popup
+        // Mỗi tab có bộ lọc và đường dây riêng, kể cả tab con được WebKit đưa sẵn cấu hình của tab mẹ.
+        configuration.userContentController = content
+        let line = PageLine()
+        content.add(line, contentWorld: agentWorld, name: "webcrmPage")
         web = WKWebView(frame: .zero, configuration: configuration)
         super.init()
+        line.tab = self
+        applyScripts()
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
@@ -113,6 +135,34 @@ final class WebTab: NSObject {
         watch(\.estimatedProgress)
         watch(\.canGoBack)
         watch(\.canGoForward)
+    }
+
+    /// Áp dụng từ trang mở sau đó.
+    func applyScripts() {
+        content.removeAllUserScripts()
+        manager.scripts.forEach(content.addUserScript)
+    }
+
+    func applyAds(for host: String?) {
+        guard let list = controller.ads.list else { return }
+        let wanted = controller.ads.applies(to: host)
+        guard wanted != filtered else { return }
+        filtered = wanted
+        if wanted { content.add(list) } else { content.remove(list) }
+    }
+
+    func receive(_ text: String, from frame: WKFrameInfo) {
+        guard let body = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any], let doc = body["doc"] as? String else { return }
+        let place = frame.securityOrigin
+        let origin = "\(place.protocol)://\(place.host)\(place.port == 0 ? "" : ":\(place.port)")"
+        page = doc
+        let url = web.url.flatMap { $0.host == place.host ? $0.absoluteString : nil } ?? origin
+        controller.emit("page", ["id": id, "doc": doc, "origin": origin, "url": url, "text": text])
+    }
+
+    func post(_ text: String, to doc: String) {
+        guard doc == page else { return }
+        web.callAsyncJavaScript("globalThis.webcrmReceive && globalThis.webcrmReceive(text)", arguments: ["text": text], in: nil, in: agentWorld, completionHandler: nil)
     }
 
     func load(_ text: String) {
@@ -209,7 +259,10 @@ extension WebTab: WKNavigationDelegate {
         }
         if action.shouldPerformDownload { return decisionHandler(.download, preferences) }
         if ["http", "https", "about", "blob", "data"].contains(scheme) {
-            if action.targetFrame?.isMainFrame == true { failure = nil }
+            if action.targetFrame?.isMainFrame == true {
+                failure = nil
+                applyAds(for: url.host)
+            }
             return decisionHandler(.allow, preferences)
         }
         decisionHandler(.cancel, preferences)

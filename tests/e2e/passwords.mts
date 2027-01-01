@@ -353,8 +353,17 @@ await test('mở lại ứng dụng: mật khẩu còn nguyên, file trên đĩa
   const before = await names();
   await app.evaluate(({ app }) => app.quit()).catch(() => undefined);
   await pause(1500);
-  const leaks = readdirSync(userData, { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
-    .map((f) => join(f.parentPath, f.name)).filter((f) => readFileSync(f).includes(RIGHT));
+  // Windows khóa file cho tới khi các tiến trình con của Chromium đóng hẳn, máy chậm thì lâu hơn.
+  let leaks: string[] | null = null;
+  await until('ứng dụng nhả hết file', () => {
+    try {
+      leaks = readdirSync(userData, { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
+        .map((f) => join(f.parentPath, f.name)).filter((f) => readFileSync(f).includes(RIGHT));
+    } catch (error) {
+      if (!['EBUSY', 'ENOENT'].includes((error as NodeJS.ErrnoException).code!)) throw error;
+    }
+    return Promise.resolve(leaks !== null);
+  });
   assert.deepEqual(leaks, []);
   await start();
   assert.deepEqual(await names(), before);

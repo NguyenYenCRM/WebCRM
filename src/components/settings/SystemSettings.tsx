@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import type { ImportSource } from '../../../shared/tools';
 import { errorText } from '../../utils/errors';
+import { BackupSettings } from './BackupSettings';
 import { BUTTON, Card, Choice, Row, SELECT, Switch } from './Controls';
 
 export function SystemSettings() {
@@ -12,7 +13,8 @@ export function SystemSettings() {
         ]} />
         <Acceleration />
       </Card>
-      <Card title="Khôi phục">
+      <BackupSettings />
+      <Card title="Cài đặt">
         <Row label="Đặt lại cài đặt" note="Đưa mọi lựa chọn trong Cài đặt về như lúc mới cài. Không xóa dấu trang, lịch sử và thông tin đã lưu.">
           <button type="button" className={BUTTON} onClick={() => void window.webcrm.tools.resetSettings()}>Đặt lại…</button>
         </Row>
