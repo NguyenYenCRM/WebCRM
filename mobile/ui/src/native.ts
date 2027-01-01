@@ -54,7 +54,8 @@ interface Methods {
   secretRead: [{ name: SecretName }, string | null];
   secretWrite: [{ name: SecretName; text: string | null }, null];
   share: [{ url: string; title: string }, null];
-  copy: [{ text: string }, null];
+  /** `secret`: mật khẩu; iPhone tự xóa khỏi bộ nhớ tạm sau một phút, Android không hiện nó ra màn hình. */
+  copy: [{ text: string; secret?: boolean }, null];
   exportFile: [{ name: string; text: string }, null];
   clearData: [{ cookies: boolean; cache: boolean }, null];
   theme: [{ mode: 'auto' | 'light' | 'dark'; dark: boolean }, null];
@@ -63,6 +64,24 @@ interface Methods {
   downloadCheck: [{ ids: string[] }, null];
   downloadCancel: [{ id: string }, null];
   minimize: [Record<string, never>, null];
+  /** Mã chạy lúc bắt đầu mỗi trang: `agent` ở chỗ trang không thấy (Android: tự giấu mình), `page` ngay trong trang. */
+  pageScripts: [{ agent: string; page: string }, null];
+  /** Gửi cho mã `agent` của trang chính. Trang đã đổi (khác `doc`) thì bỏ qua. */
+  pagePost: [{ id: string; doc: string; text: string }, null];
+  /** Chặn quảng cáo ở mạng, trừ các website trong `allowed`. */
+  ads: [{ on: boolean; allowed: string[] }, null];
+  /** Android: để dịch vụ tự điền của máy (như Google) làm việc trong các trang. iPhone luôn có ở trên bàn phím. */
+  autofill: [{ device: boolean }, null];
+  /** Hỏi vân tay, khuôn mặt hoặc mã khóa máy. Máy không đặt khóa thì trả về true. */
+  authenticate: [{ reason: string }, boolean];
+  /** Các địa chỉ số của một tên miền, theo DNS của mạng. */
+  lookup: [{ host: string }, string[]];
+  /** Cho các trang dùng DNS qua HTTPS. false: máy này không làm được. */
+  dns: [{ on: boolean }, boolean];
+  /** Các file bộ ngôn ngữ, giao diện đọc được ở /models/<tên>. Tiến độ tải là sự kiện `received`. */
+  fileFetch: [{ id: string; url: string; name: string; limit: number }, null];
+  fileList: [Record<string, never>, Record<string, number>];
+  fileDelete: [{ name: string }, null];
 }
 export type SecretName = 'sync' | 'ai' | 'passwords';
 export type Method = keyof Methods;
@@ -79,6 +98,9 @@ export type NativeEvent =
   | { type: 'insets'; insets: Insets }
   | { type: 'open'; url: string }
   | { type: 'lines'; id: string; text: string }
+  | { type: 'received'; id: string; received: number; total: number }
+  /** Tin của mã `agent`; `origin` và `url` do phần native lấy từ khung gửi tin. */
+  | { type: 'page'; id: string; doc: string; origin: string; url: string; text: string }
   | { type: 'toast'; text: string }
   | { type: 'pause' }
   | { type: 'resume' }
@@ -136,4 +158,10 @@ export function onLines(id: string, read: (text: string) => void): () => void {
   readers.set(id, read);
   return () => void readers.delete(id);
 }
+const meters = new Map<string, (received: number, total: number) => void>();
+export function onReceived(id: string, read: (received: number, total: number) => void): () => void {
+  meters.set(id, read);
+  return () => void meters.delete(id);
+}
+export const pushReceived = (id: string, received: number, total: number): void => meters.get(id)?.(received, total);
 export const pushLines = (id: string, text: string): void => readers.get(id)?.(text);

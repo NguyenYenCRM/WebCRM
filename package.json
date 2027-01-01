@@ -17,6 +17,7 @@
     "@browsermt/bergamot-translator": "0.4.9",
     "@electron/fuses": "^2.1.3",
     "@mozilla/readability": "^0.6.0",
+    "@noble/hashes": "^1.8.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "^24.19.5",
@@ -55,7 +56,7 @@
     "dist:mac-cu": "node scripts/build-mac.mjs --legacy",
     "dist:ubuntu": "electron-vite build && electron-builder --config electron-builder.cjs --linux --publish never",
     "mobile:build": "vite build -c mobile/ui/vite.config.mts",
-    "mobile:test": "node mobile/tests/ui.mts",
+    "mobile:test": "node mobile/tests/ui.mts && node mobile/tests/pages.mts",
     "test:sqlite-cu": "node scripts/fetch-sqlite.mjs node-v127-linux-x64 && vitest run -c vitest.legacy.config.mts"
   }
 }

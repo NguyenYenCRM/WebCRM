@@ -1,14 +1,15 @@
 import {
-  ArrowLeft, Bookmark as BookmarkIcon, Clock, Download, FileDown, FileUp, Folder, Minus, Monitor, Pencil, Plus, Printer, RotateCcw, Search, Settings as Cog, Share2, Trash2, VenetianMask, UserRound, X, Plus as PlusIcon, TextSearch
+  ArrowLeft, Bookmark as BookmarkIcon, Clock, Download, FileDown, FileUp, Folder, Minus, Monitor, Pencil, Plus, Printer, RotateCcw, Search, Settings as Cog, Share2, Trash2, VenetianMask, UserRound, Sparkles, Languages, Megaphone, X, Plus as PlusIcon, TextSearch
 } from 'lucide-react';
 import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from 'react';
 import { resolveInput } from '../../../shared/address';
 import { isRoot } from '../../../shared/sync/merge';
+import { adsBlockedOn } from './ads';
 import { IconButton } from './Bars';
 import { addBookmark, exportBookmarks, foldersOf, importBookmarks, OTHER, removeNode, updateBookmark } from './library';
 import { dayTitle, formatSize, hostOf, isWeb, newId, search, ZOOMS, type Tab } from './model';
 import { send } from './native';
-import { changeBookmarks, changeSettings, closeAll, closeTab, notify, openHere, openTab, reopenTab, selectTab, setDesktop, useStore, type Panel } from './store';
+import { changeBookmarks, changeSettings, closeAll, closeTab, notify, openHere, openTab, pageOf, toggleAds, reopenTab, selectTab, setDesktop, useStore, type Panel } from './store';
 import { SiteIcon } from './SiteIcon';
 
 export const show = (panel: Panel): void => useStore.setState({ panel, editing: null });
@@ -25,7 +26,9 @@ export function Screen({ title, back = null, actions, children }: { title: strin
 /* ---- Menu ---- */
 export function Menu({ tab }: { tab: Tab }) {
   const { settings, privateTabs, closed, platform, account } = useStore();
+  const ads = adsBlockedOn(tab.url, settings);
   const web = isWeb(tab.url);
+  const live = web && tab.live && !tab.error;
   const close = (action: () => void) => () => { show(null); action(); };
   const step = (by: number): void => {
     const next = ZOOMS[ZOOMS.indexOf(settings.zoom) + by];
@@ -45,6 +48,9 @@ export function Menu({ tab }: { tab: Tab }) {
           if (platform === 'ios') send('find', { id: tab.id, text: '' });
           else useStore.setState({ find: { index: 0, count: 0 } });
         })} />
+        <Item icon={<Sparkles />} label="Trợ lý AI" onClick={() => show('ai')} />
+        <Item icon={<Languages />} label="Dịch trang" disabled={!live} onClick={close(() => void pageOf(tab.id)?.translation.open())} />
+        {settings.blockAds && web && <Item icon={<Megaphone />} label={ads ? 'Đang chặn quảng cáo' : 'Chặn quảng cáo'} pressed={ads} disabled={!live} onClick={close(toggleAds)} />}
         <Item icon={<Printer />} label="In, lưu PDF" disabled={!web || !tab.live} onClick={close(() => send('print', { id: tab.id }))} />
         <Item icon={<Monitor />} label="Bản máy tính" pressed={tab.desktop} disabled={!web} onClick={close(() => setDesktop(!tab.desktop))} />
         <Item icon={<Cog />} label="Cài đặt" onClick={() => show('settings')} />

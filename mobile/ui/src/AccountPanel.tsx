@@ -5,7 +5,7 @@ import { Screen } from './Panels';
 import { account, notify, useStore } from './store';
 
 const TIME = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' });
-const textOf = (error: unknown): string => (error instanceof Error ? error.message : 'Không thực hiện được. Hãy thử lại.');
+export const textOf = (error: unknown): string => (error instanceof Error ? error.message : 'Không thực hiện được. Hãy thử lại.');
 
 export function AccountPanel() {
   const { email } = useStore().account;

@@ -2,6 +2,7 @@
 import { normalizeForSearch, searchTextFor } from '../../../electron/database/search-text';
 import { isValidSearchTemplate } from '../../../shared/address';
 import { parseSites, type SafetyCategory } from '../../../shared/safety';
+import { isSource, TARGETS, type Source, type Target } from '../../../shared/translate';
 import type { DownloadItem, PageError } from './native';
 
 export interface Tab {
@@ -40,6 +41,17 @@ export interface Settings {
   blockGambling: boolean;
   /** Các trang luôn được mở. */
   allowed: string[];
+  blockAds: boolean;
+  /** Các website mà người dùng đã tắt chặn quảng cáo. */
+  adsAllowed: string[];
+  /** Ai lưu và điền mật khẩu: WebCRM, hay dịch vụ của điện thoại. */
+  passwords: 'webcrm' | 'device';
+  /** auto: chỉ dùng DNS bảo mật khi trang không mở được. */
+  dns: 'auto' | 'always' | 'off';
+  translateMode: 'ask' | 'auto' | 'off';
+  translateTarget: Target;
+  translateAlways: Source[];
+  translateNever: Source[];
 }
 export type Accent = (typeof ACCENTS)[number][0];
 export interface Saved {
@@ -64,7 +76,8 @@ export const BUILTIN_ENGINES: readonly Engine[] = [
   { id: 'duckduckgo', name: 'DuckDuckGo', search: 'https://duckduckgo.com/?q=%s', suggest: 'https://duckduckgo.com/ac/?q=%s&type=list' },
   { id: 'yahoo', name: 'Yahoo', search: 'https://search.yahoo.com/search?p=%s', suggest: 'https://ff.search.yahoo.com/gossip?output=fxjson&command=%s' }
 ];
-export const DEFAULT_SETTINGS: Settings = { theme: 'auto', accent: 'blue', engine: 'google', restoreTabs: true, news: true, suggestions: true, checkUpdates: true, zoom: 100, blockDanger: true, blockAdult: true, blockGambling: true, allowed: [] };
+export const DEFAULT_SETTINGS: Settings = { theme: 'auto', accent: 'blue', engine: 'google', restoreTabs: true, news: true, suggestions: true, checkUpdates: true, zoom: 100, blockDanger: true, blockAdult: true, blockGambling: true, allowed: [],
+  blockAds: true, adsAllowed: [], passwords: 'webcrm', dns: 'auto', translateMode: 'ask', translateTarget: 'vi', translateAlways: [], translateNever: [] };
 
 export const newId = (): string => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 /** Loại trang bị chặn, đọc từ mã lỗi mà phần chạy trên máy gửi lên. */
@@ -93,6 +106,9 @@ function parse(json: string | null): unknown {
   }
 }
 
+const sites = (value: unknown): string[] => (Array.isArray(value) ? parseSites(value.filter((x) => typeof x === 'string').join('\n')) : []);
+const languages = (value: unknown): Source[] => (Array.isArray(value) ? value.filter(isSource) : []);
+
 const readLink = (o: Raw): Shortcut | null => (isWeb(text(o['url'])) ? { id: text(o['id']) || newId(), title: text(o['title'], 300) || hostOf(text(o['url'])), url: text(o['url']) } : null);
 const readTab = (o: Raw): SavedTab | null => {
   const url = text(o['url'], 20_000);
@@ -110,7 +126,7 @@ export function readSaved(json: string | null): Saved {
     const engine = readEngine(text(o['name']), text(o['search']));
     return engine && { ...engine, id: text(o['id']) || engine.id };
   });
-  const flag = (key: 'restoreTabs' | 'news' | 'suggestions' | 'checkUpdates' | 'blockDanger' | 'blockAdult' | 'blockGambling'): boolean => (typeof s[key] === 'boolean' ? s[key] as boolean : DEFAULT_SETTINGS[key]);
+  const flag = (key: 'restoreTabs' | 'news' | 'suggestions' | 'checkUpdates' | 'blockDanger' | 'blockAdult' | 'blockGambling' | 'blockAds'): boolean => (typeof s[key] === 'boolean' ? s[key] as boolean : DEFAULT_SETTINGS[key]);
   const settings: Settings = {
     theme: s['theme'] === 'light' || s['theme'] === 'dark' ? s['theme'] : 'auto',
     accent: ACCENTS.find(([id]) => id === s['accent'])?.[0] ?? 'blue',
@@ -118,7 +134,12 @@ export function readSaved(json: string | null): Saved {
     restoreTabs: flag('restoreTabs'), news: flag('news'), suggestions: flag('suggestions'), checkUpdates: flag('checkUpdates'),
     zoom: ZOOMS.includes(s['zoom'] as number) ? s['zoom'] as number : 100,
     blockDanger: flag('blockDanger'), blockAdult: flag('blockAdult'), blockGambling: flag('blockGambling'),
-    allowed: Array.isArray(s['allowed']) ? parseSites(s['allowed'].filter((x) => typeof x === 'string').join('\n')) : []
+    allowed: sites(s['allowed']), blockAds: flag('blockAds'), adsAllowed: sites(s['adsAllowed']),
+    passwords: s['passwords'] === 'device' ? 'device' : 'webcrm',
+    dns: s['dns'] === 'always' || s['dns'] === 'off' ? s['dns'] : 'auto',
+    translateMode: s['translateMode'] === 'auto' || s['translateMode'] === 'off' ? s['translateMode'] : 'ask',
+    translateTarget: TARGETS.find((t) => t === s['translateTarget']) ?? 'vi',
+    translateAlways: languages(s['translateAlways']), translateNever: languages(s['translateNever'])
   };
   return {
     settings, engines,

@@ -1,6 +1,6 @@
 import { lookup } from 'node:dns/promises';
-import { BlockList, isIP } from 'node:net';
 import { app, session } from 'electron';
+import { looksBlocked, publicHost } from '../../shared/dns';
 import type { Preferences } from '../../shared/settings';
 
 const TIMEOUT_MS = 4000;
@@ -12,31 +12,6 @@ const QUESTIONS = ['https://1.1.1.1/dns-query', 'https://8.8.8.8/resolve'];
 const isNameError = (code: number): boolean => code === -105 || code === -137 || (code <= -800 && code > -900);
 /** Tên bị trả về sai chỗ thì lộ ra thành lỗi kết nối hoặc sai chứng chỉ. */
 const WRONG_PLACE_CODES = new Set([-7, -100, -101, -102, -104, -107, -109, -118, -200, -202, -324]);
-
-const reserved = new BlockList();
-for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16], ['224.0.0.0', 3]] as const) reserved.addSubnet(net, bits);
-for (const [net, bits] of [['::', 127], ['fc00::', 7], ['fe80::', 10]] as const) reserved.addSubnet(net, bits, 'ipv6');
-
-/** Địa chỉ của một máy trên Internet, không phải máy này hay mạng nội bộ. */
-export function isPublicAddress(address: string): boolean {
-  const family = isIP(address);
-  return family !== 0 && !reserved.check(address, family === 6 ? 'ipv6' : 'ipv4');
-}
-
-/** Tên miền công khai trong địa chỉ web. Tên trong mạng nội bộ không được gửi ra ngoài để hỏi. */
-export function publicHost(url: string): string | null {
-  if (!/^https?:/i.test(url) || !URL.canParse(url)) return null;
-  const host = new URL(url).hostname.replace(/\.$/, '');
-  if (!host.includes('.') || host.startsWith('[') || isIP(host)) return null;
-  return /\.(local|localhost|internal|intranet|lan|home|corp|arpa)$/.test(host) ? null : host;
-}
-
-/** DNS của mạng có đang giấu hay trả sai địa chỉ không, so với câu trả lời của DNS bảo mật. */
-export function looksBlocked(code: number, system: readonly string[], secure: readonly string[]): boolean {
-  if (!secure.some(isPublicAddress)) return false;
-  // Trang lớn có nhiều địa chỉ khác nhau là thường, nên chỉ nghi ngờ khi trang đã không mở được (mã lỗi đã được lọc).
-  return isNameError(code) || !system.some((address) => secure.includes(address));
-}
 
 export type Rescue = 'secure' | 'system' | null;
 
@@ -76,7 +51,7 @@ export class SecureDns {
       return this.finish(before, this.askSystem(new URL(url).hostname).then((found) => found.length > 0));
     }
     if (!host || (!nameError && !WRONG_PLACE_CODES.has(code))) return null;
-    return this.finish(before, Promise.all([this.askSystem(host), this.askSecure(host)]).then(([system, secure]) => looksBlocked(code, system, secure)));
+    return this.finish(before, Promise.all([this.askSystem(host), this.askSecure(host)]).then(([system, secure]) => looksBlocked(isNameError(code), system, secure)));
   }
 
   private async finish(before: boolean, shouldSwitch: Promise<boolean>): Promise<Rescue> {

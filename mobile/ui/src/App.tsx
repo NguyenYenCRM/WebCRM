@@ -2,6 +2,9 @@ import { AlertTriangle, Ban, ShieldAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { BottomBar, FindBar, Suggestions, TabStrip, TopBar } from './Bars';
 import { AccountPanel } from './AccountPanel';
+import { AiPanel, AiSettingsPanel } from './AiPanel';
+import { PageBars } from './PageBars';
+import { PasswordsPanel } from './PasswordsPanel';
 import { Home } from './Home';
 import { Bookmarks, Downloads, EditBookmark, EditShortcut, History, Menu, Tabs } from './Panels';
 import { ClearData, SettingsPanel } from './Settings';
@@ -59,7 +62,7 @@ export function App() {
     observer.observe(document.body);
     measure();
     return () => observer.disconnect();
-  }, [s.ready, wide, s.insets]);
+  }, [s.ready, Boolean(tab), wide, s.insets]);
 
   useEffect(() => { if (s.ready) send('tabShow', { id: shown }); }, [shown, s.ready]);
 
@@ -72,9 +75,10 @@ export function App() {
       <div className="app" style={pad} aria-hidden={covered && !s.typing}>
         {wide && <TabStrip />}
         <TopBar tab={tab} wide={wide} />
+        {!s.typing && <PageBars tab={tab} />}
         <div className="middle">
           <main ref={content} className="content">
-            {!tab.url ? <Home isPrivate={isPrivate} /> : blocked ? <BlockedPage url={tab.url} category={blocked} /> : tab.error ? <ErrorPage url={tab.url} message={tab.error.message} /> : null}
+            {!tab.url ? <Home isPrivate={isPrivate} /> : blocked ? <BlockedPage url={tab.url} category={blocked} /> : tab.error ? <ErrorPage url={tab.url} message={tab.error.message} waiting={tab.loading} /> : null}
             {s.typing && <Suggestions isPrivate={isPrivate} />}
           </main>
           {wide && menu}
@@ -93,6 +97,9 @@ export function App() {
           {s.panel === 'settings' && <SettingsPanel />}
           {s.panel === 'clear' && <ClearData />}
           {s.panel === 'account' && <AccountPanel />}
+          {s.panel === 'ai' && <AiPanel />}
+          {s.panel === 'ai-settings' && <AiSettingsPanel />}
+          {s.panel === 'passwords' && <PasswordsPanel />}
           {s.panel === 'edit-bookmark' && <EditBookmark />}
           {s.panel === 'edit-shortcut' && <EditShortcut />}
           {s.toast && <div className="toast" role="status">{s.toast}</div>}
@@ -117,7 +124,9 @@ function BlockedPage({ url, category }: { url: string; category: SafetyCategory 
   );
 }
 
-function ErrorPage({ url, message }: { url: string; message: string }) {
+function ErrorPage({ url, message, waiting }: { url: string; message: string; waiting: boolean }) {
+  // Đang xem có mở lại được bằng DNS bảo mật không.
+  if (waiting) return <div className="error-page" role="status"><p className="muted">Đang thử mở lại trang…</p></div>;
   return (
     <div className="error-page">
       <AlertTriangle size={44} aria-hidden />

@@ -11,7 +11,7 @@ export async function nativeFetch(url: string, init: { method?: string | undefin
   const headers: Record<string, string> = {};
   new Headers(init.headers).forEach((value, name) => { headers[name] = value; });
   let feed: ReadableStreamDefaultController<Uint8Array> | null = null;
-  const body = stream ? new ReadableStream<Uint8Array>({ start: (controller) => { feed = controller; }, cancel: () => void native('requestCancel', { id }) }) : null;
+  const body = stream ? new ReadableStream<Uint8Array>({ start: (controller) => { feed = controller; }, cancel: () => { feed = null; void native('requestCancel', { id }).catch(() => undefined); } }) : null;
   const encoder = new TextEncoder();
   let started: (() => void) | null = null;
   const first = new Promise<null>((resolve) => { started = () => resolve(null); });

@@ -1,4 +1,3 @@
-import { randomInt } from 'node:crypto';
 import { getDomain } from 'tldts';
 
 /** Tên miền chính. Trang dùng chung tên miền như github.io được coi là các trang khác nhau. */
@@ -35,6 +34,12 @@ export function isWeak(password: string): boolean {
 
 // Bỏ các ký tự dễ đọc nhầm: l, I, O, 0, 1.
 const SETS = ['abcdefghijkmnopqrstuvwxyz', 'ABCDEFGHJKLMNPQRSTUVWXYZ', '23456789', '-_!@#'];
+
+/** Số ngẫu nhiên an toàn trong 0..max-1, không lệch về phía nào. */
+function randomInt(max: number): number {
+  const limit = Math.floor(2 ** 32 / max) * max;
+  for (const box = new Uint32Array(1); ;) if (crypto.getRandomValues(box)[0]! < limit) return box[0]! % max;
+}
 
 export function generatePassword(length = 16): string {
   const all = SETS.join('');
