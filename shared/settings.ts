@@ -13,6 +13,9 @@ const oneOf = <T extends string>(initial: T, choices: readonly T[]): { initial: 
 const flag = (initial: boolean): { initial: boolean } => ({ initial });
 const ASK_OR_DENY = ['ask', 'deny'] as const;
 
+/** Độ rộng bảng trợ lý AI, tính bằng px. */
+export const AI_WIDTH = { min: 300, max: 1600 };
+
 /** Mọi cài đặt, giá trị ban đầu và các giá trị được nhận. */
 const SPEC = {
   'general.languages': oneOf('system', LANGUAGES),
@@ -25,6 +28,8 @@ const SPEC = {
   'bookmarks.showBar': flag(YES),
   'sidebar.show': flag(NO),
   'ai.button': flag(YES),
+  /** Số px do người dùng kéo; rỗng là mức mặc định. */
+  'ai.width': { initial: '' },
   'newTab.background': oneOf('default', BACKGROUNDS),
   'newTab.clock': flag(YES),
   'newTab.news': flag(YES),
@@ -76,6 +81,7 @@ export function parsePreference<K extends PreferenceKey>(key: K, value: unknown)
   const spec: { initial: string | boolean; choices?: readonly string[] } = SPEC[key];
   let parsed: unknown;
   if (key === 'general.homepage') parsed = parseHomepage(value);
+  else if (key === 'ai.width') parsed = value === '' || (typeof value === 'string' && /^\d{3,4}$/.test(value) && Number(value) >= AI_WIDTH.min && Number(value) <= AI_WIDTH.max) ? value : undefined;
   else if (key === 'safety.allowed' || key === 'ads.allowed') parsed = typeof value === 'string' && value.length <= 60_000 ? parseSites(value).join('\n') : undefined;
   else if (key === 'translate.always' || key === 'translate.never') parsed = typeof value === 'string' && value.length <= 1000 ? parseLanguages(value).join(',') : undefined;
   else if (spec.choices) parsed = spec.choices.find((c) => c === value);

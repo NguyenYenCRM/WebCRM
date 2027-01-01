@@ -2,15 +2,16 @@ import { ArrowLeft, ArrowUp, FileText, RotateCw, Settings, Sparkles, Square, Squ
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { EMPTY_CHAT, MAX_QUESTION, PROVIDER_INFO, type AiChat, type AiMessage, type AiSettings } from '../../../shared/ai';
 import { AI_SITE_INFO } from '../../../shared/ai-sites';
+import { useAiWidth } from '../../hooks/useAiWidth';
 import { useLibrary } from '../../hooks/useLibrary';
 import { showSettingsSection } from '../../pages/settings-section';
 import { useActiveTab } from '../../stores/browser-store';
 import { showPanel, usePanelStore } from '../../stores/panel-store';
 import { errorText } from '../../utils/errors';
 import { IconButton } from '../browser/IconButton';
-import { PANEL_CLASS, PANEL_REM, WIDE_PANEL_REM } from '../sidebar/PanelParts';
 import { SiteFrame, SitePicker, useAiSite } from './AiSites';
 import { Answer } from './Answer';
+import { ResizeEdge } from './ResizeEdge';
 
 const load = (): Promise<AiSettings> => window.webcrm.ai.settings();
 const SUMMARY = 'Tóm tắt trang này';
@@ -30,6 +31,7 @@ export function AiPanel() {
   const settings = useLibrary('ai', load);
   const chat = useChat();
   const state = useAiSite();
+  const { width } = useAiWidth();
   const [tip, setTip] = useState(false);
   const choice = state?.choice ?? null;
   const site = choice === 'key' ? null : choice;
@@ -39,8 +41,10 @@ export function AiPanel() {
     return () => usePanelStore.setState({ wide: false });
   }, [site]);
   return (
-    // Trang AI nằm dưới giao diện khi có hộp thoại mở, nên chỗ của nó phải trong suốt.
-    <aside aria-label="Trợ lý AI" style={{ width: `${site ? WIDE_PANEL_REM : PANEL_REM}rem` }} className={site ? PANEL_CLASS.replace('bg-slate-50', '').replace('dark:bg-slate-900', '') : PANEL_CLASS}>
+    <aside aria-label="Trợ lý AI" style={{ width }} className="flex h-full shrink-0 text-slate-800 dark:text-slate-100">
+      <ResizeEdge />
+      {/* Trang AI nằm dưới giao diện khi có hộp thoại mở, nên chỗ của nó phải trong suốt. */}
+      <div className={`flex min-w-0 flex-1 flex-col ${site ? '' : 'bg-slate-50 dark:bg-slate-900'}`}>
       <div className="flex items-center gap-1 border-b border-slate-200 bg-slate-50 p-2 dark:border-white/10 dark:bg-slate-900">
         {site || asking
           ? <IconButton icon={ArrowLeft} label="Chọn AI khác" onClick={() => void window.webcrm.aiSite.choose(null)} />
@@ -58,6 +62,7 @@ export function AiPanel() {
           : asking ? <Conversation chat={chat} settings={settings} />
             : <SitePicker hasKey={settings.ready} onPick={() => setTip(true)} />
       )}
+      </div>
     </aside>
   );
 }

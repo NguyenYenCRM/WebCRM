@@ -6,11 +6,13 @@ interface PanelState {
   panel: Panel | null;
   /** Bảng trợ lý đang chứa một trang AI nên cần rộng hơn. */
   wide: boolean;
+  /** Độ rộng bảng trợ lý đang được kéo, chưa kịp lưu. */
+  aiWidth: number | null;
   /** Mục cần mở sẵn khung sửa trong bảng dấu trang. */
   editing: NodeRef | null;
 }
 
-export const usePanelStore = create<PanelState>(() => ({ panel: null, wide: false, editing: null }));
+export const usePanelStore = create<PanelState>(() => ({ panel: null, wide: false, aiWidth: null, editing: null }));
 
 export function showPanel(panel: Panel | null): void {
   usePanelStore.setState({ panel, editing: null });
