@@ -7,6 +7,7 @@ import { SyncBusyError, syncOnce } from '../../shared/sync/engine';
 import { parseServer, SupabaseClient, SyncError, type AuthSession, type ServerConfig } from '../../shared/sync/supabase';
 import type { ProfileStore } from '../database';
 import { signInWithBrowser } from './browser-sign-in';
+import { AccountPhotos } from './account-photo';
 import { openOutside } from './tools/other-browser';
 import type { ProfileContext } from './data-port';
 
@@ -103,11 +104,15 @@ export class ProfileSync {
   private filled: string[] | null = null;
   /** Đang chờ người dùng đăng nhập trong trình duyệt của máy. */
   private waiting: AbortController | null = null;
+  private readonly photos: AccountPhotos;
+  /** Tài khoản đã được tìm ảnh trong lần chạy này. */
+  private photoOf: string | null = null;
 
   constructor(
     private readonly profileId: string, private readonly store: ProfileStore, private readonly builtin: ServerConfig | null,
     private readonly onChanged: (topic: LibraryTopic) => void, private readonly newAccount: NewAccount
   ) {
+    this.photos = new AccountPhotos(store.settings);
     this.server = builtin ?? this.savedServer();
     const saved = this.server ? this.savedSession(this.server) : null;
     if (!saved) return;
@@ -119,7 +124,7 @@ export class ProfileSync {
     return {
       server: this.server && { url: this.server.url, builtin: this.builtin !== null },
       email: this.auth?.email ?? null, status: this.status, lastSyncedAt: this.lastSyncedAt, error: this.error,
-      filledFrom: this.filled ?? []
+      photo: this.auth && this.photos.of(this.auth.email), filledFrom: this.filled ?? []
     };
   }
 
@@ -171,6 +176,24 @@ export class ProfileSync {
     await client.signOut(auth).catch(() => undefined);
   }
 
+  /** null: bỏ ảnh đã chọn. */
+  async setPhoto(file: string | null): Promise<void> {
+    if (!this.auth) throw new Error('Hãy đăng nhập trước khi chọn ảnh.');
+    if (file) this.photos.choose(this.auth.email, file);
+    else {
+      this.photos.forget();
+      await this.photos.find(this.auth.email, this.auth.photoUrl);
+    }
+    this.update({});
+  }
+
+  /** Không chờ: ảnh đến sau không được làm chậm việc đồng bộ dấu trang. */
+  private lookForPhoto(auth: AuthSession): void {
+    if (this.photoOf === auth.userId) return;
+    this.photoOf = auth.userId;
+    void this.photos.find(auth.email, auth.photoUrl).then((found) => { if (found) this.update({}); });
+  }
+
   setServer(url: string, key: string): void {
     if (this.builtin) throw new Error('Bản cài này đã có sẵn máy chủ đồng bộ.');
     if (this.auth) throw new Error('Hãy đăng xuất trước khi đổi máy chủ.');
@@ -219,6 +242,7 @@ export class ProfileSync {
     this.lastTriedAt = Date.now();
     this.update({ status: 'syncing' });
     const owner = this.auth;
+    if (owner) this.lookForPhoto(owner);
     /** Đăng xuất, đổi tài khoản hay xóa hồ sơ giữa chừng thì không ghi gì thêm vào máy. */
     const stillMine = (): void => {
       if (this.disposed || !this.auth || this.auth.userId !== owner?.userId) throw new Stopped();

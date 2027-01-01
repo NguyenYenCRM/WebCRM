@@ -11,6 +11,7 @@ export function ProfileButton() {
   const { name, avatar } = useBrowserStore((s) => s.profile);
   const isPrivate = useBrowserStore((s) => s.isPrivate);
   const email = isPrivate ? null : sync?.email ?? null;
+  const photo = email ? sync?.photo : null;
   const label = isPrivate ? `Cửa sổ riêng tư của hồ sơ ${name}` : email ? `Hồ sơ: ${name}. Đã đăng nhập ${email}` : `Hồ sơ: ${name}`;
   return (
     <button
@@ -25,7 +26,9 @@ export function ProfileButton() {
         : (
           <span className="relative">
             {/* Hình do người dùng chọn cho hồ sơ thì giữ nguyên. */}
-            {email && avatar === 'user'
+            {photo && (photo.chosen || avatar === 'user')
+              ? <img src={photo.image} alt="" className="size-7 rounded-full object-cover" draggable={false} />
+              : email && avatar === 'user'
               ? <span className="grid size-6 place-items-center rounded-full bg-blue-700 text-xs font-semibold text-white uppercase" aria-hidden>{[...email][0]}</span>
               : <Avatar avatar={avatar} />}
             {email && <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-white bg-green-600 dark:border-slate-900" aria-hidden />}

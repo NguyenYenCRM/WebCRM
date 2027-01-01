@@ -1,3 +1,4 @@
+import { dialog } from 'electron';
 import { PROVIDERS, SYNC_CHANNELS as C } from '../../../shared/sync/api';
 import type { BrowserWindowController } from '../browser-window';
 import { askOwner } from '../library-actions';
@@ -36,6 +37,12 @@ export function registerSyncIpc(handle: Handle, manager: SyncManager): void {
   handle(C.sendCode, (c, email) => editable(c).sendCode(asString(email, EMAIL).trim()));
   handle(C.signInWithCode, (c, email, code) => editable(c).signInWithCode(asString(email, EMAIL).trim(), asString(code, CODE).replace(/\s/g, ''), choosePlace(c)));
   handle(C.signOut, (c) => editable(c).signOut());
+  handle(C.choosePhoto, async (c) => {
+    const sync = editable(c);
+    const { canceled, filePaths } = await dialog.showOpenDialog(c.window, { properties: ['openFile'], filters: [{ name: 'Ảnh', extensions: ['png', 'jpg', 'jpeg'] }] });
+    if (!canceled && filePaths[0]) await sync.setPhoto(filePaths[0]);
+  });
+  handle(C.resetPhoto, (c) => editable(c).setPhoto(null));
   handle(C.now, (c) => editable(c).run());
   handle(C.setServer, (c, url, key) => editable(c).setServer(asString(url, 2000), asString(key, 4000)));
 }

@@ -3,8 +3,14 @@ export const SYNC_CHANNELS = {
   state: 'webcrm:sync-state', signIn: 'webcrm:sync-sign-in',
   methods: 'webcrm:sync-methods', signInWith: 'webcrm:sync-sign-in-with', cancelSignIn: 'webcrm:sync-sign-in-cancel',
   sendCode: 'webcrm:sync-send-code', signInWithCode: 'webcrm:sync-sign-in-code',
-  signOut: 'webcrm:sync-sign-out', now: 'webcrm:sync-now', setServer: 'webcrm:sync-set-server'
+  signOut: 'webcrm:sync-sign-out', choosePhoto: 'webcrm:sync-choose-photo', resetPhoto: 'webcrm:sync-reset-photo', now: 'webcrm:sync-now', setServer: 'webcrm:sync-set-server'
 } as const;
+
+export interface AccountPhoto {
+  /** Địa chỉ data:. */
+  image: string;
+  chosen: boolean;
+}
 
 export interface SyncState {
   /** null: chưa có máy chủ nào. `builtin`: đi kèm bản cài, người dùng không sửa được. */
@@ -15,6 +21,8 @@ export interface SyncState {
   status: 'signed-out' | 'expired' | 'syncing' | 'synced' | 'waiting';
   lastSyncedAt: number | null;
   error: string | null;
+  /** Ảnh của chủ tài khoản. `chosen`: người dùng tự chọn, không phải lấy tự động. */
+  photo: AccountPhoto | null;
   /** Những trình duyệt mà dấu trang vừa được tự lấy vào tài khoản mới. */
   filledFrom: string[];
 }
@@ -49,6 +57,10 @@ export interface SyncApi {
     sendCode(email: string): Promise<void>;
     signInWithCode(email: string, code: string): Promise<SignInResult>;
     signOut(): Promise<void>;
+    /** Mở hộp thoại chọn ảnh. */
+    choosePhoto(): Promise<void>;
+    /** Bỏ ảnh đã chọn, trở về ảnh tự lấy được. */
+    resetPhoto(): Promise<void>;
     now(): Promise<void>;
     /** Địa chỉ rỗng để gỡ máy chủ. */
     setServer(url: string, key: string): Promise<void>;
