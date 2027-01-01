@@ -8,7 +8,7 @@
 - Nhóm tab, tìm tab, chia đôi màn hình, chế độ đọc và đọc to, chụp ảnh trang, video trong cửa sổ nổi, chia sẻ màn hình, lấy dấu trang từ Cốc Cốc, Chrome, Edge.
 - Tải video và âm thanh: danh sách chất lượng hiện ngay khi mở bảng, chia phần Video và Âm thanh, có ảnh xem trước. Bộ tải tự cài ở lần đầu.
 - Trang khiêu dâm và cờ bạc bị chặn thẳng, không còn nút "Chặn nhầm?".
-- Ô mật khẩu đăng nhập đồng bộ có con mắt để xem mật khẩu.
+- Ô mật khẩu đăng nhập đồng bộ có con mắt để xem mật khẩu; khi đăng nhập hỏng, màn hình nói rõ lý do có thể là gì và cách tạo tài khoản.
 - Biểu tượng ứng dụng vẽ lại theo đúng logo gốc trên mọi thiết bị.
 
 Trợ lý AI, dịch trang, chặn quảng cáo, lưu mật khẩu, DNS bảo mật và các chức năng tab, đọc trang chỉ có trên máy tính.
