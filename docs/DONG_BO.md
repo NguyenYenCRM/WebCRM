@@ -42,7 +42,7 @@ Google:
 
 Microsoft: đăng ký ứng dụng ở Microsoft Entra ID với cùng địa chỉ callback, điền vào nhà cung cấp **Azure**. Client secret có hạn dùng, hết hạn phải tạo lại. Nên thêm `xms_edov` theo tài liệu Supabase.
 
-Supabase gộp các cách đăng nhập có cùng email vào một tài khoản, và mật khẩu đặt trước đó vẫn dùng được. Khi **Confirm email** còn tắt, ai cũng đặt được mật khẩu cho email của người khác. Vì vậy, khi mọi người đã cập nhật lên bản có nút Google, hãy tắt nhà cung cấp **Email**: ô mật khẩu tự ẩn, tài khoản và dấu trang vẫn còn. Trước khi tắt, xem danh sách người dùng và xóa tài khoản lạ.
+Supabase gộp các cách đăng nhập có cùng email vào một tài khoản, và mật khẩu đặt trước đó vẫn dùng được. Khi **Confirm email** còn tắt, ai cũng đặt được mật khẩu cho email của người khác. Vì vậy, khi mọi người đã cập nhật lên bản có nút Google, hãy tắt nhà cung cấp **Email**: ô mật khẩu tự ẩn, tài khoản và dấu trang vẫn còn. Trước khi tắt, xem danh sách người dùng và xóa tài khoản lạ. Bản Android, iPhone, iPad chưa có nút Google (tới 0.12.0), nên tắt **Email** thì người dùng điện thoại không đăng nhập được; hãy chờ tới khi điện thoại cũng có nút.
 
 ## Bật đăng nhập bằng mã gửi qua email (không bắt buộc)
 
