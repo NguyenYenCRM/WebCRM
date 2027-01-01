@@ -2,6 +2,7 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { CHANNELS, COMMANDS, TAB_COMMANDS } from '../../../shared/ipc';
 import type { BrowserWindowController } from '../browser-window';
 import { registerAiIpc } from './ai';
+import { registerBackupIpc } from './backup';
 import { registerExtensionsIpc } from './extensions';
 import { registerLibraryIpc, type Handle } from './library';
 import { registerMediaIpc } from './media';
@@ -50,6 +51,7 @@ export function registerIpc(windows: WindowManager, updater: Updater, sync: Sync
   registerAiIpc(handle, ai);
   registerTranslateIpc(handle, translate);
   registerToolsIpc(handle);
+  registerBackupIpc(handle);
   handle(CHANNELS.getState, (c) => c.state());
   handle(CHANNELS.command, (c, name) => c.command(asOneOf(name, COMMANDS)));
   handle(CHANNELS.tabCommand, (c, name, id) => c.tabCommand(asOneOf(name, TAB_COMMANDS), asString(id, ID_LENGTH)));

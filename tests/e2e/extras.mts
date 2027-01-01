@@ -416,6 +416,40 @@ await test('mở lại ứng dụng: nhóm tab còn nguyên tên, màu và các 
   assert.deepEqual(after.groups, before.groups);
   assert.equal(after.tabs.filter((t) => t.group).length, members);
 });
+await test('sao lưu, xuất lịch sử, rồi khôi phục: dữ liệu lúc sao lưu trở lại và có lời báo', async () => {
+  const save = (file: string) => app.evaluate(({ dialog }, file) => { dialog.showSaveDialog = (async () => ({ canceled: false, filePath: file })) as never; }, file);
+  const pick = (file: string) => app.evaluate(({ app, dialog }, file) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [file] })) as never;
+    dialog.showMessageBox = (async () => ({ response: 0 })) as never;
+    app.relaunch = () => undefined;
+  }, file);
+  const names = async () => JSON.stringify(await ui.evaluate(() => window.webcrm.bookmarks.tree()));
+  await save(join(work, 'lich-su.csv'));
+  await ui.evaluate(() => window.webcrm.backup.exportHistory());
+  assert.match(readFileSync(join(work, 'lich-su.csv'), 'utf8'), /"Trang A"/);
+  await ui.evaluate(() => window.webcrm.command('open-settings'));
+  await ui.getByRole('navigation', { name: 'Nhóm cài đặt' }).getByRole('button', { name: 'Hệ thống và hiệu năng' }).click();
+  const file = join(work, 'sao-luu.webcrm');
+  await save(file);
+  await ui.getByRole('button', { name: 'Sao lưu: Sao lưu…' }).click();
+  await ui.getByText('Đã sao lưu vào').waitFor();
+  await ui.screenshot({ path: join(SHOTS, 'sao-luu.png') });
+  await ui.evaluate(() => window.webcrm.bookmarks.tree().then(([bar]) => window.webcrm.bookmarks.addPage({ title: 'Thêm sau khi sao lưu', url: 'https://sau.vn/' }, bar!.id)));
+  assert.match(await names(), /Thêm sau khi sao lưu/);
+  const bad = join(work, 'la.webcrm');
+  writeFileSync(bad, 'không phải bản sao lưu '.repeat(100));
+  await pick(bad);
+  await ui.getByRole('button', { name: 'Khôi phục: Chọn bản sao lưu…' }).click();
+  await ui.getByText('File cơ sở dữ liệu bị hỏng.').waitFor();
+  await pick(file);
+  const exited = new Promise((done) => app.process().once('exit', done));
+  await ui.evaluate(() => void window.webcrm.backup.restore());
+  await exited;
+  await start();
+  await ui.getByText('Đã khôi phục dữ liệu từ bản sao lưu').waitFor();
+  assert.doesNotMatch(await names(), /Thêm sau khi sao lưu/);
+  assert.match(await names(), /Từ Chrome/);
+});
 await test('giao diện không ghi lỗi nào', async () => { assert.deepEqual(pageErrors, []); });
 
 await quit();

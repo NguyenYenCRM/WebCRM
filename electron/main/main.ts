@@ -141,6 +141,7 @@ async function start(): Promise<void> {
   // Đợi tiện ích nạp xong để chúng kịp chặn quảng cáo ở các tab được mở lại, nhưng không để một tiện ích lỗi giữ cửa sổ quá lâu.
   await Promise.race([profiles.last().extensions?.ready, new Promise((done) => setTimeout(done, 4000))]);
   windows.openProfile(profiles.last());
+  if (profiles.restored) windows.of(profiles.last()).at(-1)?.notify(profiles.restored);
   openExternal = (url) => windows.openExternal(url);
   if (waitingUrl) openExternal(waitingUrl);
   updater.start();

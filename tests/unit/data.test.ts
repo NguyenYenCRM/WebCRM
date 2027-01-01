@@ -1,4 +1,5 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { historyCsv } from '../../electron/main/history-csv';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -387,6 +388,14 @@ describe('an toàn dữ liệu', () => {
     data.restore(kept);
     me = data.forProfile('default');
     expect(titles(me.bookmarks.root('bar').id)).toEqual(['Trước', 'Sau']);
+  });
+
+  it('xuất mọi trang lịch sử ra CSV, không để ô nào thành công thức', () => {
+    for (let i = 0; i < 1001; i++) me.history.record({ url: `https://a.vn/${i}`, title: i === 0 ? '=HYPERLINK("x")' : `Trang ${i}`, visitedAt: 1_700_000_000_000 + i });
+    const lines = historyCsv((q) => me.history.list(q)).trimEnd().split('\r\n');
+    expect(lines).toHaveLength(1002);
+    expect(lines[1]).toContain('"Trang 1000","https://a.vn/1000"');
+    expect(lines.at(-1)).toContain(`"'=HYPERLINK(""x"")","https://a.vn/0"`);
   });
 
   it('từ chối file sao lưu lạ và giữ nguyên dữ liệu', () => {

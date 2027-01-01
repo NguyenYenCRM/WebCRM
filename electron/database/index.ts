@@ -153,23 +153,13 @@ export class WebCrmData {
    * đơn giản nhất là khởi động lại ứng dụng.
    */
   restore(source: string): string {
-    assertBackup(source);
     const incoming = `${this.path}.incoming`;
     const keptAt = `${this.path}.before-restore-${Date.now()}.bak`;
-    rmSync(incoming, { force: true });
-    // Mở bản chép riêng để chạy migration, không đụng tới file sao lưu của người dùng.
-    copyBackup(source, incoming);
+    WebCrmData.prepareRestore(source, incoming);
     try {
-      const candidate = Database.open(incoming);
-      try {
-        candidate.assertHealthy();
-        new ProfilesRepository(candidate, this.#now).ensureDefault();
-      } finally {
-        candidate.close();
-      }
       this.#db.copyTo(keptAt);
     } catch (error) {
-      for (const suffix of ['', '-wal', '-shm']) rmSync(incoming + suffix, { force: true });
+      removeDatabase(incoming);
       throw error;
     }
 
@@ -189,8 +179,30 @@ export class WebCrmData {
       this.#profiles = new ProfilesRepository(this.#db, this.#now);
     }
     this.#markStaleDownloads();
-    for (const suffix of ['', '-wal', '-shm']) rmSync(aside + suffix, { force: true });
+    removeDatabase(aside);
     return keptAt;
+  }
+
+  /**
+   * Chép một bản sao lưu ra `target`, kiểm tra và nâng cấp bản chép; file sao lưu của người dùng không bị đụng tới.
+   * Báo lỗi và không để lại gì khi file không dùng được.
+   */
+  static prepareRestore(source: string, target: string): void {
+    assertBackup(source);
+    removeDatabase(target);
+    try {
+      copyBackup(source, target);
+      const candidate = Database.open(target);
+      try {
+        candidate.assertHealthy();
+        new ProfilesRepository(candidate, Date.now).ensureDefault();
+      } finally {
+        candidate.close();
+      }
+    } catch (error) {
+      removeDatabase(target);
+      throw error;
+    }
   }
 
   close(): void {
@@ -205,6 +217,10 @@ export class WebCrmData {
   #context(db: Database, profileId: string): ProfileContext {
     return { db, profileId, now: this.#now };
   }
+}
+
+function removeDatabase(path: string): void {
+  for (const suffix of ['', '-wal', '-shm']) rmSync(path + suffix, { force: true });
 }
 
 function readBackup<T>(source: string, work: (raw: DatabaseSync) => T): T {
