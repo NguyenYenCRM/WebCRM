@@ -1,3 +1,4 @@
+import type { AdBlocker } from './adblock/ad-blocker';
 import type { NavigationEntry, WebContents } from 'electron';
 import type { SearchEngineList } from '../../shared/types';
 import type { Avatar } from '../../shared/privacy';
@@ -64,6 +65,7 @@ export interface ProfileContext {
   store: ProfileStore;
   downloads: DownloadTracker;
   prefs: PreferenceStore;
+  adblock: AdBlocker;
   /** null ở phiên riêng tư: tiện ích không bao giờ chạy trong đó. */
   extensions: ExtensionManager | null;
 }

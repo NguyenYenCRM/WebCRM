@@ -1,0 +1,10 @@
+! Quy tắc của riêng WebCRM cho các báo Việt Nam, soạn bằng cách xem chính các trang đó. Cùng cú pháp với EasyList.
+vnexpress.net##.banner-ads
+vnexpress.net##.section-ads-top
+vnexpress.net##.ads-item
+vnexpress.net###_footer_ads
+vnexpress.net###_ads_bg_top
+tuoitre.vn##.bannermiddhome
+tuoitre.vn###BalloonAdsPc
+tuoitre.vn###advfootpage
+vietnamplus.vn##.ads-slot

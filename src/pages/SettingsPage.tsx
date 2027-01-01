@@ -1,8 +1,9 @@
-import { Download, Info, Palette, PanelsTopLeft, Puzzle, RefreshCw, Search, Settings, ShieldAlert, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Download, Info, Palette, PanelsTopLeft, Puzzle, RefreshCw, Search, Settings, Shield, ShieldAlert, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { SearchEngines } from '../components/navigation/SearchEngines';
 import { ProfileManager } from '../components/profiles/ProfileManager';
 import { AboutSettings } from '../components/settings/AboutSettings';
+import { AdBlockSettings } from '../components/settings/AdBlockSettings';
 import { AppearanceSettings } from '../components/settings/AppearanceSettings';
 import { Card } from '../components/settings/Controls';
 import { DownloadSettings } from '../components/settings/DownloadSettings';
@@ -22,6 +23,7 @@ const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon; View: Co
   { id: 'search', label: 'Công cụ tìm kiếm', icon: Search, View: () => <Card><div className="py-3"><SearchEngines /></div></Card> },
   { id: 'downloads', label: 'Tải xuống', icon: Download, View: DownloadSettings },
   { id: 'privacy', label: 'Riêng tư và bảo mật', icon: ShieldCheck, View: PrivacySettings },
+  { id: 'ads', label: 'Chặn quảng cáo', icon: Shield, View: AdBlockSettings },
   { id: 'safety', label: 'Chặn trang xấu', icon: ShieldAlert, View: SafetySettings },
   { id: 'profiles', label: 'Hồ sơ', icon: Users, View: () => <Card><div className="py-3"><ProfileManager /></div></Card> },
   { id: 'sync', label: 'Đăng nhập, đồng bộ', icon: RefreshCw, View: SyncSettings },

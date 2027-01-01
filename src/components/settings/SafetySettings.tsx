@@ -13,7 +13,7 @@ export function SafetySettings() {
         <Toggle name="safety.adult" label="Chặn trang khiêu dâm" />
         <Toggle name="safety.gambling" label="Chặn trang cờ bạc, cá cược" />
       </Card>
-      <Card title="Trang luôn được mở" note="Thêm vào đây khi một trang tốt bị chặn nhầm. Các trang con của nó cũng được mở."><AllowedSites /></Card>
+      <Card title="Trang luôn được mở" note="Thêm vào đây khi một trang tốt bị chặn nhầm. Các trang con của nó cũng được mở."><SiteList name="safety.allowed" label="Tên trang luôn được mở" /></Card>
       <p className="px-1 text-xs text-slate-600 dark:text-slate-400">
         WebCRM tra danh sách ngay trên máy, không gửi địa chỉ bạn mở đi đâu. Danh sách tự cập nhật, nhưng trang mới lập có thể chưa có trong đó.
       </p>
@@ -21,11 +21,12 @@ export function SafetySettings() {
   );
 }
 
-function AllowedSites() {
-  const sites = parseSites(usePreference('safety.allowed'));
+/** Danh sách website do người dùng tự thêm, dùng chung cho chặn trang xấu và chặn quảng cáo. */
+export function SiteList({ name, label }: { name: 'safety.allowed' | 'ads.allowed'; label: string }) {
+  const sites = parseSites(usePreference(name));
   const [text, setText] = useState('');
   const [problem, setProblem] = useState('');
-  const save = (list: string[]): void => void setPreference('safety.allowed', list.join('\n'));
+  const save = (list: string[]): void => void setPreference(name, list.join('\n'));
   const add = (): void => {
     const site = readSite(text);
     if (!site) return setProblem('Hãy nhập tên trang, ví dụ tentrang.vn');
@@ -38,7 +39,7 @@ function AllowedSites() {
     <>
       <form className="flex items-center gap-2 py-3" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <input
-          aria-label="Tên trang luôn được mở" value={text} placeholder="tentrang.vn" spellCheck={false} onChange={(e) => setText(e.target.value)}
+          aria-label={label} value={text} placeholder="tentrang.vn" spellCheck={false} onChange={(e) => setText(e.target.value)}
           className="h-9 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-900"
         />
         <button type="submit" className={BUTTON}>Thêm</button>

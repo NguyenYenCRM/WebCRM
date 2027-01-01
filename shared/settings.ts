@@ -32,6 +32,9 @@ const SPEC = {
   'downloads.showNotification': flag(YES),
   'privacy.blockPopups': flag(YES),
   'privacy.doNotTrack': flag(NO),
+  'ads.block': flag(YES),
+  /** Các trang mà người dùng đã tắt chặn quảng cáo, mỗi dòng một tên miền. */
+  'ads.allowed': { initial: '' },
   'safety.danger': flag(YES),
   'safety.adult': flag(YES),
   'safety.gambling': flag(YES),
@@ -57,7 +60,7 @@ export function parsePreference<K extends PreferenceKey>(key: K, value: unknown)
   const spec: { initial: string | boolean; choices?: readonly string[] } = SPEC[key];
   let parsed: unknown;
   if (key === 'general.homepage') parsed = parseHomepage(value);
-  else if (key === 'safety.allowed') parsed = typeof value === 'string' && value.length <= 60_000 ? parseSites(value).join('\n') : undefined;
+  else if (key === 'safety.allowed' || key === 'ads.allowed') parsed = typeof value === 'string' && value.length <= 60_000 ? parseSites(value).join('\n') : undefined;
   else if (spec.choices) parsed = spec.choices.find((c) => c === value);
   else if (typeof value === 'boolean') parsed = value;
   return parsed as Preferences[K] | undefined;

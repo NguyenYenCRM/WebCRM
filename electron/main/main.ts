@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { app, dialog } from 'electron';
+import { AdLists } from './adblock/ad-lists';
 import { BookmarkIcons } from './bookmark-icons';
 import { extensionBrowser } from './extensions/browser';
 import { registerIpc } from './ipc/register';
@@ -37,6 +38,12 @@ async function start(): Promise<void> {
     downloaded: join(app.getPath('userData'), 'blocklist.bin'),
     repository: configuredRepository() ?? ''
   });
+  const ads = new AdLists({
+    bundled: join(app.getAppPath(), 'resources/adblock.json.gz'),
+    downloaded: join(app.getPath('userData'), 'adblock.json.gz'),
+    directory: join(app.getPath('userData'), 'ad-blocker'),
+    repository: configuredRepository() ?? ''
+  });
   const sessions = new SessionManager();
   const permissions = new PermissionManager({
     onPromptsChanged: (contents) => windows.byTab(contents)?.onPromptsChanged(),
@@ -69,7 +76,7 @@ async function start(): Promise<void> {
       discard: (record) => media.discard(record)
     },
     browserFor: (profile) => extensionBrowser(() => windows, profile)
-  });
+  }, ads);
   const icons = new BookmarkIcons(({ id }) => {
     windows.libraryChanged('bookmarks');
     sync.changed(id);
@@ -86,7 +93,7 @@ async function start(): Promise<void> {
   windows = new WindowManager(sessions, profiles, permissions, join(app.getAppPath(), 'build/icon.png'), () => updater.state, (id) => {
     sync.changed(id);
     icons.schedule();
-  }, media, safety);
+  }, media, safety, ads);
   app.on('will-quit', () => {
     sync.closeAll();
     icons.closeAll();
@@ -97,13 +104,15 @@ async function start(): Promise<void> {
     icons.schedule();
   });
 
-  registerIpc(windows, updater, sync, media);
+  registerIpc(windows, updater, sync, media, ads);
   installApplicationMenu((action) => windows.runShortcut(action));
   // Đợi tiện ích nạp xong để chúng kịp chặn quảng cáo ở các tab được mở lại, nhưng không để một tiện ích lỗi giữ cửa sổ quá lâu.
-  await Promise.race([profiles.last().extensions?.ready, new Promise((done) => setTimeout(done, 4000))]);
-  windows.openProfile(profiles.last());
+  const first = profiles.last();
+  await Promise.race([Promise.all([first.adblock.ready, first.extensions?.ready]), new Promise((done) => setTimeout(done, 4000))]);
+  windows.openProfile(first);
   updater.start();
   safety.start();
+  ads.start();
   if (profiles.problem) {
     void dialog.showMessageBox({ type: 'warning', message: 'Có vấn đề với dữ liệu WebCRM', detail: profiles.problem });
   }

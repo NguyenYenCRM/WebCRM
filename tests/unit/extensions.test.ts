@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hasApi, matchesHost, mayAccess, openableUrl, visibleTab } from '../../electron/main/extensions/access';
-import { filtersNetwork, iconPath, limitsOf, localize, parseManifest, permissionsOf, type Manifest } from '../../electron/main/extensions/manifest';
+import { iconPath, limitsOf, localize, parseManifest, permissionsOf, type Manifest } from '../../electron/main/extensions/manifest';
 import { idFromKey, readCrx, readZip, safePath } from '../../electron/main/extensions/package-file';
 import { decideNavigation } from '../../electron/main/navigation-manager';
 import { storeId } from '../../shared/extensions';
@@ -56,7 +56,6 @@ describe('manifest', () => {
     expect(limitsOf(manifest({ background: { service_worker: 'a.js' } }), false)).toHaveLength(1);
     expect(limitsOf(manifest({ permissions: ['activeTab', 'scripting'] }), true)).toHaveLength(1);
     expect(limitsOf(manifest({ permissions: ['activeTab'], host_permissions: ['https://a.vn/*'] }), true)).toEqual([]);
-    expect(filtersNetwork(manifest({ permissions: ['declarativeNetRequest'] }))).toBe(true);
   });
   it('tên theo ngôn ngữ và hình đủ lớn', () => {
     const read = (p: string): string | null => (p === '_locales/en/messages.json' ? '{"appName":{"message":"Tên thật"}}' : null);

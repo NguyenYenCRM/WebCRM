@@ -53,7 +53,10 @@ export function registerPrivacyIpc(handle: Handle): void {
     const chosen = kinds.map((k) => asOneOf(k, DATA_KINDS));
     const period = asOneOf(range, HISTORY_RANGES);
     await clearBrowsingData(c.profile, c.session, chosen, period);
-    if (chosen.includes('cookies')) await c.profile.extensions?.reload();
+    if (chosen.includes('cookies')) {
+      await c.profile.extensions?.reload();
+      await c.profile.adblock.reapply(c.profile.prefs.all());
+    }
     if (chosen.includes('history') && period === 'all') {
       c.profiles.forgetZoomLater(c.profile);
       c.forgetOpenHistory();

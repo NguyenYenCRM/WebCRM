@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowRight, EllipsisVertical, House, PanelLeft, RotateCw, Settings, X } from 'lucide-react';
+import { AdBlockButton } from '../adblock/AdBlockButton';
 import { DownloadButton } from '../downloads/DownloadButton';
 import { setPreference, usePreference } from '../../stores/preferences';
 import { useActiveTab } from '../../stores/browser-store';
@@ -23,6 +24,7 @@ export function NavigationBar() {
       <IconButton icon={House} label="Trang chủ" onClick={() => void command('home')} />
       <AddressBar />
       <MediaButton />
+      <AdBlockButton />
       <ExtensionButtons />
       <DownloadButton />
       <ProfileButton />

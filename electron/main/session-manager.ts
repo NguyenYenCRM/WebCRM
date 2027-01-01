@@ -6,11 +6,6 @@ import { servePlaceholders, serveUi } from './protocol';
 export class SessionManager {
   private configured = new WeakSet<Session>();
   private uiSession: Session | null = null;
-  /** Hồ sơ có tiện ích cần lọc mạng. */
-  private filtering = new WeakSet<Session>();
-  private doNotTrack = new WeakSet<Session>();
-  /** Session đang có bộ nghe tiêu đề của WebCRM. */
-  private listening = new WeakSet<Session>();
 
   /** Session riêng, trong bộ nhớ, chỉ dành cho giao diện điều khiển. */
   getUiSession(): Session {
@@ -41,45 +36,27 @@ export class SessionManager {
     const system = app.getPreferredSystemLanguages().filter((l) => /^[a-z]{2,3}(-[a-z0-9]+)*$/i.test(l));
     const languages = chosen === 'system' ? system : [...new Set([chosen, ...system, 'en'])];
     ses.setUserAgent(ses.getUserAgent(), languages.join(',') || 'en-US,en');
-    if (prefs['privacy.doNotTrack']) this.doNotTrack.add(ses);
-    else this.doNotTrack.delete(ses);
-    this.updateHeaders(ses);
   }
 
   /**
-   * Electron bỏ qua webRequest và declarativeNetRequest của mọi tiện ích khi ứng dụng có dù chỉ một bộ nghe
-   * webRequest trên cùng session. Vì vậy khi có tiện ích loại này, WebCRM gỡ hết bộ nghe của mình.
+   * Gửi tín hiệu "không theo dõi" trong phiên riêng tư. Hồ sơ thường gửi bằng tiện ích chặn quảng cáo kèm sẵn, vì chỉ một bộ
+   * nghe webRequest ở đó là Electron bỏ qua webRequest và declarativeNetRequest của mọi tiện ích.
    */
-  setExtensionFiltering(ses: Session, on: boolean): void {
-    if (on) {
-      this.filtering.add(ses);
-      this.guardFetch(ses);
-    }
-    else this.filtering.delete(ses);
-    this.updateHeaders(ses);
+  sendDoNotTrack(ses: Session, on: boolean): void {
+    if (!on) return ses.webRequest.onBeforeSendHeaders(null);
+    ses.webRequest.onBeforeSendHeaders({ urls: ['http://*/*', 'https://*/*'] }, ({ requestHeaders }, callback) => {
+      callback({ requestHeaders: { ...requestHeaders, DNT: '1', 'Sec-GPC': '1' } });
+    });
   }
 
   /**
    * Electron 32 sập khi session.fetch chạy trên session có tiện ích lọc mạng (yêu cầu không gắn với trang nào).
    * Ở đó, các yêu cầu riêng của WebCRM đi qua một session trống, không cookie, tới khi ứng dụng được mở lại.
    */
-  private guardFetch(ses: Session): void {
+  guardFetch(ses: Session): void {
     if ('extensions' in ses) return;
     const plain = session.fromPartition('webcrm-plain');
     plain.setUserAgent((ses as Session).getUserAgent());
     (ses as Session).fetch = (input, init) => plain.fetch(input, init);
-  }
-
-  private updateHeaders(ses: Session): void {
-    const wanted = this.doNotTrack.has(ses) && !this.filtering.has(ses);
-    if (wanted === this.listening.has(ses)) return;
-    if (!wanted) {
-      this.listening.delete(ses);
-      return ses.webRequest.onBeforeSendHeaders(null);
-    }
-    this.listening.add(ses);
-    ses.webRequest.onBeforeSendHeaders({ urls: ['http://*/*', 'https://*/*'] }, ({ requestHeaders }, callback) => {
-      callback({ requestHeaders: { ...requestHeaders, DNT: '1', 'Sec-GPC': '1' } });
-    });
   }
 }

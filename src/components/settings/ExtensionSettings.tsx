@@ -2,7 +2,6 @@ import { useId, useState, type FormEvent } from 'react';
 import type { ExtensionItem } from '../../../shared/extensions';
 import { useLibrary } from '../../hooks/useLibrary';
 import { startInstall } from '../../stores/extension-install';
-import { usePreference } from '../../stores/preferences';
 import { ExtensionIcon } from '../extensions/ExtensionIcon';
 import { BUTTON, Card, Row, Switch } from './Controls';
 
@@ -11,16 +10,9 @@ const load = (): Promise<ExtensionItem[]> => window.webcrm.extensions.list();
 
 export function ExtensionSettings() {
   const items = useLibrary('extensions', load);
-  const doNotTrack = usePreference('privacy.doNotTrack');
-  const filters = items?.some((i) => i.enabled && i.permissions.some((p) => /^(Chặn|Xem các yêu cầu mạng)/.test(p)));
   return (
     <>
       <AddCard />
-      {doNotTrack && filters && (
-        <p role="note" className="mb-5 rounded-xl bg-amber-500/15 px-4 py-3 text-sm">
-          "Yêu cầu không theo dõi" đang tạm ngừng, vì WebCRM không gửi được yêu cầu này cùng lúc với tiện ích lọc nội dung.
-        </p>
-      )}
       <Card title="Tiện ích đã thêm">
         {items?.length === 0 && <p className="py-4 text-sm">Chưa có tiện ích nào.</p>}
         {items?.map((item) => <Item key={item.id} item={item} />)}

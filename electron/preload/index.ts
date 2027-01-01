@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { ADBLOCK_CHANNELS as ADS } from '../../shared/adblock';
 import { CHANNELS, type UiEvent, type WebCrmApi } from '../../shared/ipc';
 import { LIBRARY_CHANNELS as LIB, type LibraryTopic } from '../../shared/library';
 import { MEDIA_CHANNELS as MEDIA } from '../../shared/media';
@@ -120,6 +121,11 @@ const api: WebCrmApi = {
     analyze: () => ipcRenderer.invoke(MEDIA.analyze),
     install: () => ipcRenderer.invoke(MEDIA.install),
     download: (optionId) => ipcRenderer.invoke(MEDIA.download, optionId)
+  },
+  adblock: {
+    count: () => ipcRenderer.invoke(ADS.count),
+    setSite: (on) => ipcRenderer.invoke(ADS.setSite, on),
+    info: () => ipcRenderer.invoke(ADS.info)
   },
   extensions: {
     list: () => ipcRenderer.invoke(EXT.list),

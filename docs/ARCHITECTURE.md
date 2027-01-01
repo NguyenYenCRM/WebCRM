@@ -56,8 +56,8 @@ Electron bỏ macOS 10.15 từ bản 33, macOS 11 từ bản 38 và macOS 12 t�
 | Lỗ hổng Chromium | Phải nâng Electron thường xuyên và chạy lại kiểm thử |
 | `node:sqlite` chưa được Node.js xếp là ổn định hoàn toàn | Chỉ `electron/database/db.ts` và `index.ts` chạm tới nó |
 | Tiện ích Chrome chỉ chạy được một phần trên Electron | Báo giới hạn của từng tiện ích trước khi cài (`limitsOf`) |
-| Một bộ nghe `session.webRequest` của WebCRM làm tắt webRequest và declarativeNetRequest của mọi tiện ích | Không gắn bộ nghe nào trên session của hồ sơ; tiêu đề "Không theo dõi" được gỡ khi có tiện ích lọc mạng |
-| Electron 32 sập khi `session.fetch` chạy trên session có tiện ích lọc mạng | `SessionManager.guardFetch` chuyển các yêu cầu đó sang session trống |
+| Một bộ nghe `session.webRequest` của WebCRM làm tắt webRequest và declarativeNetRequest của mọi tiện ích | Không gắn bộ nghe nào trên session của hồ sơ thường; chặn quảng cáo và tiêu đề "Không theo dõi" đi qua tiện ích kèm sẵn |
+| Electron 32 sập khi `session.fetch` chạy trên session có tiện ích lọc mạng | `SessionManager.guardFetch` chuyển các yêu cầu đó sang session trống trên mọi hồ sơ của bản Mac cũ |
 | Đóng gói cho macOS phải khai báo lý do dùng camera, micrô, vị trí | Đã khai báo trong `electron-builder.cjs` |
 | Phân phối trên macOS cần ký và chứng thực của Apple | Hiện chỉ ký tạm; cần tài khoản Apple Developer để hết cảnh báo |
 | Một số dịch vụ có thể từ chối đăng nhập trong trình duyệt không quen | Cần thử với tài khoản thật |
@@ -68,6 +68,15 @@ Electron bỏ macOS 10.15 từ bản 33, macOS 11 từ bản 38 và macOS 12 t�
 - `electron/main/safety/safety-guard.ts` tra ngay trên máy, không gửi địa chỉ đi đâu. `Tab` hỏi nó ở mọi đường mở trang: thanh địa chỉ, liên kết, chuyển hướng, lùi, tiến, tải lại, mở lại tab, cửa sổ mới, khung nhúng. Không dùng `session.webRequest`, nên hình ảnh và script lấy từ trang xấu không bị chặn riêng.
 - Trang bị chặn không được tải. Trang cảnh báo do giao diện vẽ, trang đang xem còn nguyên bên dưới. Trang nguy hiểm có nút vẫn mở (nhớ tới khi tắt ứng dụng); hai loại kia chỉ mở được qua Cài đặt.
 - `.github/workflows/blocklist.yml` tạo lại danh sách mỗi ngày vào nhánh `danh-sach-chan`. Bản máy tính hỏi bản mới mỗi 6 giờ, điện thoại hỏi khi danh sách quá 3 ngày. File hỏng, thiếu hoặc cũ hơn thì bị bỏ qua. Lịch của GitHub chỉ chạy khi file này nằm ở nhánh mặc định.
+
+## Chặn quảng cáo
+
+- `scripts/build-adblock.mjs` đổi EasyList (CC BY-SA 3.0), hostsVN (MIT) và `scripts/adblock-vn.txt` của WebCRM thành `resources/adblock.json.gz`, viết sẵn theo dạng quy tắc declarativeNetRequest. ABPVN không dùng được vì giấy phép GPL-3.0. Báo Việt Nam nào còn sót chỗ trống quảng cáo thì thêm dòng vào `adblock-vn.txt`.
+- Hồ sơ thường (`ExtensionAdBlocker`): WebCRM tự ghi một tiện ích Chromium vào thư mục `ad-blocker` rồi nạp nó, nên chạy song song được với tiện ích của người dùng. Tiện ích này không hiện trong danh sách Tiện ích mở rộng. Nó chặn yêu cầu mạng, ẩn phần tử, sửa dữ liệu của trình phát YouTube và gửi tiêu đề "Không theo dõi".
+- Phiên riêng tư (`PrivateAdBlocker`): Chromium không cho nạp tiện ích vào session trong bộ nhớ, nên dùng `webRequest` với `matcher.ts` và một preload chỉ chứa dữ liệu bộ lọc, không đưa hàm nào cho trang.
+- Cửa sổ quảng cáo bật ra khi bấm: `Tab` hỏi `AdLists.blocksPopup`.
+- Bộ lọc mới tải về từ nhánh `danh-sach-chan` có hiệu lực từ lần mở WebCRM kế tiếp.
+- Không đếm được số quảng cáo đã chặn trên bản cho Mac cũ (Electron 32).
 
 ## Tải video và MP3
 
