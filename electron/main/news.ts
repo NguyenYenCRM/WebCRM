@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { app, session, type Session } from 'electron';
 import type { NewsColumn, NewsColumnId, NewsItem } from '../../shared/news';
 import { pageImage, parseRss, type FeedItem } from './news-parser';
-import { arrange, COLUMNS, type Source } from './news-sources';
+import { arrange, COLUMNS, newer, type Source } from './news-sources';
 import { readLimited } from './read-limited';
 
 const KEEP_MS = 15 * 60_000;
@@ -42,7 +42,7 @@ async function fetchSource([name, url]: Source): Promise<boolean> {
     if (!response.ok) return false;
     const items = parseRss(await text(response), name, Date.now());
     if (items.length === 0) return false;
-    lastItems.set(url, items);
+    lastItems.set(url, newer(lastItems.get(url), items));
     return true;
   } catch {
     return false;

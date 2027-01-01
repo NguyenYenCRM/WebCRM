@@ -90,7 +90,7 @@ const reload = async (): Promise<void> => {
 await start();
 
 await test('không có mạng: báo rõ ở cả bốn cột', async () => {
-  await serve(['www.vaticannews.va', 'www.giaophanbaria.org', 'tuoitre.vn', 'www.vietnamplus.vn', 'vnexpress.net']);
+  await serve(['www.vaticannews.va', 'www.giaophanbaria.org', 'www.tonggiaophanhanoi.org', 'tonggiaophanhue.org', 'giaophanbacninh.org', 'tuoitre.vn', 'www.vietnamplus.vn', 'vnexpress.net', 'thanhnien.vn', 'dantri.com.vn', 'vietnamnet.vn', 'suckhoedoisong.vn']);
   await reload();
   for (const name of ['Giáo hội', 'Việt Nam', 'Quốc tế', 'Sức khỏe']) await column(name).getByText('Chưa lấy được tin').waitFor();
 });
@@ -103,6 +103,8 @@ await test('bốn cột nằm ngang, ngay dưới ngày giờ, tin mới nhất 
   assert.ok(boxes.every((b, i) => i === 0 || b.x > boxes[i - 1]!.x) && boxes[0]!.y > clock.y + clock.height);
   assert.equal(await column('Quốc tế').getByRole('listitem').count(), 6);
   await column('Quốc tế').getByRole('listitem').first().getByText('1 giờ trước').waitFor();
+  const sources = await column('Quốc tế').getByRole('listitem').allInnerTexts();
+  assert.equal(new Set(sources.map((t) => /([^\n]+) · /.exec(t)![1])).size, 6, 'sáu tin đầu từ sáu nguồn');
   await shot('28-tin-moi');
   await ui.getByRole('button', { name: 'Xem thêm tin' }).click();
   assert.equal(await column('Quốc tế').getByRole('listitem').count(), 20);
@@ -112,7 +114,7 @@ await test('bốn cột nằm ngang, ngay dưới ngày giờ, tin mới nhất 
 await test('mỗi tin có hình; tin không có hình dùng được thì hiện biểu tượng', async () => {
   const rows = column('Quốc tế').getByRole('listitem');
   const loaded = (i: number) => rows.nth(i).locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0);
-  // Ba nguồn xen kẽ nhau nên nhận ra bài bằng số thứ tự trong tiêu đề.
+  // Các nguồn xen kẽ nhau nên nhận ra bài bằng số thứ tự trong tiêu đề.
   await ui.getByRole('button', { name: 'Xem thêm tin' }).click();
   const titles = await rows.locator('.line-clamp-3').allInnerTexts();
   const at = (n: number) => titles.findIndex((t) => t.startsWith(`Tin ${n} `));
@@ -138,7 +140,9 @@ await test('một nguồn lỗi: giữ tin cũ và nói rõ nguồn nào', async
   await serve(['tuoitre.vn']);
   await reload();
   await column('Sức khỏe').getByText('Chưa cập nhật được: Tuổi Trẻ').waitFor();
+  await ui.getByRole('button', { name: 'Xem thêm tin' }).click();
   await column('Sức khỏe').getByText('Tuổi Trẻ ·').first().waitFor();
+  await ui.getByRole('button', { name: 'Thu gọn' }).click();
 });
 await test('bấm tin mở đúng bài', async () => {
   const [first] = (await ui.evaluate(() => window.webcrm.news.list(false)))[0]!.items;

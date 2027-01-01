@@ -4,8 +4,14 @@ import type { NewsItem } from '../../shared/news';
 export type FeedItem = Omit<NewsItem, 'image'> & { image: string | null };
 
 const MAX_ITEMS = 60;
+/** VietNamNet gửi 1.000 bài không theo thứ tự ngày, nên phải đọc hết rồi mới chọn bài mới. */
+const MAX_SCAN = 1500;
 const MAX_FIELD = 4000;
 const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”' };
+
+/** Chữ có dấu kiểu HTML (&Ocirc;), Thanh Niên dùng trong tiêu đề. Xếp đúng thứ tự mã ký tự từ 192 tới 255. */
+'Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'
+  .split(' ').forEach((name, i) => { NAMED[name] = String.fromCharCode(192 + i); });
 
 const escapeXml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -44,7 +50,7 @@ function element(xml: string, name: string, from = 0): { body: string; end: numb
 /** Chỉ còn chữ thuần: bỏ mọi thẻ HTML, ký tự điều khiển và ký tự đảo chiều chữ. */
 function plainText(raw: string): string {
   const html = decode(raw.slice(0, MAX_FIELD)).replace(/<[a-z/!][^<>]*>/gi, ' ');
-  return decode(html).replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+  return decode(decode(html)).replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
 }
 
 function webLink(raw: string): string | null {
@@ -80,14 +86,14 @@ export function imageLink(raw: string): string | null {
   return url.href;
 }
 
-/** Mỗi nguồn ghi hình một kiểu: media:content (Vatican News), enclosure (Tuổi Trẻ, VnExpress), thẻ img trong mô tả (VietnamPlus). */
+/** Mỗi nguồn ghi hình một kiểu: media:content (Vatican News), enclosure (Tuổi Trẻ, VnExpress), thẻ img trong mô tả (VietnamPlus) hay trong toàn văn (TGP Huế). Bỏ biểu tượng cảm xúc của WordPress. */
 function findImage(item: string): string | null {
-  const description = decode((element(item, 'description')?.body ?? '').slice(0, 5 * MAX_FIELD));
+  const html = (name: string): string => decode((element(item, name)?.body ?? '').slice(0, 5 * MAX_FIELD));
   const candidates = [
     ...tags(item, 'media:content').filter((t) => /image/i.test(attribute(t, 'medium') + attribute(t, 'type'))).map((t) => attribute(t, 'url')),
     ...tags(item, 'media:thumbnail').map((t) => attribute(t, 'url')),
     ...tags(item, 'enclosure').filter((t) => /^image\//i.test(attribute(t, 'type'))).map((t) => attribute(t, 'url')),
-    ...tags(description, 'img').map((t) => attribute(t, 'src'))
+    ...[html('description'), html('content:encoded')].flatMap((h) => tags(h, 'img')).map((t) => attribute(t, 'src')).filter((src) => !/\.svg(?:$|\?)|\/emoji\//i.test(src))
   ];
   for (const candidate of candidates) {
     const link = imageLink(candidate);
@@ -123,7 +129,7 @@ export function parseRss(text: string, source: string, now: number): FeedItem[] 
   const xml = flattenCdata(text);
   const items: FeedItem[] = [];
   let at = 0;
-  for (let count = 0; count < MAX_ITEMS; count++) {
+  for (let count = 0; count < MAX_SCAN; count++) {
     const item = element(xml, 'item', at);
     if (!item) break;
     at = item.end;
@@ -134,5 +140,5 @@ export function parseRss(text: string, source: string, now: number): FeedItem[] 
     // Bài hẹn giờ đăng chưa tới lúc thì bỏ, để không chiếm mãi đầu cột; lệch đồng hồ vài phút thì chấp nhận.
     if (title && url && date !== null && date <= now + 10 * 60_000) items.push({ title, url, source, publishedAt: Math.min(date, now), image: findImage(item.body) });
   }
-  return items;
+  return items.sort((a, b) => b.publishedAt - a.publishedAt).slice(0, MAX_ITEMS);
 }
