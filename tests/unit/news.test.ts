@@ -45,6 +45,11 @@ describe('đọc RSS', () => {
     expect(image('<content:encoded><![CDATA[<p><img src="https://s.w.org/images/core/emoji/15/svg/1f3e1.svg"><img class="x" src="http://d.vn/2.jpg"></p>]]></content:encoded>')).toBe('https://d.vn/2.jpg');
     expect(image('<enclosure url="https://a.vn/nhac.mp3" type="audio/mpeg"/>')).toBeNull();
   });
+  it('RFI: bỏ mục của đài và hình thế chỗ', () => {
+    const item = (title: string, description: string, image: string) => `<item><category>Quốc tế</category><title>${title}</title><link>https://www.rfi.fr/vi/${image}</link><description>${description}</description><media:thumbnail url="https://s.rfi.fr/w:1024/${image}"/><enclosure url="https://s.rfi.fr/w:1024/${image}" type="image/jpeg" length="0"/><guid isPermaLink="false">a</guid><pubDate>${new Date(NOW).toUTCString()}</pubDate></item>`;
+    const items = parseRss(item('NGHE ĐÀI', '', 'dai.jpg') + item('TIN TỔNG HỢP', '', 'a.png') + item('Thế giới bước sang năm 2027', '\nĐể lại một năm 2026.\n', 'nam-moi.jpg') + item('Bài chưa có ảnh', 'Mô tả', 'vf-missing-image-1.png') + item('COP31', 'Hội nghị khí hậu', 'cop.jpg'), 'RFI Tiếng Việt', NOW);
+    expect(items.map((i) => [i.title, i.image])).toEqual([['Thế giới bước sang năm 2027', 'https://s.rfi.fr/w:1024/nam-moi.jpg'], ['Bài chưa có ảnh', null], ['COP31', 'https://s.rfi.fr/w:1024/cop.jpg']]);
+  });
   it('bỏ ảnh đếm lượt xem của NPR', () => {
     const body = "<content:encoded><![CDATA[<img src='undefined'/><img src='https://media.npr.org/include/images/tracking/npr-rss-pixel.png?story=1'/>]]></content:encoded>";
     expect(parseRss(`<item><title>a</title><link>https://a.vn/1</link><pubDate>${new Date(NOW).toUTCString()}</pubDate>${body}</item>`, 'NPR', NOW)[0]!.image).toBeNull();

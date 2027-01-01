@@ -31,6 +31,7 @@ export const COLUMNS: readonly { id: NewsColumnId; title: string; sources: reado
     ['Dân trí', 'https://dantri.com.vn/rss/the-gioi.rss'],
     ['VietNamNet', 'https://vietnamnet.vn/rss/the-gioi.rss'],
     ['BBC Tiếng Việt', 'https://feeds.bbci.co.uk/vietnamese/rss.xml'],
+    ['RFI Tiếng Việt', 'https://www.rfi.fr/vi/rss'],
     // Các nguồn dưới đây bằng tiếng Anh. AP không mở RSS trên trang của họ, nên lấy từ tài khoản chính thức của AP ở Flipboard; liên kết vẫn mở apnews.com.
     ['DW', 'https://rss.dw.com/xml/rss-en-world'],
     ['NPR', 'https://feeds.npr.org/1004/rss.xml'],
@@ -52,7 +53,7 @@ export const COLUMNS: readonly { id: NewsColumnId; title: string; sources: reado
 export const SOURCE_NAMES = [...new Set(COLUMNS.flatMap(({ sources }) => sources.map(([name]) => name)))];
 
 /** Hãng tin quốc tế đăng thưa hơn báo trong nước, nên được xếp xen kẽ để luôn có mặt ở đầu cột. */
-const WORLD_PRESS = new Set(['BBC Tiếng Việt', 'DW', 'NPR', 'AP', 'Snopes']);
+const WORLD_PRESS = new Set(['BBC Tiếng Việt', 'RFI Tiếng Việt', 'DW', 'NPR', 'AP', 'Snopes']);
 
 const COLUMN_LIMIT = 20;
 const DAY = 24 * 3_600_000;
