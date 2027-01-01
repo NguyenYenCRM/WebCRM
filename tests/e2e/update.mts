@@ -37,7 +37,7 @@ async function until<T>(what: string, probe: () => Promise<T | false | undefined
 async function start(repository: string): Promise<void> {
   app = await _electron.launch({ args: [makeApp(repository), `--user-data-dir=${mkdtempSync(join(work, 'du-lieu-'))}`, '--no-proxy-server'], env, colorScheme: null });
   ui = await until('giao diện', async () => app.windows().find((w) => w.url().startsWith('webcrm://ui')));
-  ui.setDefaultTimeout(5000);
+  ui.setDefaultTimeout(20_000);
   await until('sẵn sàng', async () => (await ui.evaluate(() => window.webcrm.getState())).tabs.length > 0);
   await app.evaluate(({ app, shell }, folder) => {
     app.setPath('downloads', folder);

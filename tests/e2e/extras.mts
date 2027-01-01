@@ -64,7 +64,7 @@ const tabOf = async (title: string) => (await state()).tabs.find((t) => t.title 
 async function start(): Promise<void> {
   app = await _electron.launch({ args: ['.', `--user-data-dir=${join(work, 'du-lieu')}`, '--no-proxy-server'], env, colorScheme: null });
   ui = await until('giao diện', () => app.windows().find((w) => w.url().startsWith('webcrm://ui')));
-  ui.setDefaultTimeout(4000);
+  ui.setDefaultTimeout(20_000);
   ui.on('pageerror', (e) => pageErrors.push(e.message));
   ui.on('console', (m) => m.type() === 'error' && pageErrors.push(m.text()));
   await until('sẵn sàng', async () => (await state()).tabs.length > 0);

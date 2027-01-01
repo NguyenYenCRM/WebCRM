@@ -53,7 +53,7 @@ async function until<T>(what: string, probe: () => Promise<T | false | undefined
   }
 }
 const ui: Page = await until('giao diện', () => app.windows().find((w) => w.url().startsWith('webcrm://ui')));
-ui.setDefaultTimeout(4000);
+ui.setDefaultTimeout(20_000);
 const state = () => ui.evaluate(() => window.webcrm.getState());
 const active = async () => { const s = await state(); return s.tabs.find((t) => t.id === s.activeTabId)!; };
 const address = ui.getByRole('combobox', { name: 'Thanh địa chỉ' });

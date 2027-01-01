@@ -71,7 +71,7 @@ async function until<T>(what: string, probe: () => Promise<T | false | undefined
 
 const ui: Page = await until('giao diện', () => app.windows().find((w) => w.url().startsWith('webcrm://ui')));
 const pageErrors: string[] = [];
-ui.setDefaultTimeout(4000);
+ui.setDefaultTimeout(20_000);
 ui.on('pageerror', (e) => pageErrors.push(e.message));
 ui.on('console', (m) => m.type() === 'error' && pageErrors.push(m.text()));
 

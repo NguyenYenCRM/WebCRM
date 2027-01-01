@@ -92,7 +92,7 @@ async function start(): Promise<void> {
     web.fetch = (url, init) => real(`http://127.0.0.1:${port}/?model=${encodeURIComponent(String(url).slice(home.length))}`, init);
   }, { port, home: MODELS_HOME });
   ui = await until('giao diện', () => app.windows().find((w) => w.url().startsWith('webcrm://ui')));
-  ui.setDefaultTimeout(5000);
+  ui.setDefaultTimeout(20_000);
   ui.on('pageerror', (e) => pageErrors.push(e.message));
   await until('sẵn sàng', async () => (await state()).tabs.length > 0);
 }

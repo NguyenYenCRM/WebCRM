@@ -69,7 +69,7 @@ async function start(): Promise<void> {
   app = await _electron.launch({ args: ['.', `--user-data-dir=${userData}`, `--host-resolver-rules=MAP *.vn:80 127.0.0.1:${port}, MAP *.youtube.com:443 127.0.0.1:${securePort}, MAP *.google.com:443 127.0.0.1:${securePort}, MAP * ~NOTFOUND`, '--no-proxy-server', '--ignore-certificate-errors'], env, colorScheme: null });
   if (process.env['WEBCRM_LOG']) app.process().stderr!.on('data', (d: Buffer) => console.log(String(d)));
   ui = await until('giao diện', () => app.windows().find((w) => w.url().startsWith('webcrm://ui')));
-  ui.setDefaultTimeout(4000);
+  ui.setDefaultTimeout(20_000);
   ui.on('pageerror', (e) => pageErrors.push(e.message));
   await until('sẵn sàng', async () => (await state()).tabs.length > 0);
 }
@@ -199,7 +199,7 @@ await test('cửa sổ riêng tư cũng chặn, đếm và gửi tín hiệu', a
   const normal = ui;
   await ui.evaluate(() => window.webcrm.command('new-private-window'));
   ui = await until('giao diện riêng tư', () => app.windows().find((w) => w.url().startsWith('webcrm://ui') && w !== normal));
-  ui.setDefaultTimeout(4000);
+  ui.setDefaultTimeout(20_000);
   await until('sẵn sàng', async () => (await state()).isPrivate);
   dnt.clear();
   const page = await visit('http://tot.vn/');

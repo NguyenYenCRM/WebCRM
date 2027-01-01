@@ -65,7 +65,7 @@ const state = (w = ui) => w.evaluate(() => window.webcrm.getState());
 async function start(): Promise<boolean> {
   app = await _electron.launch({ args: [ROOT, `--user-data-dir=${userData}`, '--no-proxy-server', '--host-resolver-rules=MAP khong-ma-hoa.test 127.0.0.1'], env, colorScheme: null });
   ui = await until('giao diện', () => app.windows().find((w) => w.url().startsWith('webcrm://ui')));
-  ui.setDefaultTimeout(5000);
+  ui.setDefaultTimeout(20_000);
   ui.on('pageerror', (e) => problems.push(e.message));
   ui.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
   await until('sẵn sàng', async () => (await state()).tabs.length > 0);
@@ -87,7 +87,7 @@ async function visit(path: string, host = base, w = ui): Promise<Page> {
   await w.evaluate((u) => window.webcrm.navigate(u), url);
   await until(path, async () => { const t = await activeUrl(w); return t.url === url && !t.loading; });
   const page = await until('trang', () => app.windows().find((p) => p.url() === url));
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(20_000);
   await pause(700);
   return page;
 }

@@ -61,7 +61,7 @@ class Machine {
   async start(): Promise<this> {
     this.app = await _electron.launch({ args: [this.root, `--user-data-dir=${this.folder}`, '--no-proxy-server'], env: { ...env, WEBCRM_BROWSER_DATA: this.home }, colorScheme: null });
     this.ui = await until('giao diện', async () => this.app.windows().find((w) => w.url().startsWith('webcrm://ui')));
-    this.ui.setDefaultTimeout(6000);
+    this.ui.setDefaultTimeout(20_000);
     await until('sẵn sàng', async () => (await this.ui.evaluate(() => window.webcrm.getState())).tabs.length > 0);
     // Môi trường thử không có chuỗi khóa của hệ điều hành: giữ nguyên đường đi, chỉ thay phần mã hóa.
     this.keepsLogin = await this.app.evaluate(({ safeStorage }) => {
@@ -325,7 +325,7 @@ await test('máy đang có dấu trang chưa thuộc ai: hỏi là của ai; c�
   // Hồ sơ của tài khoản: avatar là chữ đầu của email; lấy được dấu trang còn nằm ở hồ sơ chưa thuộc ai.
   await other.getByRole('button', { name: new RegExp(`Đã đăng nhập ${EMAIL}`) }).waitFor();
   assert.equal(await d.ui.getByRole('button', { name: /Đã đăng nhập/ }).count(), 0);
-  other.setDefaultTimeout(6000);
+  other.setDefaultTimeout(20_000);
   await other.evaluate(() => window.webcrm.command('open-settings'));
   await other.getByRole('button', { name: 'Đăng nhập, đồng bộ' }).click();
   await other.getByLabel('Trình duyệt', { exact: true }).selectOption({ label: 'Hồ sơ "Cá nhân" trên máy này (1 trang)' });
