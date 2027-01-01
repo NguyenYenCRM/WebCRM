@@ -242,7 +242,17 @@ await test('chế độ đọc: chỉ còn bài viết, có ảnh, đổi cỡ c
   const text = await article.innerText();
   assert.ok(text.includes('Phần hai') && !text.includes('Liên hệ') && !text.includes('Quảng cáo'), text.slice(0, 300));
   assert.equal((await shownViews()).length, 0);
-  await article.getByRole('img', { name: 'ảnh minh họa' }).waitFor({ state: 'attached' });
+  // Cửa sổ thấp: ảnh ở xa chưa được tải, cuộn gần tới mới tải.
+  const size = await app.evaluate(({ BaseWindow }) => { const w = BaseWindow.getAllWindows()[0]!; const old = w.getContentSize(); w.setContentSize(old[0]!, 450); return old; });
+  await ui.getByRole('button', { name: 'Thoát chế độ đọc' }).click();
+  await ui.getByRole('button', { name: 'Chế độ đọc', exact: true }).click();
+  await article.getByText('chữ đậm').waitFor();
+  const image = article.getByRole('img', { name: 'ảnh minh họa' });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await image.count(), 0);
+  await article.getByRole('heading', { name: 'Phần hai' }).evaluate((e) => e.scrollIntoView());
+  await image.waitFor({ state: 'attached' });
+  await app.evaluate(({ BaseWindow }, [w, h]) => BaseWindow.getAllWindows()[0]!.setContentSize(w!, h!), size);
   await ui.getByRole('button', { name: 'Chữ lớn hơn' }).click();
   await until('cỡ chữ', () => ui.getByRole('main').evaluate((e) => getComputedStyle(e).fontSize === '24px'));
   await ui.getByLabel('Màu nền').selectOption('sepia');
