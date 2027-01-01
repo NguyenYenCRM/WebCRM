@@ -4,6 +4,7 @@ import type { Suggestion } from '../../../shared/types';
 import { displayUrl } from '../../utils/display-url';
 import { useOverlay } from '../../hooks/useOverlay';
 import { SiteInfo } from '../privacy/SiteInfo';
+import { TranslateButton } from '../translate/TranslateBar';
 import { BookmarkStar } from '../bookmarks/BookmarkStar';
 import { writePage } from '../bookmarks/bar-drop';
 import { useActiveTab } from '../../stores/browser-store';
@@ -171,6 +172,7 @@ export function AddressBar() {
             {tab.zoom}%
           </button>
         )}
+        <TranslateButton />
         <BookmarkStar />
       </div>
       {siteInfo && isSite && <SiteInfo key={url} url={url} onClose={closeSiteInfo} />}

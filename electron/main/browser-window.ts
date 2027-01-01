@@ -22,7 +22,9 @@ import type { SafetyGuard } from './safety/safety-guard';
 import type { ProfileManager } from './profile-manager';
 import { UI_URL } from './protocol';
 import { matchShortcut, type ShortcutAction } from './shortcuts';
+import { languageName, NO_TRANSLATION } from '../../shared/translate';
 import { TabManager } from './tab-manager';
+import { translatable, type TranslateService } from './translate/translate-service';
 import type { OpenDisposition, Tab, TabHost } from './tab';
 
 const DEFAULT_INSETS: ContentInsets = { top: 88, left: 0, right: 0, bottom: 0 };
@@ -35,6 +37,7 @@ export interface WindowServices {
   update(): UpdateState;
   media: MediaService;
   safety: SafetyGuard;
+  translate: TranslateService;
   permissions: PermissionManager;
   profiles: ProfileManager;
   openProfile(id: string): void;
@@ -262,6 +265,7 @@ export class BrowserWindowController implements TabHost {
       update: this.services.update(),
       downloading: this.downloading(),
       media: { found: this.websiteTab !== null && this.services.media.detector.found(this.websiteTab.contents), tools: this.services.media.tools.state },
+      translation: this.websiteTab ? this.services.translate.state(this.websiteTab.contents) : NO_TRANSLATION,
       extensions: this.extensionsState()
     };
   }
@@ -521,6 +525,25 @@ export class BrowserWindowController implements TabHost {
     return tab && !tab.destroyed && !tab.page && !tab.showsError ? tab : null;
   }
 
+  /** Dịch trang đang mở, hoặc trở về bản gốc nếu đã dịch. */
+  toggleTranslation(): void {
+    const tab = this.websiteTab;
+    if (!tab) return;
+    const { translate } = this.services;
+    const { status, source } = translate.state(tab.contents);
+    if (status === 'done' || status === 'working' || status === 'downloading') void translate.restore(tab.contents);
+    else if (source) void translate.start(tab.contents, source);
+    else void translate.open(tab.contents);
+  }
+
+  /** Tên mục trong menu, hoặc null khi trang không dịch được. */
+  get translationLabel(): string | null {
+    const tab = this.websiteTab;
+    if (!tab || !translatable(tab.contents)) return null;
+    const { status } = this.services.translate.state(tab.contents);
+    return status === 'done' || status === 'working' || status === 'downloading' ? 'Xem bản gốc của trang' : `Dịch trang này sang ${languageName(this.profile.prefs.get('translate.target'))}`;
+  }
+
   get hasWebsite(): boolean {
     return this.websiteTab !== null;
   }
@@ -643,6 +666,7 @@ export class BrowserWindowController implements TabHost {
   attachPageHandlers(tab: Tab): void {
     this.bindShortcuts(tab.contents);
     this.services.media.detector.watch(tab.contents, () => this.push());
+    this.services.translate.watch(tab.contents, () => this.profile.prefs.all(), () => this.push());
     tab.contents.on('context-menu', (_e, params) => void popupPageMenu(this, tab, params));
   }
 

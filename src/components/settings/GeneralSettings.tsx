@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { setPreference, usePreference } from '../../stores/preferences';
 import { errorText } from '../../utils/errors';
+import { TranslateSettings } from './TranslateSettings';
 import { BUTTON, Card, Choice, Row, Toggle } from './Controls';
 
 export function GeneralSettings() {
@@ -18,6 +19,7 @@ export function GeneralSettings() {
           ['es', 'Español'], ['de', 'Deutsch'], ['ko', '한국어'], ['ja', '日本語'], ['zh', '中文']
         ]} />
       </Card>
+      <TranslateSettings />
       <Card title="Công cụ">
         <Toggle name="tools.devTools" label="Công cụ nhà phát triển" note="Cho phép mở bằng F12 (Mac: Cmd+Option+I) hoặc từ menu chuột phải." />
       </Card>

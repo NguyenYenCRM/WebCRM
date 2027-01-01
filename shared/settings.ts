@@ -1,6 +1,7 @@
 /** Cài đặt của mỗi hồ sơ, trang tab mới và dữ liệu website. */
 import { resolveInput } from './address';
 import { parseSites } from './safety';
+import { parseLanguages, TARGETS } from './translate';
 
 export const ACCENTS = ['blue', 'teal', 'green', 'violet', 'rose', 'amber'] as const;
 export const BACKGROUNDS = ['default', 'dawn', 'sea', 'forest', 'night', 'image'] as const;
@@ -41,6 +42,12 @@ const SPEC = {
   'privacy.microphone': oneOf('ask', ASK_OR_DENY),
   'privacy.geolocation': oneOf('ask', ASK_OR_DENY),
   'privacy.notifications': oneOf('ask', ASK_OR_DENY),
+  /** ask: hỏi ở mỗi trang tiếng nước ngoài. auto: dịch luôn. off: chỉ dịch khi bấm nút. */
+  'translate.mode': oneOf('ask', ['ask', 'auto', 'off'] as const),
+  'translate.target': oneOf('vi', TARGETS),
+  /** Mã các ngôn ngữ luôn dịch và không hỏi nữa, cách nhau bằng dấu phẩy. */
+  'translate.always': { initial: '' },
+  'translate.never': { initial: '' },
   'tools.devTools': flag(YES)
 };
 
@@ -58,6 +65,7 @@ export function parsePreference<K extends PreferenceKey>(key: K, value: unknown)
   let parsed: unknown;
   if (key === 'general.homepage') parsed = parseHomepage(value);
   else if (key === 'safety.allowed') parsed = typeof value === 'string' && value.length <= 60_000 ? parseSites(value).join('\n') : undefined;
+  else if (key === 'translate.always' || key === 'translate.never') parsed = typeof value === 'string' && value.length <= 1000 ? parseLanguages(value).join(',') : undefined;
   else if (spec.choices) parsed = spec.choices.find((c) => c === value);
   else if (typeof value === 'boolean') parsed = value;
   return parsed as Preferences[K] | undefined;

@@ -12,6 +12,7 @@ import { SafetyGuard } from './safety/safety-guard';
 import { registerScheme } from './protocol';
 import { SessionManager } from './session-manager';
 import { SyncManager } from './sync-manager';
+import { TranslateService } from './translate/translate-service';
 import { configuredRepository, Updater } from './updater';
 import { WindowManager } from './window-manager';
 
@@ -37,6 +38,7 @@ async function start(): Promise<void> {
     downloaded: join(app.getPath('userData'), 'blocklist.bin'),
     repository: configuredRepository() ?? ''
   });
+  const translate = new TranslateService(join(app.getPath('userData'), 'translate-models'));
   const sessions = new SessionManager();
   const permissions = new PermissionManager({
     onPromptsChanged: (contents) => windows.byTab(contents)?.onPromptsChanged(),
@@ -86,7 +88,7 @@ async function start(): Promise<void> {
   windows = new WindowManager(sessions, profiles, permissions, join(app.getAppPath(), 'build/icon.png'), () => updater.state, (id) => {
     sync.changed(id);
     icons.schedule();
-  }, media, safety);
+  }, media, safety, translate);
   app.on('will-quit', () => {
     sync.closeAll();
     icons.closeAll();
@@ -97,7 +99,7 @@ async function start(): Promise<void> {
     icons.schedule();
   });
 
-  registerIpc(windows, updater, sync, media);
+  registerIpc(windows, updater, sync, media, translate);
   installApplicationMenu((action) => windows.runShortcut(action));
   // Đợi tiện ích nạp xong để chúng kịp chặn quảng cáo ở các tab được mở lại, nhưng không để một tiện ích lỗi giữ cửa sổ quá lâu.
   await Promise.race([profiles.last().extensions?.ready, new Promise((done) => setTimeout(done, 4000))]);

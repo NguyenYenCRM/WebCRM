@@ -5,6 +5,7 @@ import type { NewsApi } from './news';
 import type { PrivacyApi } from './privacy';
 import type { SettingsApi } from './settings-api';
 import type { SyncApi } from './sync/api';
+import type { TranslateApi } from './translate';
 import type { UpdateApi } from './update-api';
 import type { ContentInsets, Platform, SearchEngineList, Suggestion, WindowState } from './types';
 
@@ -54,7 +55,7 @@ export interface EngineInput {
 }
 
 /** API duy nhất mà giao diện điều khiển nhìn thấy. Trang web KHÔNG có API này. */
-export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi, SyncApi, MediaApi, ExtensionsApi {
+export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi, SyncApi, MediaApi, ExtensionsApi, TranslateApi {
   platform: Platform;
   getState(): Promise<WindowState>;
   command(name: Command): Promise<void>;

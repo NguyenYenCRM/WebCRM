@@ -81,3 +81,11 @@ Electron bỏ macOS 10.15 từ bản 33, macOS 11 từ bản 38 và macOS 12 t�
 File tải thẳng được thì Chromium tải, có cookie của người dùng. Phần do yt-dlp tải không nhận cookie, không giả vùng địa lý và không mở khóa bản quyền.
 
 Giấy phép: các công cụ không nằm trong bộ cài hay kho mã. yt-dlp bản đóng gói và ffmpeg là GPL-3.0, QuickJS-NG và Deno là MIT. Nếu sau này đưa chúng vào bộ cài thì phải kèm giấy phép và mã nguồn tương ứng theo GPL.
+
+## Dịch trang web
+
+- Bộ dịch là Bergamot, nhân của chức năng dịch trong Firefox: gói npm `@browsermt/bergamot-translator` 0.4.9 (WebAssembly, MPL-2.0, mã nguồn ở github.com/browsermt/bergamot-translator). Các bộ ngôn ngữ do Mozilla công bố, tải từ kho công khai của họ (`electron/main/translate/registry.ts`), mô hình được kiểm tra SHA-256. Cặp không có bộ dịch thẳng thì đi qua tiếng Anh.
+- `electron/translate/engine.ts` chạy trong `utilityProcess` riêng, tự tắt sau 2 phút không dùng. Nó sập hoặc treo thì `engine-client.ts` mở lại và thử từng đoạn.
+- `page-script.ts` chạy trong trang ở một "thế giới" tách riêng, website không thấy. Nó gom chữ theo câu, thay chữ và xếp lại chính các thẻ cũ thay vì tạo thẻ mới, để nút và liên kết còn hoạt động. Phần đang nhìn thấy được dịch trước; tab ẩn thì tạm dừng.
+- `detect.ts` nhận ra ngôn ngữ bằng chữ trên trang (`eld`, Apache-2.0), vì nhiều trang khai sai `lang`. Trang có `notranslate` thì không hỏi, nhưng nút trong thanh địa chỉ vẫn dịch được.
+- Nội dung trang không rời khỏi máy; mạng chỉ dùng để tải bộ ngôn ngữ, không cookie.
