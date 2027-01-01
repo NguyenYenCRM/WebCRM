@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { app, session, type Session } from 'electron';
+import { IDENTIFY_HOST, withOwnName } from '../../shared/identity';
 import type { Preferences } from '../../shared/settings';
 import { servePlaceholders, serveUi } from './protocol';
 
@@ -52,13 +53,14 @@ export class SessionManager {
   }
 
   /**
-   * Gửi tín hiệu "không theo dõi" trong phiên riêng tư. Hồ sơ thường gửi bằng tiện ích chặn quảng cáo kèm sẵn, vì chỉ một bộ
-   * nghe webRequest ở đó là Electron bỏ qua webRequest và declarativeNetRequest của mọi tiện ích.
+   * Phiên riêng tư: gửi tín hiệu "không theo dõi" và xưng tên WebCRM ở trang đăng nhập Google. Hồ sơ thường làm việc này bằng tiện ích
+   * chặn quảng cáo kèm sẵn, vì chỉ một bộ nghe webRequest ở đó là Electron bỏ qua webRequest và declarativeNetRequest của mọi tiện ích.
    */
-  sendDoNotTrack(ses: Session, on: boolean): void {
-    if (!on) return ses.webRequest.onBeforeSendHeaders(null);
-    ses.webRequest.onBeforeSendHeaders({ urls: ['http://*/*', 'https://*/*'] }, ({ requestHeaders }, callback) => {
-      callback({ requestHeaders: { ...requestHeaders, DNT: '1', 'Sec-GPC': '1' } });
+  setPrivateHeaders(ses: Session, doNotTrack: boolean): void {
+    ses.webRequest.onBeforeSendHeaders({ urls: ['http://*/*', 'https://*/*'] }, ({ url, requestHeaders }, callback) => {
+      const headers: Record<string, string> = { ...requestHeaders, ...(doNotTrack ? { DNT: '1', 'Sec-GPC': '1' } : {}) };
+      if (new URL(url).hostname === IDENTIFY_HOST) headers['User-Agent'] = withOwnName(ses.getUserAgent());
+      callback({ requestHeaders: headers });
     });
   }
 

@@ -27,7 +27,9 @@ export function useReadAloud(parts: string[], lang: string, rate: number) {
     const pick = (): void => {
       // Giọng trên máy trước: giọng mạng của Chromium cần khóa dịch vụ mà WebCRM không có.
       const fitting = speechSynthesis.getVoices().filter((v) => v.lang.slice(0, 2).toLowerCase() === lang && v.localService);
-      setVoice(fitting.find((v) => v.default) ?? fitting[0] ?? null);
+      const found = fitting.find((v) => v.default) ?? fitting[0] ?? null;
+      // macOS báo danh sách giọng nhiều lần, mỗi lần là các đối tượng mới; cùng một giọng mà đổi đối tượng thì câu đang đọc bị đọc lại.
+      setVoice((old) => (old && old.voiceURI === found?.voiceURI ? old : found));
     };
     pick();
     speechSynthesis.addEventListener('voiceschanged', pick);

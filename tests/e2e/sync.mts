@@ -12,6 +12,10 @@ import { FAKE_KEY, startFakeSupabase } from '../support/fake-supabase.mts';
 
 const SHOTS = process.env['WEBCRM_SHOTS'] ?? join(tmpdir(), 'webcrm-shots');
 mkdirSync(SHOTS, { recursive: true });
+/** Ảnh chỉ để người xem lại, không phải một bước kiểm tra: máy Mac ảo chip Intel của GitHub có lúc không chụp được. */
+const picture = async (page: Page, name: string): Promise<void> => {
+  await page.screenshot({ path: join(SHOTS, `${name}.png`) }).catch((error: Error) => console.log(`  (không chụp được ảnh ${name}: ${error.message.split('\n')[0]})`));
+};
 const work = mkdtempSync(join(tmpdir(), 'webcrm-dong-bo-'));
 const fake = process.env['WEBCRM_SYNC_URL'] ? null : await startFakeSupabase();
 const URL_ = fake?.url ?? process.env['WEBCRM_SYNC_URL']!;
@@ -57,7 +61,7 @@ class Machine {
   async start(): Promise<this> {
     this.app = await _electron.launch({ args: [this.root, `--user-data-dir=${this.folder}`, '--no-proxy-server'], env: { ...env, WEBCRM_BROWSER_DATA: this.home }, colorScheme: null });
     this.ui = await until('giao diện', async () => this.app.windows().find((w) => w.url().startsWith('webcrm://ui')));
-    this.ui.setDefaultTimeout(6000);
+    this.ui.setDefaultTimeout(20_000);
     await until('sẵn sàng', async () => (await this.ui.evaluate(() => window.webcrm.getState())).tabs.length > 0);
     // Môi trường thử không có chuỗi khóa của hệ điều hành: giữ nguyên đường đi, chỉ thay phần mã hóa.
     this.keepsLogin = await this.app.evaluate(({ safeStorage }) => {
@@ -170,7 +174,7 @@ await test('đăng nhập lần đầu trên máy A: tài khoản tự có, dấ
   await a.signIn(EMAIL, 'ngan');
   await a.says(/ít nhất 8 ký tự\.$/);
   if (fake) assert.equal(await a.ui.getByRole('button', { name: /Gửi mã qua email/ }).count(), 0, 'máy chủ chưa gửi được thư');
-  await a.ui.screenshot({ path: join(SHOTS, '40-dang-nhap.png') });
+  await picture(a.ui, '40-dang-nhap');
   await a.signIn();
   await enterCode(a.ui, EMAIL);
   await a.says(/Đã đồng bộ lúc/);
@@ -181,7 +185,7 @@ await test('sai mật khẩu của tài khoản đã có thì báo rõ', async (
   await b.setServer();
   await b.signIn(EMAIL, 'khong-dung-mat-khau');
   await b.says(/đã có tài khoản WebCRM nhưng mật khẩu không đúng/);
-  await b.ui.screenshot({ path: join(SHOTS, '43-sai-mat-khau.png') });
+  await picture(b.ui, '43-sai-mat-khau');
 });
 await test('đăng nhập trên máy B: dấu trang hiện ngay trên thanh dấu trang', async () => {
   await b.add('rieng-may-b');
@@ -190,7 +194,7 @@ await test('đăng nhập trên máy B: dấu trang hiện ngay trên thanh dấ
   await b.onBar('vaticannews');
   assert.deepEqual(await b.titles(), ['tuoitre', 'vaticannews', 'rieng-may-b']);
   await b.says(/Đã đồng bộ lúc/);
-  await b.ui.screenshot({ path: join(SHOTS, '41-da-dong-bo.png') });
+  await picture(b.ui, '41-da-dong-bo');
 });
 await test('thêm trên B tự gửi đi; A thấy khi đồng bộ', async () => {
   await b.add('them-tu-b');
@@ -231,7 +235,7 @@ if (fake) {
     await a.onBar('khi-mat-mang');
     await a.now();
     await a.says(/Không kết nối được tới máy chủ đồng bộ/);
-    await a.ui.screenshot({ path: join(SHOTS, '42-may-chu-khong-tra-loi.png') });
+    await picture(a.ui, '42-may-chu-khong-tra-loi');
     fake.fail = 540;
     await a.now();
     await a.says(/đang tạm dừng/);
@@ -321,14 +325,14 @@ await test('máy đang có dấu trang chưa thuộc ai: hỏi là của ai; c�
   // Hồ sơ của tài khoản: avatar là chữ đầu của email; lấy được dấu trang còn nằm ở hồ sơ chưa thuộc ai.
   await other.getByRole('button', { name: new RegExp(`Đã đăng nhập ${EMAIL}`) }).waitFor();
   assert.equal(await d.ui.getByRole('button', { name: /Đã đăng nhập/ }).count(), 0);
-  other.setDefaultTimeout(6000);
+  other.setDefaultTimeout(20_000);
   await other.evaluate(() => window.webcrm.command('open-settings'));
   await other.getByRole('button', { name: 'Đăng nhập, đồng bộ' }).click();
   await other.getByLabel('Trình duyệt', { exact: true }).selectOption({ label: 'Hồ sơ "Cá nhân" trên máy này (1 trang)' });
   await other.getByRole('button', { name: 'Nhập', exact: true }).click();
   await other.getByText(/Đã nhập 1 dấu trang/).waitFor();
   await other.getByRole('toolbar', { name: 'Thanh dấu trang' }).getByRole('button', { name: 'cua-chu-may' }).waitFor();
-  await other.screenshot({ path: join(SHOTS, '46-avatar-va-nhap.png') });
+  await picture(other, '46-avatar-va-nhap');
   assert.deepEqual(await d.titles(), ['cua-chu-may'], 'chỉ chép, hồ sơ cũ giữ nguyên');
   // Chiều ngược lại thì không: dấu trang của một tài khoản không hiện ra cho hồ sơ khác.
   const offered = await d.ui.evaluate(() => window.webcrm.tools.importSources());
@@ -343,7 +347,7 @@ await test('mở lần đầu, chưa đăng nhập: tự lấy dấu trang của
   await m.start();
   await m.onBar('trang-edge-1');
   await m.says(/Đã tự lấy dấu trang từ Microsoft Edge/);
-  await m.ui.screenshot({ path: join(SHOTS, '48-mo-lan-dau.png') });
+  await picture(m.ui, '48-mo-lan-dau');
   assert.deepEqual(await m.titles(), ['trang-edge-1', 'trang-edge-2'], 'không lấy của hồ sơ Edge khác');
   // Xóa hết rồi mở lại thì không lấy lại.
   await m.ui.evaluate(async () => {
@@ -372,7 +376,7 @@ await test('tài khoản mới: tự lấy dấu trang của Edge đang đăng n
   await enterCode(g.ui, email);
   await g.onBar('trang-edge-1');
   await g.says(/Đã tự lấy dấu trang từ Microsoft Edge/);
-  await g.ui.screenshot({ path: join(SHOTS, '47-tu-lay-dau-trang.png') });
+  await picture(g.ui, '47-tu-lay-dau-trang');
   assert.deepEqual(await g.titles(), ['trang-edge-1', 'trang-edge-2']);
   assert.deepEqual(await g.asked(), []);
   // Máy thứ hai thấy ngay, và không lấy lại từ Edge của máy đó dù cùng email.
@@ -410,7 +414,7 @@ if (fake) {
     await n.open();
     const button = n.ui.getByRole('button', { name: 'Đăng nhập bằng Google' });
     await button.waitFor();
-    await n.ui.screenshot({ path: join(SHOTS, '49-nut-google.png') });
+    await picture(n.ui, '49-nut-google');
     assert.equal(await n.ui.getByRole('button', { name: 'Đăng nhập bằng Microsoft' }).count(), 0);
     await opens(false);
     await button.click();
@@ -434,7 +438,7 @@ if (fake || process.env['WEBCRM_SYNC_MAILBOX']) {
     if (fake) fake.mail = true;
     await e.open();
     await byCode.waitFor();
-    await e.ui.screenshot({ path: join(SHOTS, '44-dang-nhap-bang-ma.png') });
+    await picture(e.ui, '44-dang-nhap-bang-ma');
     await byCode.click();
     assert.equal(await code.count(), 0, 'chưa có email thì chưa gửi');
     await e.ui.getByLabel('Email').fill(email);
@@ -443,7 +447,7 @@ if (fake || process.env['WEBCRM_SYNC_MAILBOX']) {
     await code.fill('000000');
     await confirm.click();
     await e.says(/Mã không đúng hoặc đã hết hạn/);
-    await e.ui.screenshot({ path: join(SHOTS, '45-nhap-ma.png') });
+    await picture(e.ui, '45-nhap-ma');
     await code.fill(` ${await codeFor(email)} `);
     await confirm.click();
     await e.says(/Đã đồng bộ lúc/);

@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { WebContentsView, type Session, type WebContents } from 'electron';
+import { IDENTIFY_HOST, withOwnName } from '../../../shared/identity';
 import { belongsTo, parseSites, siteOf } from '../../../shared/safety';
 import type { Preferences } from '../../../shared/settings';
 import { extensionsOf, MODERN } from '../extensions/host';
@@ -34,7 +35,7 @@ const isIp = (site: string): boolean => /^[\d.]+$/.test(site);
 const pages = (sites: readonly string[]): string[] => sites.map((s) => (isIp(s) ? `*://${s}/*` : `*://*.${s}/*`));
 
 /** Chạy trong trang của tiện ích kèm sẵn. Chromium nhớ các lựa chọn này nên mỗi lần đều đặt lại từ đầu. */
-const CONFIGURE = `(async ({ rulesets, sites, scripts }) => {
+const CONFIGURE = `(async ({ rulesets, sites, scripts, userAgent }) => {
   const dnr = chrome.declarativeNetRequest;
   const now = await dnr.getEnabledRulesets();
   await dnr.updateEnabledRulesets({ enableRulesetIds: rulesets.filter((r) => !now.includes(r)), disableRulesetIds: now.filter((r) => !rulesets.includes(r)) });
@@ -44,6 +45,10 @@ const CONFIGURE = `(async ({ rulesets, sites, scripts }) => {
   if (sites.length) try {
     await dnr.updateDynamicRules({ addRules: [allow(${ALLOW_FROM + 1}, { topDomains: sites })] });
   } catch {}
+  await dnr.updateDynamicRules({ removeRuleIds: [${ALLOW_FROM + 2}], addRules: [{
+    id: ${ALLOW_FROM + 2}, priority: 100, action: { type: 'modifyHeaders', requestHeaders: [{ header: 'user-agent', operation: 'set', value: userAgent }] },
+    condition: { requestDomains: ['${IDENTIFY_HOST}'], excludedResourceTypes: ['websocket'] }
+  }] });
   await chrome.scripting.unregisterContentScripts();
   if (scripts.length) await chrome.scripting.registerContentScripts(scripts);
 })`;
@@ -81,13 +86,8 @@ export class ExtensionAdBlocker implements AdBlocker {
   }
 
   private async change({ on, allowed, doNotTrack }: Wanted): Promise<void> {
-    const extensions = extensionsOf(this.session);
-    if (!on && !doNotTrack) {
-      if (this.id) extensions.removeExtension(this.id);
-      this.id = null;
-      return;
-    }
-    this.id ??= (await extensions.loadExtension(this.lists.folder(), { allowFileAccess: false })).id;
+    // Vẫn nạp khi đã tắt chặn quảng cáo, vì tiện ích này còn xưng tên WebCRM ở trang đăng nhập Google.
+    this.id ??= (await extensionsOf(this.session).loadExtension(this.lists.folder(), { allowFileAccess: false })).id;
     const { noGeneric = [], noHiding = [] } = this.lists.filters ?? {};
     const common = { runAt: 'document_start', persistAcrossSessions: false };
     const everywhere = { matches: ['http://*/*', 'https://*/*'], ...common };
@@ -98,6 +98,7 @@ export class ExtensionAdBlocker implements AdBlocker {
     await this.inside(`${CONFIGURE}(${JSON.stringify({
       rulesets: [...(on ? ['ads'] : []), ...(doNotTrack ? ['signals'] : [])],
       sites: allowed,
+      userAgent: withOwnName(this.session.getUserAgent()),
       scripts: !on ? [] : [
         { id: 'chung', css: ['hide.css'], ...everywhere, ...except(...noHiding, ...noGeneric) },
         { id: 'rieng', js: ['hide.js'], ...everywhere, ...except(...noHiding) },

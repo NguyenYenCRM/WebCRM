@@ -23,6 +23,13 @@ export const isSource = (value: unknown): value is Source => SOURCES.includes(va
 /** Danh sách mã ngôn ngữ lưu trong một cài đặt, cách nhau bằng dấu phẩy. */
 export const parseLanguages = (text: string): Source[] => [...new Set(text.split(','))].filter(isSource);
 
+/** Trang đăng nhập của các tài khoản lớn: dịch máy sai một câu báo lỗi ở đây dễ làm người dùng hiểu nhầm. */
+const SIGN_IN_HOSTS = new Set([
+  'accounts.google.com', 'login.microsoftonline.com', 'login.live.com', 'login.microsoft.com', 'appleid.apple.com', 'account.apple.com', 'idmsa.apple.com', 'login.yahoo.com'
+]);
+/** Không hỏi dịch và không tự dịch; nút dịch trên thanh địa chỉ vẫn dùng được. */
+export const isSignInPage = (url: string): boolean => URL.canParse(url) && SIGN_IN_HOSTS.has(new URL(url).hostname);
+
 /** Không có bộ dịch thẳng giữa hai thứ tiếng thì đi qua tiếng Anh. */
 export function pairsFor(source: Source, target: Target): string[] {
   if (source === 'en') return [`en-${target}`];

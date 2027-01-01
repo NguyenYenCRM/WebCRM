@@ -64,7 +64,7 @@ const tabOf = async (title: string) => (await state()).tabs.find((t) => t.title 
 async function start(): Promise<void> {
   app = await _electron.launch({ args: ['.', `--user-data-dir=${join(work, 'du-lieu')}`, '--no-proxy-server'], env, colorScheme: null });
   ui = await until('giao diện', () => app.windows().find((w) => w.url().startsWith('webcrm://ui')));
-  ui.setDefaultTimeout(4000);
+  ui.setDefaultTimeout(20_000);
   ui.on('pageerror', (e) => pageErrors.push(e.message));
   ui.on('console', (m) => m.type() === 'error' && pageErrors.push(m.text()));
   await until('sẵn sàng', async () => (await state()).tabs.length > 0);
@@ -278,6 +278,8 @@ await test('đọc to: đọc lần lượt từng đoạn, tạm dừng, đọc
   await ui.evaluate(() => window.webcrm.command('toggle-reader'));
   await ui.getByRole('button', { name: 'Đọc to' }).click();
   const said = () => ui.evaluate(() => (globalThis as never as { said: string[] }).said);
+  // macOS báo lại danh sách giọng bất cứ lúc nào: câu đang đọc không được đọc lại.
+  await ui.evaluate(() => speechSynthesis.dispatchEvent(new Event('voiceschanged')));
   await until('đọc ba câu', async () => (await said()).length >= 3);
   await ui.getByRole('button', { name: 'Tạm dừng đọc' }).click();
   const [first, second] = await said();

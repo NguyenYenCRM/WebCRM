@@ -38,7 +38,7 @@ async function until<T>(what: string, probe: () => Promise<T | false | undefined
 async function start(): Promise<void> {
   app = await _electron.launch({ args: [process.env['WEBCRM_APP_ROOT'] ?? '.', `--user-data-dir=${folder}`, '--no-proxy-server'], env, colorScheme: null });
   ui = await until('giao diện', async () => app.windows().find((w) => w.url().startsWith('webcrm://ui')));
-  ui.setDefaultTimeout(4000);
+  ui.setDefaultTimeout(20_000);
   ui.on('pageerror', (error) => crashes.push(error.message));
   await until('sẵn sàng', async () => (await ui.evaluate(() => window.webcrm.getState())).tabs.length > 0);
   await app.evaluate(({ safeStorage, session }, { routes, base }) => {

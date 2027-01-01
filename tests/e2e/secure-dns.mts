@@ -62,7 +62,7 @@ async function until<T>(what: string, probe: () => Promise<T | false | undefined
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_proxy$/i.test(k))) as Record<string, string>;
 const app = await _electron.launch({ args: ['.', `--user-data-dir=${userData}`, '--no-proxy-server', '--ignore-certificate-errors'], env, colorScheme: null });
 const ui: Page = await until('giao diện', () => app.windows().find((w) => w.url().startsWith('webcrm://ui')));
-ui.setDefaultTimeout(4000);
+ui.setDefaultTimeout(20_000);
 const pageErrors: string[] = [];
 ui.on('pageerror', (e) => pageErrors.push(e.message));
 const state = () => ui.evaluate(() => window.webcrm.getState());

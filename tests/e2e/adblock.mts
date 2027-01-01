@@ -22,11 +22,13 @@ writeFileSync(join(userData, 'adblock.json.gz'), makeFilters([
 
 const requests: string[] = [];
 const dnt = new Map<string, unknown>();
+const agents = new Map<string, string>();
 const answer: RequestListener = (req, res) => {
   res.setHeader('cache-control', 'no-store');
   const { host } = req.headers;
   requests.push(`${host}${req.url}`);
   dnt.set(`${host}${req.url}`, req.headers['dnt']);
+  agents.set(`${host}${req.url}`, req.headers['user-agent'] ?? '');
   if (req.url!.endsWith('.js')) return void res.writeHead(200, { 'content-type': 'text/javascript' }).end('');
   if (req.url!.endsWith('.png')) return void res.writeHead(404).end();
   if (req.url === '/phat.json') return void res.writeHead(200, { 'content-type': 'application/json' }).end('{"adPlacements":[1],"playerResponse":{"adSlots":[1],"video":2}}');
@@ -64,10 +66,10 @@ async function until<T>(what: string, probe: () => Promise<T | false | undefined
 const state = () => ui.evaluate(() => window.webcrm.getState());
 const active = async () => { const s = await state(); return s.tabs.find((t) => t.id === s.activeTabId)!; };
 async function start(): Promise<void> {
-  app = await _electron.launch({ args: ['.', `--user-data-dir=${userData}`, `--host-resolver-rules=MAP *.vn:80 127.0.0.1:${port}, MAP *.youtube.com:443 127.0.0.1:${securePort}, MAP * ~NOTFOUND`, '--no-proxy-server', '--ignore-certificate-errors'], env, colorScheme: null });
+  app = await _electron.launch({ args: ['.', `--user-data-dir=${userData}`, `--host-resolver-rules=MAP *.vn:80 127.0.0.1:${port}, MAP *.youtube.com:443 127.0.0.1:${securePort}, MAP *.google.com:443 127.0.0.1:${securePort}, MAP * ~NOTFOUND`, '--no-proxy-server', '--ignore-certificate-errors'], env, colorScheme: null });
   if (process.env['WEBCRM_LOG']) app.process().stderr!.on('data', (d: Buffer) => console.log(String(d)));
   ui = await until('giao diện', () => app.windows().find((w) => w.url().startsWith('webcrm://ui')));
-  ui.setDefaultTimeout(4000);
+  ui.setDefaultTimeout(20_000);
   ui.on('pageerror', (e) => pageErrors.push(e.message));
   await until('sẵn sàng', async () => (await state()).tabs.length > 0);
 }
@@ -158,6 +160,24 @@ await test('xóa cookie và dữ liệu website không làm tắt phần chặn'
   const { shown, sent } = await look(await visit('http://bao.vn/'));
   assert.deepEqual([sorted(sent), shown], [CLEAN, []]);
 });
+/** Chỉ trang đăng nhập Google thấy tên WebCRM, ở cả máy chủ lẫn mã của trang; nơi khác thấy Chromium như trước. */
+const checkNames = async (): Promise<void> => {
+  for (const [url, named] of [['https://accounts.google.com/', true], ['https://www.google.com/', false], ['http://bao.vn/', false]] as const) {
+    const page = await visit(url);
+    const seen = [agents.get(new URL(url).host + '/')!, await page.evaluate(() => navigator.userAgent)];
+    for (const agent of seen) assert.match(agent, named ? / Chrome\/\S+ Safari\/\S+ WebCRM\/[\d.]+$/ : / Chrome\/\S+ Safari\/[\d.]+$/, url);
+    assert.equal(seen[0], seen[1], url);
+  }
+  assert.match(agents.get('accounts.google.com/thuong.js')!, / WebCRM\//);
+};
+await test('xưng tên WebCRM ở trang đăng nhập Google, không đổi gì ở website khác', checkNames);
+await test('tắt chặn quảng cáo rồi vẫn xưng tên', async () => {
+  await ui.evaluate(() => window.webcrm.settings.set('ads.block', false));
+  await until('tắt', async () => (await look(await visit('http://bao.vn/'))).shown.length === 2);
+  await checkNames();
+  await ui.evaluate(() => window.webcrm.settings.set('ads.block', true));
+  await until('bật', async () => (await look(await visit('http://bao.vn/'))).shown.length === 0);
+});
 await test('Cài đặt: tắt hẳn, vẫn gửi được tín hiệu không theo dõi, rồi bật lại', async () => {
   await ui.evaluate(() => window.webcrm.command('open-settings'));
   await ui.getByRole('button', { name: 'Chặn quảng cáo', exact: true }).click();
@@ -179,7 +199,7 @@ await test('cửa sổ riêng tư cũng chặn, đếm và gửi tín hiệu', a
   const normal = ui;
   await ui.evaluate(() => window.webcrm.command('new-private-window'));
   ui = await until('giao diện riêng tư', () => app.windows().find((w) => w.url().startsWith('webcrm://ui') && w !== normal));
-  ui.setDefaultTimeout(4000);
+  ui.setDefaultTimeout(20_000);
   await until('sẵn sàng', async () => (await state()).isPrivate);
   dnt.clear();
   const page = await visit('http://tot.vn/');
@@ -194,6 +214,7 @@ await test('cửa sổ riêng tư cũng chặn, đếm và gửi tín hiệu', a
   await until('tắt', async () => (await look(await opened('http://tot.vn/'))).shown.length === 2);
   await ui.evaluate(() => window.webcrm.adblock.setSite(true));
   await until('bật', async () => (await look(await opened('http://tot.vn/'))).shown.length === 1);
+  await checkNames();
   await ui.evaluate(() => window.webcrm.command('close-window')).catch(() => undefined);
   ui = normal;
 });

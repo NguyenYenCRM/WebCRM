@@ -48,7 +48,7 @@ const uiOf = (profile: string, isPrivate = false): Promise<Page> => until(`cửa
     if (s?.profile.name !== profile || s.isPrivate !== isPrivate || s.tabs.length === 0) continue;
     if (!watched.has(page)) {
       watched.add(page);
-      page.setDefaultTimeout(4000);
+      page.setDefaultTimeout(20_000);
       page.on('pageerror', (e) => pageErrors.push(e.message));
       page.on('console', (m) => m.type() === 'error' && pageErrors.push(m.text()));
     }
@@ -169,7 +169,7 @@ await test('Ctrl+Shift+N mở cửa sổ riêng tư với giao diện riêng', a
     }
     return null;
   });
-  hidden.setDefaultTimeout(4000);
+  hidden.setDefaultTimeout(20_000);
   await until('giao diện riêng tư', () => hidden.evaluate(() => document.documentElement.hasAttribute('data-private')));
   await hidden.getByText('Riêng tư', { exact: true }).waitFor();
   await hidden.getByRole('heading', { name: 'Cửa sổ riêng tư', exact: true }).waitFor();

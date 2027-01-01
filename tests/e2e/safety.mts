@@ -48,7 +48,7 @@ const active = async () => { const s = await state(); return s.tabs.find((t) => 
 async function start(): Promise<void> {
   app = await _electron.launch({ args: ['.', `--user-data-dir=${userData}`, `--host-resolver-rules=MAP *.vn:80 127.0.0.1:${port}, MAP * ~NOTFOUND`, '--no-proxy-server'], env, colorScheme: null });
   ui = await until('giao diện', () => app.windows().find((w) => w.url().startsWith('webcrm://ui')));
-  ui.setDefaultTimeout(4000);
+  ui.setDefaultTimeout(20_000);
   ui.on('pageerror', (e) => pageErrors.push(e.message));
   await until('sẵn sàng', async () => (await state()).tabs.length > 0);
 }

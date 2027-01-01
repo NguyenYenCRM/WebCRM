@@ -149,6 +149,8 @@ await test('hộp thoại của trang', async () => {
   await touch(await site('/a'), 'button');
   await until('Xin chào', () => screen().includes('Xin chào'));
   await tapText('OK');
+  // Hộp thoại còn đang mờ dần thì vẫn nhận mất cú chạm kế tiếp.
+  await until('hộp thoại đóng', () => !screen().includes('Xin chào'));
 });
 await test('nhấn giữ liên kết để mở tab mới', async () => {
   const before = await tabCount();
