@@ -113,7 +113,6 @@ const api: WebCrmApi = {
   sync: {
     state: () => ipcRenderer.invoke(SYNC.state),
     signIn: (email, password) => ipcRenderer.invoke(SYNC.signIn, email, password),
-    signUp: (email, password) => ipcRenderer.invoke(SYNC.signUp, email, password),
     mailReady: () => ipcRenderer.invoke(SYNC.mailReady),
     sendCode: (email) => ipcRenderer.invoke(SYNC.sendCode, email),
     signInWithCode: (email, code) => ipcRenderer.invoke(SYNC.signInWithCode, email, code),

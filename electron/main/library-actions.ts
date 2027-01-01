@@ -4,7 +4,9 @@ import { app, dialog, type BaseWindow, type Session } from 'electron';
 import type { HistoryRange } from '../../shared/library';
 import type { DataKind } from '../../shared/privacy';
 import type { ImportResult } from '../database/bookmark-html';
+import type { BrowserWindowController } from './browser-window';
 import type { ProfileContext } from './data-port';
+import { findBrowsers, importFromBrowser } from './tools/import-browsers';
 
 const MAX_IMPORT_BYTES = 50_000_000;
 const HTML_FILTER = [{ name: 'Dấu trang HTML', extensions: ['html', 'htm'] }];
@@ -33,6 +35,26 @@ export async function askOwner(window: BaseWindow, email: string, count: number)
     buttons: ['Của tôi, gộp vào tài khoản', 'Của người khác, mở hồ sơ riêng', 'Hủy'], defaultId: 2, cancelId: 2, noLink: true
   });
   return response === 0 ? 'mine' : response === 1 ? 'other' : null;
+}
+
+/** Tài khoản mới còn trống và không trình duyệt nào trên máy đăng nhập đúng email này: hỏi, không tự lấy, vì có thể là của người khác. */
+export async function offerBookmarks(controller: BrowserWindowController | undefined, email: string): Promise<void> {
+  const sources = findBrowsers().slice(0, 4);
+  if (!controller || !sources.length) return;
+  const { response } = await dialog.showMessageBox(controller.window, {
+    type: 'question', message: 'Lấy dấu trang từ trình duyệt đang có trên máy?',
+    detail: `Các trang được chép vào tài khoản ${email}, máy khác đăng nhập cũng thấy. Chỉ chọn trình duyệt của chính bạn.`,
+    buttons: [...sources.map(({ label, emails }) => (emails[0] ? `${label}, ${emails[0]}` : label)), 'Không lấy'],
+    defaultId: sources.length, cancelId: sources.length, noLink: true
+  });
+  const source = sources[response];
+  if (!source) return;
+  try {
+    controller.notify(importSummary(importFromBrowser(controller.profile.store, source.id)));
+    controller.libraryChanged('bookmarks');
+  } catch (error) {
+    controller.notify(error instanceof Error ? error.message : 'Không lấy được dấu trang.');
+  }
 }
 
 export async function importBookmarks(window: BaseWindow, { store }: ProfileContext): Promise<string | null> {

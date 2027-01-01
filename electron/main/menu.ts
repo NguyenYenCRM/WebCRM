@@ -84,14 +84,14 @@ export function popupMainMenu(controller: BrowserWindowController): void {
   ]);
 }
 
-export function popupProfileMenu(controller: BrowserWindowController): void {
+export function popupProfileMenu(controller: BrowserWindowController, email: string | null): void {
   const { profile, profiles } = controller;
   popup(controller, [
     ...profiles.list().map(({ id, name }): MenuItemConstructorOptions => ({
       label: menuText(name), type: 'radio', checked: !profile.isPrivate && id === profile.id, click: () => controller.openProfile(id)
     })),
     SEPARATOR,
-    { label: 'Đăng nhập và đồng bộ…', click: () => controller.sendUiEvent('open-sync') },
+    { label: email ? menuText(`Tài khoản: ${email}`) : 'Đăng nhập và đồng bộ…', click: () => controller.sendUiEvent('open-sync') },
     { label: 'Quản lý hồ sơ…', click: () => controller.sendUiEvent('open-profiles') },
     { label: 'Cửa sổ riêng tư mới', ...hint('CmdOrCtrl+Shift+N'), click: () => controller.command('new-private-window') }
   ]);

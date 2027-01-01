@@ -9,6 +9,7 @@ import type { Handle } from './library';
 import { asBoolean, asInteger, asOneOf, asRecord, asString } from './validate';
 
 const ID = 64;
+const PROFILE = 'profile:';
 
 function asAnswer(value: unknown): RequestAnswer {
   if (value === null) return null;
@@ -35,9 +36,14 @@ export function registerToolsIpc(handle: Handle): void {
   handle(C.people, (c) => listPeople(c.profile.store));
   handle(C.savePeople, (c, people) => savePeople(c.profile.store, people));
 
-  handle(C.importSources, () => findBrowsers().map(({ id, label }) => ({ id, label })));
+  handle(C.importSources, (c) => [
+    ...c.profiles.unowned(c.profile.id).map(({ id, name, count }) => ({ id: PROFILE + id, label: `Hồ sơ "${name}" trên máy này (${count} trang)` })),
+    ...findBrowsers().map(({ id, label }) => ({ id, label }))
+  ]);
   handle(C.importFrom, (c, id) => {
-    const result = importFromBrowser(c.profile.store, asString(id, 200));
+    const source = asString(id, 200);
+    const from = c.profiles.unowned(c.profile.id).find((p) => PROFILE + p.id === source);
+    const result = from ? c.profile.store.importBookmarks(c.profiles.get(from.id).store.exportBookmarks()) : importFromBrowser(c.profile.store, source);
     c.libraryChanged('bookmarks');
     return importSummary(result);
   });

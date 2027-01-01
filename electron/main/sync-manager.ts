@@ -37,16 +37,24 @@ export interface Newcomer {
 /** Chọn hồ sơ cho một tài khoản chưa gắn với hồ sơ đang mở; null là hủy đăng nhập. */
 export type ChoosePlace = (newcomer: Newcomer) => Promise<ProfileSync | null>;
 
+/** Việc làm khi một tài khoản chưa từng có dấu trang nào được đăng nhập. */
+export interface NewAccount {
+  /** Tự lấy dấu trang có sẵn của đúng email này; trả về tên những nơi đã lấy. */
+  fill(store: ProfileStore, email: string): string[];
+  /** Không có nơi nào chắc chắn là của email này: hỏi người dùng. Chỉ gọi ngay sau khi họ đăng nhập. */
+  ask(profileId: string, email: string): void;
+}
+
 /** Mỗi hồ sơ đăng nhập và đồng bộ riêng. Phiên riêng tư không bao giờ có ở đây. */
 export class SyncManager {
   private readonly builtin = builtinServer();
   private readonly profiles = new Map<string, ProfileSync>();
   private readonly timer = setInterval(() => this.profiles.forEach((p) => void p.run()), EVERY_MS).unref();
 
-  constructor(private readonly onChanged: (topic: LibraryTopic) => void) {}
+  constructor(private readonly onChanged: (topic: LibraryTopic) => void, private readonly newAccount: NewAccount) {}
 
   open(profile: ProfileContext): void {
-    const sync = new ProfileSync(profile.store, this.builtin, this.onChanged);
+    const sync = new ProfileSync(profile.id, profile.store, this.builtin, this.onChanged, this.newAccount);
     this.profiles.set(profile.id, sync);
     void sync.run();
   }
@@ -89,7 +97,13 @@ export class ProfileSync {
   private again = false;
   private disposed = false;
 
-  constructor(private readonly store: ProfileStore, private readonly builtin: ServerConfig | null, private readonly onChanged: (topic: LibraryTopic) => void) {
+  /** Kết quả tìm dấu trang cho tài khoản mới; null là chưa tìm trong lần chạy này. */
+  private filled: string[] | null = null;
+
+  constructor(
+    private readonly profileId: string, private readonly store: ProfileStore, private readonly builtin: ServerConfig | null,
+    private readonly onChanged: (topic: LibraryTopic) => void, private readonly newAccount: NewAccount
+  ) {
     this.server = builtin ?? this.savedServer();
     const saved = this.server ? this.savedSession(this.server) : null;
     if (!saved) return;
@@ -100,18 +114,15 @@ export class ProfileSync {
   state(): SyncState {
     return {
       server: this.server && { url: this.server.url, builtin: this.builtin !== null },
-      email: this.auth?.email ?? null, status: this.status, lastSyncedAt: this.lastSyncedAt, error: this.error
+      email: this.auth?.email ?? null, status: this.status, lastSyncedAt: this.lastSyncedAt, error: this.error,
+      filledFrom: this.filled ?? []
     };
   }
 
-  async signIn(email: string, password: string, choose: ChoosePlace): Promise<SignInResult> {
+  /** Email chưa có tài khoản thì tài khoản được tạo luôn. `confirm`: máy chủ đã gửi mã xác nhận tới email. */
+  async signIn(email: string, password: string, choose: ChoosePlace): Promise<SignInResult | 'confirm'> {
     const client = this.client();
-    return this.begin(client, await client.signIn(email, password), choose);
-  }
-
-  async signUp(email: string, password: string, choose: ChoosePlace): Promise<SignInResult | 'confirm'> {
-    const client = this.client();
-    const auth = await client.signUp(email, password);
+    const auth = await client.signInOrUp(email, password);
     return auth ? this.begin(client, auth, choose) : 'confirm';
   }
 
@@ -197,11 +208,21 @@ export class ProfileSync {
         return (await this.validSession(client)).accessToken;
       });
       const { sync } = this.store;
+      const unused = sync.cursor() === 0;
+      let arrived = 0;
       await syncOnce({
         cursor: () => { stillMine(); return sync.cursor(); },
-        merge: (rows, cursor) => { stillMine(); return sync.merge(rows, cursor); },
+        merge: (rows, cursor) => { stillMine(); arrived += rows.length; return sync.merge(rows, cursor); },
         pushed: (items, seq) => { stillMine(); sync.pushed(items, seq); }
       }, server, () => this.onChanged('bookmarks'));
+      // Cả người đã đăng nhập từ bản cũ mà thanh dấu trang vẫn trống.
+      if (this.filled === null && ((unused && arrived === 0) || this.store.bookmarks.count() === 0)) {
+        this.filled = this.newAccount.fill(this.store, owner!.email);
+        if (this.filled.length) {
+          this.onChanged('bookmarks');
+          this.again = true; // Gửi những trang vừa lấy lên tài khoản.
+        }
+      }
       this.lastSyncedAt = Date.now();
       this.update({ status: 'synced', error: null });
     } catch (error) {
@@ -242,7 +263,10 @@ export class ProfileSync {
     this.store.sync.link(account);
     this.keep(auth);
     this.lastSyncedAt = null;
+    this.filled = null;
     await this.run();
+    // Đã tìm mà không thấy nơi nào của đúng email này, và chưa có trang nào.
+    if (this.filled && this.store.bookmarks.count() === 0) this.newAccount.ask(this.profileId, auth.email);
   }
 
   /** Mã làm mới chỉ dùng được một lần, nên mọi nơi cần nó phải chờ chung một yêu cầu. */

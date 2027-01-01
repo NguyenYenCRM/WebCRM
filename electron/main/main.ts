@@ -8,6 +8,8 @@ import { MEDIA_MIME } from './media/media-download';
 import { MediaService } from './media/media-service';
 import { installApplicationMenu } from './menu';
 import { PermissionManager } from './permission-manager';
+import { autoFill, importForEmail } from './tools/import-browsers';
+import { offerBookmarks } from './library-actions';
 import { ProfileManager } from './profile-manager';
 import { SafetyGuard } from './safety/safety-guard';
 import { registerScheme } from './protocol';
@@ -116,6 +118,9 @@ async function start(): Promise<void> {
   const sync = new SyncManager((topic) => {
     windows.libraryChanged(topic);
     if (topic === 'bookmarks') icons.schedule();
+  }, {
+    fill: importForEmail,
+    ask: (id, email) => void offerBookmarks(windows.of(profiles.get(id)).at(-1), email)
   });
   const updater = new Updater({
     onChanged: () => windows.pushAll(),
@@ -140,7 +145,10 @@ async function start(): Promise<void> {
   installApplicationMenu((action) => windows.runShortcut(action));
   // Đợi tiện ích nạp xong để chúng kịp chặn quảng cáo ở các tab được mở lại, nhưng không để một tiện ích lỗi giữ cửa sổ quá lâu.
   await Promise.race([profiles.last().extensions?.ready, new Promise((done) => setTimeout(done, 4000))]);
-  windows.openProfile(profiles.last());
+  const opening = profiles.last();
+  const filledFrom = autoFill(opening.store, profiles.list().length);
+  windows.openProfile(opening);
+  if (filledFrom.length) windows.of(opening).at(-1)?.notify(`Đã tự lấy dấu trang từ ${filledFrom.join(', ')}.`);
   openExternal = (url) => windows.openExternal(url);
   if (waitingUrl) openExternal(waitingUrl);
   updater.start();
