@@ -14,9 +14,18 @@ export interface TabState {
   faviconUrl: string | null;
   pinned: boolean;
   muted: boolean;
+  /** Mã nhóm trong `groups` của cửa sổ. */
+  group?: string;
   /** Lịch sử Back/Forward, dùng cho webContents.navigationHistory.restore(). */
   entries: NavEntry[];
   activeEntry: number;
+}
+
+export interface SavedGroup {
+  id: string;
+  name: string;
+  color: string;
+  collapsed: boolean;
 }
 
 export type TabInput = Pick<TabState, 'url'> & Partial<TabState>;
@@ -26,6 +35,8 @@ export interface WindowState {
   maximized: boolean;
   activeTab: number;
   tabs: TabState[];
+  /** Không có ở phiên do bản cũ lưu. */
+  groups?: SavedGroup[];
 }
 
 export interface WindowInput {
@@ -33,6 +44,7 @@ export interface WindowInput {
   maximized?: boolean;
   activeTab?: number;
   tabs: TabInput[];
+  groups?: readonly SavedGroup[];
 }
 
 export interface SavedSession {
@@ -83,6 +95,7 @@ export function normalizeTab(input: TabInput): TabState {
     faviconUrl: check.favicon(input.faviconUrl),
     pinned: input.pinned === true,
     muted: input.muted === true,
+    ...(typeof input.group === 'string' ? { group: input.group } : {}),
     entries,
     activeEntry: active,
   };
@@ -110,6 +123,7 @@ function normalizeWindow(input: WindowInput): WindowState {
     maximized: input.maximized === true,
     activeTab,
     tabs,
+    ...(input.groups?.length ? { groups: input.groups.map(({ id, name, color, collapsed }) => ({ id, name, color, collapsed })) } : {}),
   };
 }
 

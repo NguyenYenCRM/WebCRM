@@ -28,6 +28,9 @@
 
 - **Phiên riêng tư là một `ProfileContext` khác**, dùng partition ngẫu nhiên không có `persist:` và kho nằm trong bộ nhớ. Dấu trang và cài đặt vẫn của hồ sơ. Mọi cửa sổ riêng tư của một hồ sơ dùng chung phiên này; cửa sổ cuối đóng thì phiên bị hủy.
 - **Quyền gắn với website ở thanh địa chỉ.** Câu hỏi hiện trong khung trình duyệt, không nằm trên trang, và biến mất khi trang rời đi.
+- **Chế độ đọc do giao diện vẽ từ chữ thuần.** Readability chạy trong thế giới tách biệt của trang, main kiểm tra lại và chỉ giữ chữ, địa chỉ http(s); không có HTML nào của website vào giao diện. Ảnh do main tải qua session của hồ sơ.
+- **Tab ngủ là tab khôi phục chưa tải.** `TabManager.sleep` thay webContents bằng một tab mới cùng mã, cùng chỗ, vì Electron chỉ cho khôi phục lịch sử trên webContents chưa mở trang nào.
+- **Thông tin điền sẵn chỉ vào trang khi người dùng chọn ở menu chuột phải**, và không bao giờ vào ô ẩn.
 - **Phiên tab được lưu theo từng hồ sơ.** Khi mở lại, ứng dụng vào hồ sơ dùng sau cùng.
 
 ## Chỗ gắn dữ liệu

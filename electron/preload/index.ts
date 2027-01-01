@@ -10,6 +10,7 @@ import { PRIVACY_CHANNELS as PRIV } from '../../shared/privacy';
 import { SETTINGS_CHANNELS as SET } from '../../shared/settings-api';
 import { SYNC_CHANNELS as SYNC } from '../../shared/sync/api';
 import { TRANSLATE_CHANNELS as TRANSLATE } from '../../shared/translate';
+import { TOOLS_CHANNELS as TOOL } from '../../shared/tools';
 import { UPDATE_CHANNELS as UPD } from '../../shared/update-api';
 import type { Platform, WindowState } from '../../shared/types';
 
@@ -173,6 +174,27 @@ const api: WebCrmApi = {
     fill: (id) => ipcRenderer.invoke(PASS.fill, id),
     fillGenerated: () => ipcRenderer.invoke(PASS.fillGenerated),
     closePicker: () => ipcRenderer.invoke(PASS.closePicker)
+  },
+  groups: {
+    update: (id, name, color) => ipcRenderer.invoke(TOOL.groupUpdate, id, name, color),
+    toggle: (id) => ipcRenderer.invoke(TOOL.groupToggle, id),
+    showMenu: (id) => ipcRenderer.invoke(TOOL.groupMenu, id)
+  },
+  tools: {
+    closedTabs: () => ipcRenderer.invoke(TOOL.closedTabs),
+    reopenTab: (id) => ipcRenderer.invoke(TOOL.reopenTab, id),
+    reader: () => ipcRenderer.invoke(TOOL.reader),
+    readerImage: (block) => ipcRenderer.invoke(TOOL.readerImage, block),
+    answer: (requestId, answer) => ipcRenderer.invoke(TOOL.answer, requestId, answer),
+    people: () => ipcRenderer.invoke(TOOL.people),
+    savePeople: (people) => ipcRenderer.invoke(TOOL.savePeople, people),
+    importSources: () => ipcRenderer.invoke(TOOL.importSources),
+    importFrom: (id) => ipcRenderer.invoke(TOOL.importFrom, id),
+    isDefaultBrowser: () => ipcRenderer.invoke(TOOL.isDefault),
+    makeDefaultBrowser: () => ipcRenderer.invoke(TOOL.makeDefault),
+    acceleration: () => ipcRenderer.invoke(TOOL.acceleration),
+    setAcceleration: (on) => ipcRenderer.invoke(TOOL.setAcceleration, on),
+    resetSettings: () => ipcRenderer.invoke(TOOL.reset)
   },
   onLibraryChanged: (listener) => subscribe<LibraryTopic>(LIB.changed, listener),
   onState: (listener) => subscribe<WindowState>(CHANNELS.stateChanged, listener),

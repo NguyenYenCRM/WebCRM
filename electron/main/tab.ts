@@ -9,6 +9,7 @@ import { nextZoom } from './page-tools';
 import { fetchIcon } from './site-icon';
 import { isPdfContent, isPdfViewer, showsPdf, zoomPdf } from './pdf-viewer';
 import { decisionFor, webOrigin } from './permission-manager';
+import { readPage, type ReaderPage } from './tools/reader';
 import { allEntries, restoreEntries } from './tab-history';
 
 const USER_ACTIVATION_MS = 5000;
@@ -72,9 +73,16 @@ function originOf(url: string): string {
 
 /** Một tab sở hữu đúng một WebContentsView và chịu trách nhiệm giải phóng nó. */
 export class Tab {
-  readonly id = randomUUID();
+  readonly id: string;
   readonly view: WebContentsView;
   pinned = false;
+  group: string | null = null;
+  /** Lần cuối tab còn được nhìn thấy. */
+  seenAt = Date.now();
+  /** Đã gõ vào trang này (có thể còn chữ chưa gửi) hoặc đang chia sẻ màn hình, nên tab không được cho ngủ. */
+  keepAwake = false;
+  /** Bài đang hiện ở chế độ đọc; trang gốc vẫn còn nguyên bên dưới. */
+  reader: ReaderPage | null = null;
 
   private favicon: string | null = null;
   /** Chromium không báo lại favicon khi Back/Forward, nên phải nhớ theo website. */
@@ -95,7 +103,8 @@ export class Tab {
   private closeTimer: NodeJS.Timeout | null = null;
   private faviconRequest = 0;
 
-  constructor(private host: TabHost, private adopted?: WebContents) {
+  constructor(private host: TabHost, private adopted?: WebContents, id: string = randomUUID()) {
+    this.id = id;
     this.view = new WebContentsView({
       ...(adopted ? { webContents: adopted } : {}),
       webPreferences: tabWebPreferences(host.session)
@@ -158,6 +167,9 @@ export class Tab {
       canGoBack: this.isBlocked || (this.sleeping ? this.sleeping.index > 0 : wc.navigationHistory.canGoBack()),
       canGoForward: wc.navigationHistory.canGoForward(),
       pinned: this.pinned,
+      group: this.group,
+      asleep: this.asleep,
+      reader: this.reader !== null,
       audible: wc.isCurrentlyAudible(),
       muted: wc.isAudioMuted(),
       error: this.error,
@@ -176,9 +188,30 @@ export class Tab {
     if (!category) return false;
     this.host.onPageLeft(this.contents);
     this.finding = null;
+    this.closeReader();
     this.error = { code: 0, description: '', url, kind: 'blocked', category };
     this.host.onTabChanged(this);
     return true;
+  }
+
+  get asleep(): boolean {
+    return this.sleeping !== null;
+  }
+
+  async toggleReader(): Promise<void> {
+    if (this.reader) this.reader = null;
+    else {
+      const url = this.contents.getURL();
+      const page = await readPage(this.contents);
+      if (this.destroyed || this.contents.getURL() !== url) return;
+      if (!page) return this.host.notify('Trang này không có bài viết nào để đọc.');
+      this.reader = page;
+    }
+    this.host.onTabChanged(this);
+  }
+
+  private closeReader(): void {
+    this.reader = null;
   }
 
   get isBlocked(): boolean {
@@ -216,7 +249,8 @@ export class Tab {
   }
 
   /** Giữ chỗ cho tab khôi phục mà chưa tải trang, để mở lại nhiều tab không tốn bộ nhớ. */
-  restoreAsleep(entries: NavigationEntry[], index: number, title: string): void {
+  restoreAsleep(entries: NavigationEntry[], index: number, title: string, icon: string | null = null): void {
+    this.favicon = icon;
     if (entries[index]) this.sleeping = { entries, index, title };
     else this.loadNewTab();
   }
@@ -371,10 +405,12 @@ export class Tab {
       this.host.onPageLeft(wc);
       this.error = null;
       this.finding = null;
+      this.closeReader();
       changed();
     });
     wc.on('did-navigate', (_e, url) => {
       this.committedUrl = url;
+      this.keepAwake = false;
       this.favicon = this.siteIcons.get(originOf(url)) ?? null;
       this.faviconRequest++;
       this.upgradedUrl = null;
@@ -382,7 +418,8 @@ export class Tab {
       changed();
       this.host.onVisited();
     });
-    wc.on('did-navigate-in-page', () => {
+    wc.on('did-navigate-in-page', (_e, _url, isMainFrame) => {
+      if (isMainFrame) this.closeReader();
       changed();
       this.host.onVisited();
     });
@@ -423,6 +460,7 @@ export class Tab {
     });
 
     wc.on('input-event', (_e, input) => {
+      if (input.type === 'char') this.keepAwake = true;
       if (input.type === 'mouseDown' || input.type === 'mouseUp' || input.type === 'rawKeyDown' || input.type === 'touchEnd') {
         this.lastGestureAt = Date.now();
       }

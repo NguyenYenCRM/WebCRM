@@ -7,6 +7,9 @@ import type { BrowserWindowController } from './browser-window';
 import { isWebUrl } from './navigation-manager';
 import type { ShortcutAction } from './shortcuts';
 import type { Tab } from './tab';
+import { PERSON_FIELDS, PERSON_LABELS } from '../../shared/tools';
+import { fillPage, listPeople } from './tools/autofill';
+import { maySleep } from './tools/tab-sleeper';
 
 const SEPARATOR: MenuItemConstructorOptions = { type: 'separator' };
 
@@ -33,6 +36,8 @@ export function popupMainMenu(controller: BrowserWindowController): void {
     },
     { label: 'Mở file PDF…', ...hint('CmdOrCtrl+O'), click: () => controller.command('open-pdf') },
     SEPARATOR,
+    { label: 'Tìm tab…', ...hint('CmdOrCtrl+Shift+A'), click: () => controller.sendUiEvent('search-tabs') },
+    { label: 'Chia đôi màn hình', type: 'checkbox', checked: controller.isSplit, click: () => controller.command('toggle-split') },
     { label: 'Đóng tất cả tab', click: () => controller.tabs.closeAll() },
     SEPARATOR,
     { label: 'Lưu trang này vào dấu trang', ...hint('CmdOrCtrl+D'), click: () => controller.sendUiEvent('edit-bookmark') },
@@ -59,6 +64,13 @@ export function popupMainMenu(controller: BrowserWindowController): void {
     ] },
     { label: 'Tìm trong trang…', ...hint('CmdOrCtrl+F'), enabled: site, click: () => controller.sendUiEvent('open-find') },
     { label: controller.translationLabel ?? 'Dịch trang này', enabled: controller.translationLabel !== null, click: () => controller.toggleTranslation() },
+    { label: 'Chế độ đọc', type: 'checkbox', checked: Boolean(controller.tabs.activeTab?.reader), ...hint(mac ? 'Cmd+Alt+R' : 'F9'), enabled: site, click: () => controller.command('toggle-reader') },
+    { label: 'Chụp ảnh trang', enabled: site && !controller.tabs.activeTab?.reader, submenu: [
+      { label: 'Phần đang xem…', ...hint('CmdOrCtrl+Shift+S'), click: () => controller.command('screenshot-visible') },
+      { label: 'Cả trang…', click: () => controller.command('screenshot-whole') },
+      { label: 'Sao chép phần đang xem', click: () => controller.command('screenshot-copy') }
+    ] },
+    { label: 'Đưa video ra cửa sổ nổi', enabled: site, click: () => controller.command('toggle-pip') },
     { label: 'In…', ...hint('CmdOrCtrl+P'), enabled: site, click: () => controller.command('print') },
     { label: 'Lưu thành PDF…', enabled: site, click: () => controller.command('save-pdf') },
     { label: 'Toàn màn hình', type: 'checkbox', checked: controller.window.isFullScreen(), ...hint(mac ? 'Ctrl+Cmd+F' : 'F11'), click: () => controller.command('toggle-fullscreen') },
@@ -86,13 +98,45 @@ export function popupProfileMenu(controller: BrowserWindowController): void {
   ]);
 }
 
+const editGroup = (controller: BrowserWindowController, id: string | null): void => {
+  if (id) controller.sendUiEvent(`edit-group:${id}`);
+};
+
+export function popupGroupMenu(controller: BrowserWindowController, id: string): void {
+  const { tabs } = controller;
+  const group = tabs.groups.find((g) => g.id === id);
+  if (!group) return;
+  popup(controller, [
+    { label: 'Đổi tên và màu…', click: () => editGroup(controller, id) },
+    { label: group.collapsed ? 'Mở rộng nhóm' : 'Thu gọn nhóm', click: () => tabs.toggleGroup(id) },
+    { label: 'Tab mới trong nhóm', click: () => tabs.create({ group: id }) },
+    SEPARATOR,
+    { label: 'Bỏ nhóm, giữ các tab', click: () => tabs.ungroup(id) },
+    { label: 'Đóng cả nhóm', click: () => tabs.closeGroup(id) }
+  ]);
+}
+
 export function popupTabMenu(controller: BrowserWindowController, tab: Tab): void {
   const { tabs } = controller;
+  const others = tabs.groups.filter((g) => g.id !== tab.group);
   popup(controller, [
     { label: 'Tải lại', click: () => tab.reload() },
     { label: 'Nhân bản tab', click: () => tabs.duplicate(tab) },
     { label: tab.pinned ? 'Bỏ ghim tab' : 'Ghim tab', click: () => tabs.setPinned(tab, !tab.pinned) },
     { label: tab.contents.isAudioMuted() ? 'Bật tiếng tab' : 'Tắt tiếng tab', click: () => tab.toggleMute() },
+    { label: 'Cho tab ngủ', enabled: maySleep(controller, tab), click: () => tabs.sleep(tab) },
+    SEPARATOR,
+    others.length
+      ? { label: 'Thêm vào nhóm', submenu: [
+        { label: 'Nhóm mới…', click: () => editGroup(controller, tabs.addToGroup(tab)) },
+        SEPARATOR,
+        ...others.map((g): MenuItemConstructorOptions => ({ label: menuText(g.name) || 'Nhóm chưa đặt tên', click: () => tabs.addToGroup(tab, g.id) }))
+      ] }
+      : { label: 'Thêm vào nhóm mới…', click: () => editGroup(controller, tabs.addToGroup(tab)) },
+    { label: 'Đưa ra khỏi nhóm', enabled: tab.group !== null, click: () => tabs.removeFromGroup(tab) },
+    controller.isSplit && controller.isShown(tab)
+      ? { label: 'Thôi chia đôi màn hình', click: () => controller.split() }
+      : { label: 'Đặt cạnh tab đang mở', enabled: tab !== tabs.activeTab, click: () => controller.split(tab) },
     SEPARATOR,
     { label: 'Đóng tab', ...hint('CmdOrCtrl+W'), click: () => tabs.close(tab) },
     {
@@ -157,6 +201,31 @@ export async function popupUiMenu(controller: BrowserWindowController, params: C
   if (items.length && !controller.window.isDestroyed()) popup(controller, items);
 }
 
+/** Thông tin của người dùng chỉ vào trang khi họ tự chọn ở menu này. */
+function personItems(controller: BrowserWindowController, tab: Tab, { frame }: ContextMenuParams): MenuItemConstructorOptions {
+  const people = listPeople(controller.profile.store);
+  const manage: MenuItemConstructorOptions = { label: people.length ? 'Sửa thông tin…' : 'Thêm thông tin của bạn…', click: () => controller.sendUiEvent('open-autofill') };
+  return { label: 'Điền thông tin của tôi', submenu: [
+    ...people.map((person): MenuItemConstructorOptions => ({
+      label: menuText(person.name || person.email || person.phone || 'Chưa có tên'),
+      submenu: [
+        {
+          label: 'Điền cả biểu mẫu', enabled: !frame || frame === tab.contents.mainFrame,
+          click: () => void fillPage(tab.contents, person).then((count) => {
+            if (!count) controller.notify('Không nhận ra ô nào còn trống để điền. Bạn có thể điền từng mục ở cùng menu này.');
+          }, () => controller.notify('Không điền được trang này.'))
+        },
+        SEPARATOR,
+        ...PERSON_FIELDS.filter((f) => person[f]).map((f): MenuItemConstructorOptions => ({
+          label: `${PERSON_LABELS[f]}: ${menuText(person[f])}`, click: () => void tab.contents.insertText(person[f])
+        }))
+      ]
+    })),
+    ...(people.length ? [SEPARATOR] : []),
+    manage
+  ] };
+}
+
 export async function popupPageMenu(controller: BrowserWindowController, tab: Tab, params: ContextMenuParams): Promise<void> {
   const paste = params.isEditable ? [] : await pasteAndGo(controller, false);
   if (tab.destroyed || controller.window.isDestroyed()) return;
@@ -177,7 +246,7 @@ export async function popupPageMenu(controller: BrowserWindowController, tab: Ta
     items.push({ label: 'Tải ảnh xuống', click: () => tab.contents.downloadURL(params.srcURL) }, SEPARATOR);
   }
   if (isEditable) {
-    items.push(...editItems(tab.contents, params), SEPARATOR);
+    items.push(...editItems(tab.contents, params), SEPARATOR, personItems(controller, tab, params), SEPARATOR);
   } else if (selectionText.trim()) {
     const { engines, defaultId } = controller.profile.data.listEngines();
     const engine = engines.find((e) => e.id === defaultId) ?? engines[0];
@@ -322,6 +391,8 @@ export function installApplicationMenu(run: (action: ShortcutAction) => void): v
         label: 'Xem',
         submenu: [
           item('Tải lại', 'Cmd+R', 'reload'),
+          item('Chế độ đọc', 'Cmd+Alt+R', 'toggle-reader'),
+          item('Tìm tab…', 'Cmd+Shift+A', 'search-tabs'),
           item('Tìm trong trang…', 'Cmd+F', 'open-find'),
           item('Trợ lý AI', 'Cmd+Shift+A', 'panel-ai'),
           item('Phóng to', 'Cmd+Plus', 'zoom-in'),

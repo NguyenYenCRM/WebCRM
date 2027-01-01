@@ -8,7 +8,8 @@ import { NO_PASSWORDS, type PasswordState } from '../../shared/passwords';
 import { NO_EXTENSIONS, storeId, type Anchor, type ExtensionsState } from '../../shared/extensions';
 import type { UpdateState } from '../../shared/update-api';
 import type { SafetyCategory } from '../../shared/safety';
-import type { PreferenceKey } from '../../shared/settings';
+import { DEFAULT_PREFERENCES, PREFERENCE_KEYS, type PreferenceKey } from '../../shared/settings';
+import type { RequestAnswer } from '../../shared/tools';
 import type { ContentInsets, Notice, WindowState } from '../../shared/types';
 import type { AiService } from './ai/service';
 import { applyIcon } from './bookmark-icons';
@@ -29,10 +30,17 @@ import { matchShortcut, type ShortcutAction } from './shortcuts';
 import { languageName, NO_TRANSLATION } from '../../shared/translate';
 import { TabManager } from './tab-manager';
 import { translatable, type TranslateService } from './translate/translate-service';
+import type { PageRequests } from './tools/page-requests';
+import { togglePictureInPicture } from './tools/picture-in-picture';
+import { readerImage } from './tools/reader';
+import { takeScreenshot } from './tools/screenshot';
 import type { OpenDisposition, Tab, TabHost } from './tab';
 
 const DEFAULT_INSETS: ContentInsets = { top: 88, left: 0, right: 0, bottom: 0 };
 const MAX_NOTICES = 3;
+/** Khe giữa hai nửa màn hình và vạch báo nửa đang dùng; phải khớp với src/components/browser/SplitView.tsx. */
+const SPLIT_GAP = 4;
+const SPLIT_TOP = 3;
 
 export interface WindowServices {
   uiSession: Session;
@@ -46,6 +54,7 @@ export interface WindowServices {
   dns: SecureDns;
   permissions: PermissionManager;
   passwords: PasswordManager;
+  requests: PageRequests;
   profiles: ProfileManager;
   openProfile(id: string): void;
   removeProfile(id: string): Promise<void>;
@@ -91,6 +100,8 @@ export class BrowserWindowController implements TabHost {
   private pushScheduled = false;
   /** Sự kiện xảy ra trước khi giao diện sẵn sàng nghe; null khi đã sẵn sàng. */
   private waitingEvents: UiEvent[] | null = [];
+  /** Mã của hai tab đi cùng nhau; chỉ hiện cạnh nhau khi một trong hai đang mở. */
+  private pair: { left: string; right: string } | null = null;
   private closingAll = false;
   closingWithSession = false;
 
@@ -146,11 +157,14 @@ export class BrowserWindowController implements TabHost {
         }));
       },
       onDetach: (tab) => {
+        // Tab ngủ được thay bằng bản khác có cùng mã nên cặp vẫn còn.
+        if (this.pair && (this.pair.left === tab.id || this.pair.right === tab.id) && !this.tabs.get(tab.id)) this.pair = null;
         if (!this.window.isDestroyed()) this.window.contentView.removeChildView(tab.view);
       },
       onActivated: () => {
         this.services.passwords.closePicker();
         if (this.htmlFullscreenTab && this.htmlFullscreenTab !== this.tabs.activeTab) this.setHtmlFullscreen(null);
+        this.partner?.wake();
         this.layout();
         this.focusActive();
         if (this.tabs.activeTab) this.profile.extensions?.selectTab(this.tabs.activeTab.contents);
@@ -195,9 +209,9 @@ export class BrowserWindowController implements TabHost {
 
   private open({ url, saved }: { url?: string; saved?: SavedWindow }): void {
     if (saved?.tabs.length) {
-      const tabs = saved.tabs.map((t) =>
-        this.tabs.create({ history: t, asleepTitle: t.title, pinned: t.pinned, activate: false })
-      );
+      const tabs = this.tabs.restoreGroups(saved.groups ?? [], () => saved.tabs.map((t) =>
+        this.tabs.create({ history: t, asleepTitle: t.title, pinned: t.pinned, group: t.group ?? null, activate: false })
+      ));
       this.tabs.activate(tabs[saved.activeIndex] ?? tabs[0]!);
     } else {
       this.tabs.create(url ? { target: { url, upgraded: false } } : {});
@@ -216,13 +230,51 @@ export class BrowserWindowController implements TabHost {
     this.ui.setBounds({ x: 0, y: 0, width, height });
     const { top, left, right, bottom } = this.htmlFullscreenTab || this.chromeHidden ? { top: 0, left: 0, right: 0, bottom: 0 } : this.insets;
     const bounds = { x: left, y: top, width: Math.max(0, width - left - right), height: Math.max(0, height - top - bottom) };
+    const split = this.tabs && !this.htmlFullscreenTab && this.isSplit;
+    const side = Math.floor((bounds.width - SPLIT_GAP) / 2);
+    const half = (tab: Tab): Electron.Rectangle => ({
+      x: tab.id === this.pair?.left ? left : left + bounds.width - side, y: top + SPLIT_TOP, width: Math.max(0, side), height: Math.max(0, bounds.height - SPLIT_TOP)
+    });
     for (const tab of this.tabs?.all ?? []) {
       if (tab.destroyed) continue;
-      const visible = tab === this.tabs.activeTab && !tab.showsError && !tab.page;
+      const visible = this.isShown(tab) && !tab.showsError && !tab.page && !tab.reader;
       // Tab ẩn cũng nhận kích thước mới để không bị giật khi chuyển sang.
-      tab.view.setBounds(bounds);
+      tab.view.setBounds(split && this.isShown(tab) ? half(tab) : bounds);
       tab.view.setVisible(visible);
     }
+  }
+
+  // ---- Chia đôi màn hình ---------------------------------------------------
+
+  /** Tab ở nửa bên kia, khi màn hình đang chia đôi. */
+  private get partner(): Tab | undefined {
+    const active = this.tabs.activeTab;
+    if (!this.pair || !active) return undefined;
+    if (active.id === this.pair.left) return this.tabs.get(this.pair.right);
+    return active.id === this.pair.right ? this.tabs.get(this.pair.left) : undefined;
+  }
+
+  get isSplit(): boolean {
+    return this.partner !== undefined;
+  }
+
+  isShown(tab: Tab): boolean {
+    return tab === this.tabs.activeTab || tab === this.partner;
+  }
+
+  /** Đặt tab này cạnh tab đang mở. Không có `tab`: thôi chia đôi, hoặc mở một tab mới ở nửa bên phải. */
+  split(tab?: Tab): void {
+    const active = this.tabs.activeTab;
+    if (!active) return;
+    if (!tab && this.partner) {
+      this.pair = null;
+      this.tabs.activate(active);
+      return;
+    }
+    const other = tab ?? this.tabs.create({ activate: false, group: active.group, position: this.tabs.all.indexOf(active) + 1 });
+    if (other === active) return;
+    this.pair = { left: active.id, right: other.id };
+    this.tabs.activate(tab ? active : other);
   }
 
   /** Phần của giao diện nằm ở điểm này: khung phía trên, trang tab mới, hoặc chỗ khác. */
@@ -251,7 +303,7 @@ export class BrowserWindowController implements TabHost {
     const tab = this.tabs.activeTab;
     if (!tab || tab.destroyed || this.overlay) return;
     if (tab.page === 'newtab' || tab.showsError) this.sendUiEvent('focus-address');
-    else if (tab.page) this.ui.webContents.focus();
+    else if (tab.page || tab.reader) this.ui.webContents.focus();
     else tab.contents.focus();
   }
 
@@ -261,6 +313,9 @@ export class BrowserWindowController implements TabHost {
     return {
       tabs: this.tabs.states(),
       activeTabId: this.tabs.activeTab?.id ?? null,
+      groups: [...this.tabs.groups],
+      split: this.isSplit ? this.pair : null,
+      request: this.tabs.activeTab ? this.services.requests.for(this.tabs.activeTab.contents) : null,
       canRestoreTab: this.profile.data.closedTabCount() > 0,
       maximized: this.window.isMaximized(),
       fullscreen: this.window.isFullScreen(),
@@ -415,8 +470,14 @@ export class BrowserWindowController implements TabHost {
     this.focusPage();
   }
 
+  answerRequest(id: string, answer: RequestAnswer): void {
+    const tab = this.tabs.activeTab;
+    if (tab) this.services.requests.answer(tab.contents, id, answer);
+  }
+
   onPageLeft(contents: WebContents): void {
     this.services.permissions.cancel(contents);
+    this.services.requests.cancel(contents);
   }
 
   onVisited(): void {
@@ -494,6 +555,12 @@ export class BrowserWindowController implements TabHost {
       case 'view-source': this.viewSource(); break;
       case 'toggle-dev-tools': this.toggleDevTools(); break;
       case 'toggle-fullscreen': this.toggleFullscreen(); break;
+      case 'toggle-reader': if (this.websiteTab) void this.websiteTab.toggleReader(); break;
+      case 'toggle-split': this.split(); break;
+      case 'toggle-pip': void this.togglePip(); break;
+      case 'screenshot-visible': void this.screenshot('visible'); break;
+      case 'screenshot-whole': void this.screenshot('whole'); break;
+      case 'screenshot-copy': void this.screenshot('copy'); break;
       case 'leave-blocked': tab?.leaveBlocked(); this.focusActive(); break;
       case 'open-anyway':
         // Chỉ trang nguy hiểm mới mở được ngay từ trang cảnh báo; hai loại kia phải vào Cài đặt.
@@ -527,6 +594,33 @@ export class BrowserWindowController implements TabHost {
     this.services.onPreferencesChanged(this.profile);
   }
 
+  resetPreferences(): void {
+    for (const key of PREFERENCE_KEYS) this.profile.prefs.set(key, DEFAULT_PREFERENCES[key]);
+    this.services.onPreferencesChanged(this.profile);
+  }
+
+  async readerImage(block: number): Promise<string | null> {
+    const url = this.tabs.activeTab?.reader?.images.get(block);
+    return url && !this.blockReason(url) ? readerImage(this.session, url) : null;
+  }
+
+  private async togglePip(): Promise<void> {
+    const tab = this.websiteTab;
+    if (tab && !(await togglePictureInPicture(tab.contents))) this.notify('Không thấy video nào đưa ra cửa sổ nổi được. Hãy bấm phát video trước.');
+  }
+
+  private async screenshot(mode: 'visible' | 'whole' | 'copy'): Promise<void> {
+    const tab = this.websiteTab;
+    if (!tab || tab.reader) return;
+    try {
+      const message = await takeScreenshot(this.window, tab.contents, mode);
+      if (message) this.notify(message);
+    } catch (error) {
+      console.error('[webcrm] Không chụp được trang:', error);
+      this.notify('Không chụp được trang này.');
+    }
+  }
+
   /** Mỗi cửa sổ chỉ cần một tab cài đặt. */
   private openSettings(): void {
     const existing = this.tabs.all.find((t) => t.currentUrl === SETTINGS_URL);
@@ -543,7 +637,7 @@ export class BrowserWindowController implements TabHost {
   private focusPage(): void {
     const tab = this.tabs.activeTab;
     if (!tab || tab.destroyed) return;
-    if (tab.page || tab.showsError) this.ui.webContents.focus();
+    if (tab.page || tab.showsError || tab.reader) this.ui.webContents.focus();
     else tab.contents.focus();
   }
 
@@ -662,6 +756,7 @@ export class BrowserWindowController implements TabHost {
       case 'focus-address': this.sendUiEvent('focus-address'); break;
       case 'edit-bookmark':
       case 'open-clear-data':
+      case 'search-tabs':
       case 'open-find':
       case 'find-next':
       case 'find-previous':
@@ -714,11 +809,15 @@ export class BrowserWindowController implements TabHost {
     });
     this.services.media.detector.watch(tab.contents, () => this.push());
     this.services.translate.watch(tab.contents, () => this.profile.prefs.all(), () => this.push());
+    // Bấm vào nửa màn hình bên kia là chuyển sang tab đó.
+    tab.contents.on('input-event', (_e, input) => {
+      if (input.type === 'mouseDown' && tab === this.partner) this.tabs.activate(tab);
+    });
     tab.contents.on('context-menu', (_e, params) => void popupPageMenu(this, tab, params));
   }
 
   onTabChanged(tab: Tab): void {
-    if (tab === this.tabs.activeTab) this.layout();
+    if (this.isShown(tab)) this.layout();
     this.push();
     this.services.onSessionChanged();
   }
@@ -751,6 +850,7 @@ export class BrowserWindowController implements TabHost {
     this.tabs.create({
       target: { url, upgraded: false },
       activate: disposition === 'foreground',
+      group: opener.group,
       position: this.tabs.all.indexOf(opener) + 1
     });
   }
@@ -761,7 +861,7 @@ export class BrowserWindowController implements TabHost {
 
   adoptPopup(contents: WebContents | undefined, background: boolean, opener: Tab): WebContents {
     const position = this.tabs.all.indexOf(opener) + 1;
-    return this.tabs.create({ ...(contents ? { adopted: contents } : {}), activate: !background, position }).contents;
+    return this.tabs.create({ ...(contents ? { adopted: contents } : {}), activate: !background, group: opener.group, position }).contents;
   }
 
   notify(text: string, action: Pick<Notice, 'popupUrl' | 'panel' | 'update'> = {}): void {
