@@ -29,6 +29,7 @@ export function Home({ isPrivate }: { isPrivate: boolean }) {
       <h1>WebCRM</h1>
       <button type="button" className="big-search" onClick={focusAddress}><Search size={19} aria-hidden /> Tìm kiếm hoặc nhập địa chỉ</button>
       <Sites />
+      <Marks />
       <News />
     </div>
   );
@@ -60,6 +61,19 @@ function Sites() {
         {!editing && recent.map((s) => <button key={s.url} type="button" className="tile" onClick={() => openHere(s.url)}><SiteIcon url={s.url} /><span>{s.title}</span></button>)}
         <button type="button" className="tile" onClick={() => edit(null)}><span className="site-icon"><Plus size={22} aria-hidden /></span><span>Thêm</span></button>
       </div>
+    </section>
+  );
+}
+
+/** Thanh dấu trang, giống bản máy tính: mục nằm ngoài thư mục đứng trước. */
+function Marks() {
+  const { bookmarks } = useStore();
+  if (bookmarks.length === 0) return null;
+  const first = [...bookmarks.filter((b) => !b.folder), ...bookmarks.filter((b) => b.folder)].slice(0, 8);
+  return (
+    <section className="block" aria-label="Dấu trang">
+      <div className="block-head"><h2>Dấu trang</h2><button type="button" className="text-button" onClick={() => useStore.setState({ panel: 'bookmarks' })}>Tất cả ({bookmarks.length})</button></div>
+      <div className="tiles">{first.map((b) => <button key={b.id} type="button" className="tile" onClick={() => openHere(b.url)}><SiteIcon url={b.url} /><span>{b.title}</span></button>)}</div>
     </section>
   );
 }

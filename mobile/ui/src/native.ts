@@ -16,13 +16,14 @@ export interface Ready {
   systemDark: boolean | null;
   state: string | null;
   history: string | null;
+  library: string | null;
   /** Địa chỉ mà ứng dụng khác nhờ mở. */
   launchUrl: string | null;
 }
 
 interface Methods {
   ready: [Record<string, never>, Ready];
-  save: [{ name: 'state' | 'history'; text: string }, null];
+  save: [{ name: 'state' | 'history' | 'library'; text: string }, null];
   layout: [{ x: number; y: number; width: number; height: number }, null];
   tabOpen: [{ id: string; url: string; private: boolean; desktop: boolean; zoom: number }, null];
   tabLoad: [{ id: string; url: string }, null];
@@ -43,6 +44,15 @@ interface Methods {
   findStop: [{ id: string }, null];
   print: [{ id: string }, null];
   fetchText: [{ url: string; limit: number }, { ok: boolean; status: number; text: string }];
+  /**
+   * Gọi máy chủ đồng bộ hoặc dịch vụ AI, chỉ https, không có cookie. `stream`: các dòng của câu trả lời tới dần qua sự kiện `lines`,
+   * và `text` chỉ có chữ khi máy chủ báo lỗi. Không có mạng thì lời gọi bị từ chối.
+   */
+  request: [{ id: string; method: string; url: string; headers: Record<string, string>; body: string | null; stream: boolean }, { status: number; text: string }];
+  requestCancel: [{ id: string }, null];
+  /** Nơi cất phiên đăng nhập, khóa AI và mật khẩu, được hệ điều hành mã hóa. `text` null là xóa. */
+  secretRead: [{ name: SecretName }, string | null];
+  secretWrite: [{ name: SecretName; text: string | null }, null];
   share: [{ url: string; title: string }, null];
   copy: [{ text: string }, null];
   exportFile: [{ name: string; text: string }, null];
@@ -54,6 +64,7 @@ interface Methods {
   downloadCancel: [{ id: string }, null];
   minimize: [Record<string, never>, null];
 }
+export type SecretName = 'sync' | 'ai' | 'passwords';
 export type Method = keyof Methods;
 
 export type NativeEvent =
@@ -67,8 +78,10 @@ export type NativeEvent =
   | { type: 'found'; id: string; index: number; count: number }
   | { type: 'insets'; insets: Insets }
   | { type: 'open'; url: string }
+  | { type: 'lines'; id: string; text: string }
   | { type: 'toast'; text: string }
   | { type: 'pause' }
+  | { type: 'resume' }
   | { type: 'back' };
 
 interface AndroidPort { postMessage(text: string): void; onmessage: ((event: { data: string }) => void) | null }
@@ -116,3 +129,11 @@ export function native<M extends Method>(method: M, args: Methods[M][0]): Promis
 export function send<M extends Method>(method: M, args: Methods[M][0]): void {
   native(method, args).catch((error: unknown) => console.error(`[webcrm] ${method}:`, error));
 }
+
+const readers = new Map<string, (text: string) => void>();
+/** Nghe các dòng của một yêu cầu đang chạy. Trả về hàm thôi nghe. */
+export function onLines(id: string, read: (text: string) => void): () => void {
+  readers.set(id, read);
+  return () => void readers.delete(id);
+}
+export const pushLines = (id: string, text: string): void => readers.get(id)?.(text);

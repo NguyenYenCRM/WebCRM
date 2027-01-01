@@ -1,6 +1,7 @@
 import { AlertTriangle, Ban, ShieldAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { BottomBar, FindBar, Suggestions, TabStrip, TopBar } from './Bars';
+import { AccountPanel } from './AccountPanel';
 import { Home } from './Home';
 import { Bookmarks, Downloads, EditBookmark, EditShortcut, History, Menu, Tabs } from './Panels';
 import { ClearData, SettingsPanel } from './Settings';
@@ -91,6 +92,7 @@ export function App() {
           {s.panel === 'downloads' && <Downloads />}
           {s.panel === 'settings' && <SettingsPanel />}
           {s.panel === 'clear' && <ClearData />}
+          {s.panel === 'account' && <AccountPanel />}
           {s.panel === 'edit-bookmark' && <EditBookmark />}
           {s.panel === 'edit-shortcut' && <EditShortcut />}
           {s.toast && <div className="toast" role="status">{s.toast}</div>}

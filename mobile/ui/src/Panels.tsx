@@ -1,12 +1,14 @@
 import {
-  ArrowLeft, Bookmark as BookmarkIcon, Clock, Download, FileDown, FileUp, Folder, Minus, Monitor, Pencil, Plus, Printer, RotateCcw, Search, Settings as Cog, Share2, Trash2, VenetianMask, X, Plus as PlusIcon, TextSearch
+  ArrowLeft, Bookmark as BookmarkIcon, Clock, Download, FileDown, FileUp, Folder, Minus, Monitor, Pencil, Plus, Printer, RotateCcw, Search, Settings as Cog, Share2, Trash2, VenetianMask, UserRound, X, Plus as PlusIcon, TextSearch
 } from 'lucide-react';
 import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from 'react';
 import { resolveInput } from '../../../shared/address';
+import { isRoot } from '../../../shared/sync/merge';
 import { IconButton } from './Bars';
-import { dayTitle, exportBookmarks, foldersOf, formatSize, hostOf, importBookmarks, isWeb, newId, search, ZOOMS, type Tab } from './model';
+import { addBookmark, exportBookmarks, foldersOf, importBookmarks, OTHER, removeNode, updateBookmark } from './library';
+import { dayTitle, formatSize, hostOf, isWeb, newId, search, ZOOMS, type Tab } from './model';
 import { send } from './native';
-import { changeSettings, closeAll, closeTab, notify, openHere, openTab, reopenTab, selectTab, setDesktop, useStore, type Panel } from './store';
+import { changeBookmarks, changeSettings, closeAll, closeTab, notify, openHere, openTab, reopenTab, selectTab, setDesktop, useStore, type Panel } from './store';
 import { SiteIcon } from './SiteIcon';
 
 export const show = (panel: Panel): void => useStore.setState({ panel, editing: null });
@@ -22,7 +24,7 @@ export function Screen({ title, back = null, actions, children }: { title: strin
 
 /* ---- Menu ---- */
 export function Menu({ tab }: { tab: Tab }) {
-  const { settings, privateTabs, closed, platform } = useStore();
+  const { settings, privateTabs, closed, platform, account } = useStore();
   const web = isWeb(tab.url);
   const close = (action: () => void) => () => { show(null); action(); };
   const step = (by: number): void => {
@@ -46,6 +48,7 @@ export function Menu({ tab }: { tab: Tab }) {
         <Item icon={<Printer />} label="In, lưu PDF" disabled={!web || !tab.live} onClick={close(() => send('print', { id: tab.id }))} />
         <Item icon={<Monitor />} label="Bản máy tính" pressed={tab.desktop} disabled={!web} onClick={close(() => setDesktop(!tab.desktop))} />
         <Item icon={<Cog />} label="Cài đặt" onClick={() => show('settings')} />
+        <Item icon={<UserRound />} label={account.email ? 'Tài khoản' : 'Đăng nhập'} onClick={() => show('account')} />
         <Item icon={<X />} label="Đóng menu" onClick={() => show(null)} />
       </div>
       <div className="menu-zoom">
@@ -105,17 +108,21 @@ const SearchBox = ({ label, value, onChange }: { label: string; value: string; o
 
 /* ---- Dấu trang ---- */
 export function Bookmarks() {
-  const { bookmarks } = useStore();
+  const { bookmarks, library, account } = useStore();
   const [query, setQuery] = useState('');
   const file = useRef<HTMLInputElement>(null);
   const found = search(bookmarks, query);
-  const groups = [...foldersOf(found), ''].map((folder) => [folder, found.filter((b) => b.folder === folder)] as const).filter(([, items]) => items.length > 0);
+  const byFolder = Map.groupBy(found, (b) => b.folder);
+  // Thư mục trống vẫn hiện để xóa được, trừ khi đang tìm.
+  const groups = foldersOf(library.nodes).map(({ id, path }) => ({ id, path, items: byFolder.get(path) ?? [] }))
+    .filter(({ id, items }) => items.length > 0 || !query && !isRoot(id) && !library.nodes.some((n) => n.parent === id));
   const read = async (chosen: File | undefined): Promise<void> => {
     if (!chosen) return;
     try {
-      const next = importBookmarks(await chosen.text(), useStore.getState().bookmarks);
-      notify(`Đã nhập ${next.length - useStore.getState().bookmarks.length} dấu trang.`);
-      useStore.setState({ bookmarks: next });
+      const html = await chosen.text();
+      const before = useStore.getState().bookmarks.length;
+      changeBookmarks((nodes) => importBookmarks(html, nodes));
+      notify(`Đã nhập ${useStore.getState().bookmarks.length - before} dấu trang.`);
     } catch {
       notify('File này không phải file dấu trang HTML.');
     }
@@ -123,10 +130,15 @@ export function Bookmarks() {
   return (
     <Screen title="Dấu trang">
       <SearchBox label="Tìm dấu trang" value={query} onChange={setQuery} />
-      {found.length === 0 && <Empty>{query ? 'Không tìm thấy dấu trang nào.' : 'Chưa có dấu trang. Mở một trang rồi bấm ngôi sao, hoặc nhập file xuất từ WebCRM trên máy tính.'}</Empty>}
-      {groups.map(([folder, items]) => (
-        <section key={folder}>
-          {(folder || groups.length > 1) && <h2 className="group"><Folder size={15} aria-hidden /> {folder || 'Không có thư mục'}</h2>}
+      {found.length === 0 && <Empty>{query ? 'Không tìm thấy dấu trang nào.' : 'Chưa có dấu trang. Mở một trang rồi bấm ngôi sao, hoặc đăng nhập để lấy dấu trang từ máy tính.'}</Empty>}
+      {!account.email && !query && <button type="button" className="text-button center" onClick={() => show('account')}><UserRound size={17} aria-hidden /> Đăng nhập để đồng bộ với máy tính</button>}
+      {groups.map(({ id, path, items }) => (
+        <section key={id}>
+          {(path || groups.length > 1) && (
+            <h2 className="group"><Folder size={15} aria-hidden /> <span className="grow">{path || 'Thanh dấu trang'}</span>
+              {items.length === 0 && <IconButton label={`Xóa thư mục trống ${path}`} small onClick={() => changeBookmarks((nodes) => removeNode(nodes, id))}><Trash2 /></IconButton>}
+            </h2>
+          )}
           {items.map((b) => (
             <Row key={b.id} icon={<SiteIcon url={b.url} />} title={b.title} detail={hostOf(b.url)} onClick={() => openHere(b.url)}
               actions={<IconButton label={`Sửa ${b.title}`} onClick={() => useStore.setState({ panel: 'edit-bookmark', editing: b })}><Pencil /></IconButton>} />
@@ -135,7 +147,7 @@ export function Bookmarks() {
       ))}
       <div className="buttons">
         <button type="button" onClick={() => file.current?.click()}><FileUp size={17} aria-hidden /> Nhập từ file</button>
-        <button type="button" disabled={bookmarks.length === 0} onClick={() => send('exportFile', { name: 'dau-trang-webcrm.html', text: exportBookmarks(bookmarks) })}><FileDown size={17} aria-hidden /> Xuất ra file</button>
+        <button type="button" disabled={bookmarks.length === 0} onClick={() => send('exportFile', { name: 'dau-trang-webcrm.html', text: exportBookmarks(library.nodes) })}><FileDown size={17} aria-hidden /> Xuất ra file</button>
       </div>
       <input ref={file} type="file" accept=".html,.htm,text/html" hidden onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ''; }} />
     </Screen>
@@ -171,11 +183,11 @@ function LinkForm({ title, back, initial, folders, onSave, onDelete }: {
 }
 
 export function EditBookmark() {
-  const { editing, bookmarks } = useStore();
+  const { editing, bookmarks, library } = useStore();
   const item = bookmarks.find((b) => b.id === editing?.id);
-  return <LinkForm title="Sửa dấu trang" back="bookmarks" initial={item ?? null} folders={foldersOf(bookmarks)}
-    onSave={(v) => useStore.setState({ bookmarks: bookmarks.map((b) => (b.id === item?.id ? { ...b, ...v } : b)) })}
-    onDelete={() => useStore.setState({ bookmarks: bookmarks.filter((b) => b.id !== item?.id) })} />;
+  return <LinkForm title="Sửa dấu trang" back="bookmarks" initial={item ?? null} folders={foldersOf(library.nodes).map((f) => f.path).filter((path) => path && path !== OTHER)}
+    onSave={(v) => changeBookmarks((nodes) => (item ? updateBookmark(nodes, item.id, v) : addBookmark(nodes, v)))}
+    onDelete={() => changeBookmarks((nodes) => (item ? removeNode(nodes, item.id) : nodes))} />;
 }
 
 export function EditShortcut() {

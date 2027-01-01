@@ -1,11 +1,13 @@
 import { create } from 'zustand';
+import { Account, SIGNED_OUT, type AccountState } from './account';
+import { addBookmark, bookmarksOf, EMPTY, readLibrary, type Library, type Node } from './library';
 import { buildSearchUrl, resolveInput } from '../../../shared/address';
 import { isNewer, parseRelease } from '../../../shared/update';
 import {
   addVisit, BUILTIN_ENGINES, DEFAULT_SETTINGS, hostOf, isWeb, MAX_CLOSED, newId, readHistory, readSaved, renameVisit,
   type Bookmark, type Engine, type HistoryEntry, type Saved, type SavedTab, type Settings, type Shortcut, type Tab
 } from './model';
-import { native, onNativeEvent, send, type DownloadItem, type Insets, type NativeEvent, type Ready } from './native';
+import { native, onNativeEvent, pushLines, send, type DownloadItem, type Insets, type NativeEvent, type Ready } from './native';
 
 declare const __VERSION__: string;
 declare const __AUTHOR__: string;
@@ -13,7 +15,7 @@ declare const __REPOSITORY__: string;
 export const VERSION = __VERSION__;
 export const AUTHOR = __AUTHOR__;
 
-export type Panel = 'tabs' | 'menu' | 'bookmarks' | 'history' | 'downloads' | 'settings' | 'clear' | 'edit-bookmark' | 'edit-shortcut' | null;
+export type Panel = 'tabs' | 'menu' | 'bookmarks' | 'history' | 'downloads' | 'settings' | 'clear' | 'account' | 'edit-bookmark' | 'edit-shortcut' | null;
 export interface UpdateInfo { status: 'idle' | 'checking' | 'current' | 'available' | 'error'; version: string; message: string; url: string | null }
 
 interface State {
@@ -25,7 +27,10 @@ interface State {
   tabs: Tab[];
   active: string;
   closed: SavedTab[];
+  library: Library;
+  /** Lấy ra từ `library` để hiện và tìm; chỉ `setLibrary` được đổi. */
   bookmarks: Bookmark[];
+  account: AccountState;
   shortcuts: Shortcut[];
   history: HistoryEntry[];
   downloads: DownloadItem[];
@@ -44,7 +49,7 @@ interface State {
 
 export const useStore = create<State>()(() => ({
   ready: false, platform: 'android', privateTabs: false, insets: { top: 0, bottom: 0, left: 0, right: 0, keyboard: false }, systemDark: null,
-  tabs: [], active: '', closed: [], bookmarks: [], shortcuts: [], history: [], downloads: [], settings: DEFAULT_SETTINGS, engines: [],
+  tabs: [], active: '', closed: [], library: EMPTY, bookmarks: [], account: SIGNED_OUT, shortcuts: [], history: [], downloads: [], settings: DEFAULT_SETTINGS, engines: [],
   panel: null, editing: null, typing: false, typed: '', find: null, toast: null, update: { status: 'idle', version: '', message: '', url: null }
 }));
 const get = useStore.getState;
@@ -183,6 +188,25 @@ function hardwareBack(): void {
   else send('minimize', {});
 }
 
+/* ---- Dấu trang và tài khoản ---- */
+
+function setLibrary(library: Library): void {
+  set((s) => (s.library.nodes === library.nodes ? { library } : { library, bookmarks: bookmarksOf(library.nodes) }));
+}
+/** Người dùng sửa dấu trang; việc gửi lên tài khoản đi theo sau. */
+export function changeBookmarks(change: (nodes: Node[]) => Node[]): void {
+  const { library } = get();
+  const nodes = change(library.nodes);
+  if (nodes === library.nodes) return;
+  setLibrary({ ...library, nodes });
+  account.schedule();
+}
+export const account = new Account({
+  library: () => get().library,
+  setLibrary,
+  show: (state) => set({ account: state })
+});
+
 /* ---- Dữ liệu ---- */
 
 let toastTimer = 0;
@@ -216,7 +240,7 @@ export function toggleBookmark(): void {
   if (!tab || !isWeb(tab.url)) return;
   const saved = get().bookmarks.find((b) => b.url === tab.url);
   if (saved) return set({ panel: 'edit-bookmark', editing: saved });
-  set((s) => ({ bookmarks: [...s.bookmarks, { id: newId(), url: tab.url, title: tab.title || hostOf(tab.url), folder: '' }] }));
+  changeBookmarks((nodes) => addBookmark(nodes, { url: tab.url, title: tab.title || hostOf(tab.url), folder: '' }));
   notify('Đã lưu vào dấu trang. Bấm lại ngôi sao để sửa.');
 }
 
@@ -270,6 +294,8 @@ function onEvent(event: NativeEvent): void {
       return;
     case 'insets': return set({ insets: event.insets });
     case 'open': return isWeb(event.url) ? openTab(event.url, { private: false }) : undefined;
+    case 'lines': return pushLines(event.id, event.text);
+    case 'resume': return account.refresh();
     case 'toast': return notify(event.text);
     case 'pause': return flush();
     case 'back': return hardwareBack();
@@ -279,20 +305,32 @@ function onEvent(event: NativeEvent): void {
 /* ---- Lưu xuống máy. Tab riêng tư không bao giờ được ghi. ---- */
 const savedTab = ({ id, url, title, desktop }: Tab): SavedTab => ({ id, url, title, desktop });
 
-function snapshot(s: State): Saved {
+function snapshot(s: State): Omit<Saved, 'bookmarks'> {
   const tabs = s.tabs.filter((t) => !t.private).map(savedTab);
   return {
-    settings: s.settings, engines: s.engines, closed: s.closed, bookmarks: s.bookmarks, shortcuts: s.shortcuts, downloads: s.downloads,
+    settings: s.settings, engines: s.engines, closed: s.closed, shortcuts: s.shortcuts, downloads: s.downloads,
     tabs: s.settings.restoreTabs ? tabs : [], active: tabs.some((t) => t.id === s.active) ? s.active : null
   };
 }
 
 const written = { state: '', history: '' };
+/** Bản dấu trang đã ghi gần nhất. Dấu trang và sổ đồng bộ nằm chung một file để không bao giờ lệch nhau khi máy tắt giữa chừng. */
+let writtenLibrary: Library = EMPTY;
+const NOT_SAVED = 'Không lưu được dữ liệu. Hãy kiểm tra chỗ trống trên máy.';
 let saveTimer = 0;
 function flush(): void {
   clearTimeout(saveTimer);
   saveTimer = 0;
   if (!get().ready) return;
+  const { library } = get();
+  if (library !== writtenLibrary) {
+    const before = writtenLibrary;
+    writtenLibrary = library;
+    native('save', { name: 'library', text: JSON.stringify(library) }).catch(() => {
+      writtenLibrary = before;
+      notify(NOT_SAVED);
+    });
+  }
   for (const [name, value] of [['state', snapshot(get())], ['history', get().history]] as const) {
     const text = JSON.stringify(value);
     if (text === written[name]) continue;
@@ -300,7 +338,7 @@ function flush(): void {
     written[name] = text;
     native('save', { name, text }).catch(() => {
       written[name] = before;
-      notify('Không lưu được dữ liệu. Hãy kiểm tra chỗ trống trên máy.');
+      notify(NOT_SAVED);
     });
   }
 }
@@ -332,12 +370,15 @@ export async function checkUpdate(quiet: boolean): Promise<void> {
 export async function start(): Promise<void> {
   onNativeEvent(onEvent);
   const info = await native('ready', {});
-  const saved = readSaved(info.state);
+  const { bookmarks: old, ...saved } = readSaved(info.state);
+  const library = readLibrary(info.library, old);
+  // Dấu trang của bản cũ được ghi sang file mới ở lần lưu đầu tiên.
+  writtenLibrary = info.library ? library : EMPTY;
   const history = readHistory(info.history);
   written.state = info.state ?? '';
   written.history = info.history ?? '';
   const tabs = saved.settings.restoreTabs ? saved.tabs.map((t) => makeTab(t)) : [];
-  set({ ...saved, tabs, history, active: tabs.find((t) => t.id === saved.active)?.id ?? tabs[0]?.id ?? '', platform: info.platform, privateTabs: info.privateTabs, insets: info.insets, systemDark: info.systemDark, ready: true });
+  set({ ...saved, library, bookmarks: bookmarksOf(library.nodes), tabs, history, active: tabs.find((t) => t.id === saved.active)?.id ?? tabs[0]?.id ?? '', platform: info.platform, privateTabs: info.privateTabs, insets: info.insets, systemDark: info.systemDark, ready: true });
   // Trước khi mở tab đầu tiên, để tab đó cũng được kiểm tra theo đúng cài đặt.
   sendSafety();
   const unfinished = saved.downloads.filter((d) => d.status === 'running').map((d) => d.id);
@@ -346,5 +387,7 @@ export async function start(): Promise<void> {
   else if (tabs.length === 0) openTab('', { private: false });
   else selectTab(get().active);
   useStore.subscribe(() => { saveTimer ||= window.setTimeout(flush, 500); });
+  if (writtenLibrary !== library) saveTimer = window.setTimeout(flush, 500);
+  void account.open();
   if (saved.settings.checkUpdates) window.setTimeout(() => void checkUpdate(true), 10_000);
 }

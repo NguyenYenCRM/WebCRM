@@ -79,7 +79,7 @@ small { display: block; font-size: 13px; }
 .row-text b { font-weight: 500; }
 .row-text b, .row-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.toast { position: absolute; z-index: 5; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 8px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 11px 18px; border-radius: 14px; background: #0f172a; color: #fff; font-size: 14px; text-align: center; }
+.toast { pointer-events: none; position: absolute; z-index: 5; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 8px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 11px 18px; border-radius: 14px; background: #0f172a; color: #fff; font-size: 14px; text-align: center; }
 .error-page { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
 .error-page p { max-width: 460px; }
 .error-page .plain { min-height: 46px; padding: 0 16px; border-radius: 12px; color: var(--muted); }
@@ -178,3 +178,7 @@ small { display: block; font-size: 13px; }
 [aria-checked='true'] .switch::after { transform: translateX(20px); }
 .notes { white-space: pre-wrap; max-height: 200px; overflow-y: auto; font-size: 14px; }
 progress { width: calc(100% - 20px); margin: 0 10px; accent-color: var(--accent); }
+.grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.secret { position: relative; }
+.secret input { padding-right: 50px; }
+.secret .icon-button, .form .secret .icon-button { position: absolute; right: 2px; bottom: 1px; width: 44px; min-height: 44px; height: 44px; padding: 0; display: grid; background: none; color: var(--muted); }

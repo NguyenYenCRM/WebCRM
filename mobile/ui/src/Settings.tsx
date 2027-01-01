@@ -11,6 +11,11 @@ export function SettingsPanel() {
   const { settings, update } = s;
   return (
     <Screen title="Cài đặt">
+      <Group title="Tài khoản">
+        <button type="button" className="setting" onClick={() => show('account')}>
+          <span>{s.account.email ?? 'Đăng nhập và đồng bộ'}<small>{s.account.email ? 'Dấu trang giống nhau trên máy tính và điện thoại.' : 'Có ngay dấu trang của bạn trên máy tính.'}</small></span><ChevronRight size={18} aria-hidden />
+        </button>
+      </Group>
       <Group title="Giao diện">
         <Choice label="Sáng, tối" value={settings.theme} options={[['auto', 'Theo máy'], ['light', 'Sáng'], ['dark', 'Tối']]} onChange={(theme) => changeSettings({ theme: theme as Settings['theme'] })} />
         <Choice label="Màu nhấn" value={settings.accent} options={ACCENTS} onChange={(accent) => changeSettings({ accent: accent as Settings['accent'] })} />

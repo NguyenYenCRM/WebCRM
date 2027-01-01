@@ -1,5 +1,4 @@
 /** Dữ liệu của bản điện thoại và các phép xử lý thuần, không đụng tới giao diện hay phần chạy trên máy. */
-import { parseBookmarkHtml } from '../../../electron/database/bookmark-html';
 import { normalizeForSearch, searchTextFor } from '../../../electron/database/search-text';
 import { isValidSearchTemplate } from '../../../shared/address';
 import { parseSites, type SafetyCategory } from '../../../shared/safety';
@@ -185,49 +184,6 @@ export function topSites(history: readonly HistoryEntry[], skip: ReadonlySet<str
   }
   return [...sites.values()].sort((a, b) => b.count - a.count || b.entry.time - a.entry.time).slice(0, limit).map((s) => s.entry);
 }
-
-/* ---- Nhập và xuất dấu trang, cùng định dạng HTML với bản máy tính và các trình duyệt khác ---- */
-type Node = ReturnType<typeof parseBookmarkHtml>[number];
-
-/** Điện thoại chỉ có một cấp thư mục: thư mục lồng nhau được ghi thành "Cha / Con". */
-export function importBookmarks(html: string, existing: readonly Bookmark[]): Bookmark[] {
-  const seen = new Set(existing.map((b) => `${b.folder}\n${b.url}`));
-  const added: Bookmark[] = [];
-  const walk = (nodes: Node[], folder: string): void => {
-    for (const node of nodes) {
-      if (node.type === 'folder') {
-        walk(node.children, node.isToolbar ? folder : [folder, node.title || 'Thư mục không tên'].filter(Boolean).join(' / ').slice(0, 200));
-        continue;
-      }
-      if (!isWeb(node.url) || !isParsable(node.url)) continue;
-      const url = new URL(node.url).href;
-      const key = `${folder}\n${url}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      added.push({ id: newId() + added.length, url, title: (node.title || hostOf(url)).slice(0, 300), folder });
-    }
-  };
-  walk(parseBookmarkHtml(html), '');
-  return [...existing, ...added];
-}
-function isParsable(url: string): boolean {
-  try {
-    return Boolean(new URL(url));
-  } catch {
-    return false;
-  }
-}
-
-const escape = (value: string): string => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-export function exportBookmarks(bookmarks: readonly Bookmark[]): string {
-  const links = (folder: string, indent: string): string[] => bookmarks.filter((b) => b.folder === folder).map((b) => `${indent}<DT><A HREF="${escape(b.url)}">${escape(b.title)}</A>`);
-  return [
-    '<!DOCTYPE NETSCAPE-Bookmark-file-1>', '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">', '<TITLE>Bookmarks</TITLE>', '<H1>Bookmarks</H1>', '<DL><p>',
-    ...foldersOf(bookmarks).flatMap((folder) => [`    <DT><H3>${escape(folder)}</H3>`, '    <DL><p>', ...links(folder, '        '), '    </DL><p>']),
-    ...links('', '    '), '</DL><p>', ''
-  ].join('\n');
-}
-export const foldersOf = (bookmarks: readonly Bookmark[]): string[] => [...new Set(bookmarks.map((b) => b.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
 
 export function formatSize(bytes: number): string {
   if (bytes <= 0) return '';
