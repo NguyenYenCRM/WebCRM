@@ -69,7 +69,7 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Tải video theo độ phân giải và MP3: `electron/main/media/`. yt-dlp và ffmpeg được tải và kiểm tra mã SHA-256 khi người dùng mở bảng tải video lần đầu, không nằm trong bộ cài. Video có khóa bản quyền thì không tải.
 - Tiện ích mở rộng kiểu Chrome: `electron/main/extensions/`, thư viện `electron-chrome-extensions` 4.10.0 (MIT) được sửa lúc build trong `electron.vite.config.mts`. Không gắn bộ nghe `session.webRequest` nào lên session của hồ sơ, vì nó làm tắt mọi tiện ích chặn quảng cáo.
 
-**Bản kế tiếp: mật khẩu**
+**Bản 0.11.0: mật khẩu** (máy tính; bản điện thoại chưa có)
 
 - Hỏi lưu mật khẩu sau khi đăng nhập, tự điền, chọn giữa nhiều tài khoản, gợi ý mật khẩu mạnh khi đăng ký, hỏi cập nhật khi mật khẩu đổi.
 - Cài đặt, Mật khẩu: tìm, xem, chép, sửa, xóa, thêm tay, kiểm tra mật khẩu yếu hoặc dùng chung, nhập và xuất CSV. Cách làm ở `docs/ARCHITECTURE.md`.
@@ -79,24 +79,24 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 **Bản 0.10.0**
 
 - Cảnh báo và chặn trang nguy hiểm, khiêu dâm, cờ bạc trên mọi bản, bật sẵn; tắt từng loại hoặc cho phép từng trang trong Cài đặt, Chặn trang xấu. Cách làm ở `docs/ARCHITECTURE.md`. Trang mới lập mà danh sách chưa có thì không bị chặn. Ai dùng máy cũng tắt được, chưa có mật khẩu khóa.
-- Mở trang bị mạng chặn bằng DNS, trên máy tính: tự nhận ra và mở lại bằng DNS bảo mật; chọn Tự động, Luôn dùng hoặc Tắt trong Cài đặt, Riêng tư và bảo mật. Cách làm ở `docs/ARCHITECTURE.md`.
+- Mở trang bị mạng chặn bằng DNS, trên máy tính (từ bản 0.11.0): tự nhận ra và mở lại bằng DNS bảo mật; chọn Tự động, Luôn dùng hoặc Tắt trong Cài đặt, Riêng tư và bảo mật. Cách làm ở `docs/ARCHITECTURE.md`.
 - Danh sách tự cập nhật qua nhánh `danh-sach-chan`; nhánh này chỉ có sau lần chạy đầu của workflow "Danh sách chặn".
 - Chuột phải trong giao diện: thanh địa chỉ và mọi ô nhập có menu Cắt, Sao chép, Dán. "Dán và mở địa chỉ" có ở thanh địa chỉ, chỗ trống của trang tab mới và menu của trang web. Mã ở `popupUiMenu` trong `electron/main/menu.ts`.
 - Biểu tượng trên thanh dấu trang: biểu tượng lớn (trên 24 KB) trước đây bị bỏ, giờ được thu nhỏ (`electron/main/{site-icon,icon-parser}.ts`). Dấu trang chưa có biểu tượng thì WebCRM hỏi trang chủ của chính website đó, qua session riêng không cookie, tối đa 300 website mỗi lần mở, bỏ qua trang trong danh sách chặn (`electron/main/bookmark-icons.ts`).
 - Mỗi tài khoản đồng bộ có hồ sơ riêng trên máy, không gộp dấu trang của hai tài khoản: xem `docs/DONG_BO.md`.
 
-**Chưa phát hành: trợ lý AI** (máy tính; bản điện thoại chưa có)
+**Bản 0.11.0: trợ lý AI** (máy tính; bản điện thoại chưa có)
 
 - Nút Trợ lý AI cạnh thanh địa chỉ, Ctrl/Cmd+Shift+Y, hoặc menu: hỏi đáp, tóm tắt trang đang mở, hỏi về đoạn đã bôi đen (chuột phải). Chọn Gemini, ChatGPT, Claude hoặc Ollama và nhập khóa trong Cài đặt, Trợ lý AI. Cách làm ở `docs/ARCHITECTURE.md`; bài thử ở `tests/e2e/ai.mts`.
 - Mới thử với dịch vụ AI giả. Chưa có câu trả lời thật nào từ Gemini, OpenAI, Claude hay Ollama, vì môi trường thử không có khóa. Chưa đọc được file PDF và khung nhúng.
 
-**Dịch trang web** (máy tính; bản điện thoại chưa có)
+**Bản 0.11.0: dịch trang web** (máy tính; bản điện thoại chưa có)
 
 - Mở trang tiếng nước ngoài thì hiện thanh hỏi dịch sang tiếng Việt, có "Luôn dịch" và "Không hỏi nữa" cho từng ngôn ngữ. Chế độ tự dịch, ngôn ngữ đích và các bộ đã tải nằm ở Cài đặt, Chung, Dịch trang web. Cũng có ở menu và chuột phải.
 - Dịch từ 54 ngôn ngữ, ngay trên máy, miễn phí, không cần khóa. Lần đầu dùng một ngôn ngữ phải tải bộ của nó, khoảng 26 MB cho tiếng Anh, thêm 26 đến 50 MB cho mỗi tiếng khác.
 - Chưa dịch: khung nhúng (iframe), chữ trong hình, PDF, tên tab. Cách làm ở `docs/ARCHITECTURE.md`; kiểm thử ở `tests/e2e/translate.mts`.
 
-**Bổ sung cho bằng Edge, Chrome, Cốc Cốc** (máy tính; điện thoại chưa có)
+**Bản 0.11.0: bổ sung cho bằng Edge, Chrome, Cốc Cốc** (máy tính; điện thoại chưa có)
 
 - Nhóm tab (tên, màu, thu gọn, nhớ khi mở lại), tìm tab và tab vừa đóng (Ctrl/Cmd+Shift+A), chia đôi màn hình, tab lâu không xem tự ngủ. Mã ở `electron/main/tab-manager.ts`, `electron/main/tools/tab-sleeper.ts`, `src/components/tabs/`, `src/components/browser/SplitView.tsx`.
 - Chế độ đọc (F9, Mac: Cmd+Option+R) và đọc to bằng giọng của hệ điều hành; chụp ảnh phần đang xem hoặc cả trang (Ctrl/Cmd+Shift+S); đưa video ra cửa sổ nổi; chia sẻ màn hình khi họp; đăng nhập website kiểu hộp thoại HTTP. Mã ở `electron/main/tools/`, `src/components/{reader,tools}/`.
@@ -104,7 +104,7 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Cố ý chưa làm: lưu thẻ thanh toán, vì cần cách bảo vệ riêng.
 - Chưa kiểm chứng: đặt làm trình duyệt mặc định trên Windows và Mac thật, giọng đọc tiếng Việt thật, chia sẻ màn hình trên Mac (phải cấp quyền ghi màn hình), chia sẻ tiếng của máy trên Windows.
 
-**Chưa phát hành: chặn quảng cáo có sẵn** (máy tính; bản điện thoại chưa có)
+**Bản 0.11.0: chặn quảng cáo có sẵn** (máy tính; bản điện thoại chưa có)
 
 - Bật sẵn, không cần cài tiện ích, chạy cả trong cửa sổ riêng tư. Nút hình khiên cạnh thanh địa chỉ cho biết số yêu cầu đã chặn và tắt được cho riêng từng trang; mục Chặn quảng cáo trong Cài đặt. Mã ở `electron/main/adblock/`, kiểm thử ở `tests/e2e/adblock.mts`, cách làm ở `docs/ARCHITECTURE.md`.
 - "Yêu cầu không theo dõi" giờ chạy được cùng lúc với tiện ích lọc nội dung.
