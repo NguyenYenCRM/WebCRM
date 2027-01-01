@@ -37,6 +37,8 @@ const SPEC = {
   'safety.gambling': flag(YES),
   /** Các trang luôn được mở, mỗi dòng một tên miền. */
   'safety.allowed': { initial: '' },
+  'passwords.save': flag(YES),
+  'passwords.autofill': flag(YES),
   'privacy.camera': oneOf('ask', ASK_OR_DENY),
   'privacy.microphone': oneOf('ask', ASK_OR_DENY),
   'privacy.geolocation': oneOf('ask', ASK_OR_DENY),

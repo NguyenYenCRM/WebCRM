@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { BaseWindow, nativeTheme, screen, WebContentsView, type Session, type WebContents } from 'electron';
 import { CHANNELS, type Command, type TabCommand, type UiEvent } from '../../shared/ipc';
 import { LIBRARY_CHANNELS, type LibraryTopic, type PageLink } from '../../shared/library';
+import { NO_PASSWORDS, type PasswordState } from '../../shared/passwords';
 import { NO_EXTENSIONS, storeId, type Anchor, type ExtensionsState } from '../../shared/extensions';
 import type { UpdateState } from '../../shared/update-api';
 import type { SafetyCategory } from '../../shared/safety';
@@ -18,6 +19,7 @@ import { rememberIcon } from './new-tab-data';
 import { choosePdfs, printPage, savePdf } from './page-tools';
 import { isWebUrl, resolveTarget } from './navigation-manager';
 import { webOrigin, type PermissionManager } from './permission-manager';
+import type { PasswordManager } from './passwords/password-manager';
 import type { SafetyGuard } from './safety/safety-guard';
 import type { ProfileManager } from './profile-manager';
 import { UI_URL } from './protocol';
@@ -36,6 +38,7 @@ export interface WindowServices {
   media: MediaService;
   safety: SafetyGuard;
   permissions: PermissionManager;
+  passwords: PasswordManager;
   profiles: ProfileManager;
   openProfile(id: string): void;
   removeProfile(id: string): Promise<void>;
@@ -139,6 +142,7 @@ export class BrowserWindowController implements TabHost {
         if (!this.window.isDestroyed()) this.window.contentView.removeChildView(tab.view);
       },
       onActivated: () => {
+        this.services.passwords.closePicker();
         if (this.htmlFullscreenTab && this.htmlFullscreenTab !== this.tabs.activeTab) this.setHtmlFullscreen(null);
         this.layout();
         this.focusActive();
@@ -256,6 +260,7 @@ export class BrowserWindowController implements TabHost {
       isPrivate: this.profile.isPrivate,
       profile: { id: this.profile.id, name: this.profile.name, avatar: this.profile.avatar },
       permissionPrompt: this.tabs.activeTab ? this.services.permissions.promptFor(this.tabs.activeTab.contents) : null,
+      passwords: this.passwordState(),
       notices: this.notices,
       bookmarkId: this.currentBookmarkId(),
       prefs: this.profile.prefs.all(),
@@ -264,6 +269,14 @@ export class BrowserWindowController implements TabHost {
       media: { found: this.websiteTab !== null && this.services.media.detector.found(this.websiteTab.contents), tools: this.services.media.tools.state },
       extensions: this.extensionsState()
     };
+  }
+
+  private passwordState(): PasswordState {
+    const tab = this.websiteTab;
+    if (!tab) return NO_PASSWORDS;
+    const state = this.services.passwords.state(tab.contents);
+    const { picker } = state;
+    return picker ? { ...state, picker: { ...picker, x: picker.x + this.insets.left, y: picker.y + this.insets.top } } : state;
   }
 
   private extensionsState(): ExtensionsState {
@@ -642,6 +655,10 @@ export class BrowserWindowController implements TabHost {
 
   attachPageHandlers(tab: Tab): void {
     this.bindShortcuts(tab.contents);
+    this.services.passwords.watch(tab.contents, this.profile, () => {
+      const { x, y } = this.window.getContentBounds();
+      return { x: x + this.insets.left, y: y + this.insets.top };
+    });
     this.services.media.detector.watch(tab.contents, () => this.push());
     tab.contents.on('context-menu', (_e, params) => void popupPageMenu(this, tab, params));
   }

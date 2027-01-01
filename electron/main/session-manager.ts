@@ -1,6 +1,15 @@
+import { join } from 'node:path';
 import { app, session, type Session } from 'electron';
 import type { Preferences } from '../../shared/settings';
 import { servePlaceholders, serveUi } from './protocol';
+
+/** Phần nhận ra ô đăng nhập, chạy cạnh mỗi website trong thế giới riêng mà mã của trang không chạm tới được. */
+function addPagePreload(ses: Session): void {
+  const filePath = join(__dirname, '../preload/page.js');
+  if ('registerPreloadScript' in ses) ses.registerPreloadScript({ type: 'frame', filePath });
+  // Electron 32 chỉ có một danh sách chung; ExtensionHost thêm file của mình vào sau.
+  else (ses as unknown as { setPreloads(paths: string[]): void }).setPreloads([filePath]);
+}
 
 /** Tạo và cấu hình Electron Session cho giao diện, cho từng hồ sơ và cho phiên riêng tư. */
 export class SessionManager {
@@ -28,6 +37,7 @@ export class SessionManager {
     if (!this.configured.has(ses)) {
       this.configured.add(ses);
       servePlaceholders(ses);
+      addPagePreload(ses);
       // Nhiều website từ chối phục vụ khi thấy "Electron/x" trong User-Agent.
       const appToken = new RegExp(` (?:Electron|${app.getName()})/\\S+`, 'gi');
       ses.setUserAgent(ses.getUserAgent().replace(appToken, ''));

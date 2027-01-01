@@ -69,6 +69,13 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Tải video theo độ phân giải và MP3: `electron/main/media/`. yt-dlp và ffmpeg được tải và kiểm tra mã SHA-256 khi người dùng bấm cài, không nằm trong bộ cài. Video có khóa bản quyền thì không tải.
 - Tiện ích mở rộng kiểu Chrome: `electron/main/extensions/`, thư viện `electron-chrome-extensions` 4.10.0 (MIT) được sửa lúc build trong `electron.vite.config.mts`. Không gắn bộ nghe `session.webRequest` nào lên session của hồ sơ, vì nó làm tắt mọi tiện ích chặn quảng cáo.
 
+**Bản kế tiếp: mật khẩu**
+
+- Hỏi lưu mật khẩu sau khi đăng nhập, tự điền, chọn giữa nhiều tài khoản, gợi ý mật khẩu mạnh khi đăng ký, hỏi cập nhật khi mật khẩu đổi.
+- Cài đặt, Mật khẩu: tìm, xem, chép, sửa, xóa, thêm tay, kiểm tra mật khẩu yếu hoặc dùng chung, nhập và xuất CSV. Cách làm ở `docs/ARCHITECTURE.md`.
+- Mỗi hồ sơ một kho, chỉ nằm trên máy, không đồng bộ. Chưa có mật khẩu chính: ai dùng chung tài khoản máy tính thì xem được, trừ máy Mac có Touch ID được hỏi vân tay (phần này chưa thử trên Mac thật).
+- Chưa có passkey, và chưa có trên bản điện thoại.
+
 **Bản 0.10.0**
 
 - Cảnh báo và chặn trang nguy hiểm, khiêu dâm, cờ bạc trên mọi bản, bật sẵn; tắt từng loại hoặc cho phép từng trang trong Cài đặt, Chặn trang xấu. Cách làm ở `docs/ARCHITECTURE.md`. Trang mới lập mà danh sách chưa có thì không bị chặn. Ai dùng máy cũng tắt được, chưa có mật khẩu khóa.

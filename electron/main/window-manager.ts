@@ -4,6 +4,7 @@ import type { UpdateState } from '../../shared/update-api';
 import { BrowserWindowController } from './browser-window';
 import type { ProfileContext, SavedWindow } from './data-port';
 import type { MediaService } from './media/media-service';
+import type { PasswordManager } from './passwords/password-manager';
 import type { PermissionManager } from './permission-manager';
 import type { SafetyGuard } from './safety/safety-guard';
 import type { ProfileManager } from './profile-manager';
@@ -32,7 +33,8 @@ export class WindowManager {
     private update: () => UpdateState,
     private onBookmarksChanged: (profileId: string) => void,
     private media: MediaService,
-    private safety: SafetyGuard
+    private safety: SafetyGuard,
+    private passwords: PasswordManager
   ) {
     app.on('before-quit', () => {
       this.saveNow(true);
@@ -55,6 +57,7 @@ export class WindowManager {
         uiSession: this.sessions.getUiSession(),
         profileSession: this.sessions.getProfileSession(profile.partition),
         permissions: this.permissions,
+        passwords: this.passwords,
         profiles: this.profiles,
         icon: this.icon,
         update: this.update,

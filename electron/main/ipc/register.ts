@@ -5,6 +5,7 @@ import { registerExtensionsIpc } from './extensions';
 import { registerLibraryIpc, type Handle } from './library';
 import { registerMediaIpc } from './media';
 import { registerNewsIpc } from './news';
+import { registerPasswordsIpc } from './passwords';
 import { registerPrivacyIpc } from './privacy';
 import { registerSettingsIpc } from './settings';
 import { registerSyncIpc } from './sync';
@@ -12,6 +13,7 @@ import { registerUpdateIpc } from './update';
 import { suggest } from '../suggestions';
 import type { SyncManager } from '../sync-manager';
 import type { MediaService } from '../media/media-service';
+import type { PasswordManager } from '../passwords/password-manager';
 import type { Updater } from '../updater';
 import type { WindowManager } from '../window-manager';
 import { asBoolean, asEngineInput, asInsets, asInteger, asOneOf, asString } from './validate';
@@ -29,13 +31,14 @@ function authorize(event: IpcMainInvokeEvent, windows: WindowManager): BrowserWi
   return controller;
 }
 
-export function registerIpc(windows: WindowManager, updater: Updater, sync: SyncManager, media: MediaService): void {
+export function registerIpc(windows: WindowManager, updater: Updater, sync: SyncManager, media: MediaService, passwords: PasswordManager): void {
   const handle: Handle = (channel, run) => {
     ipcMain.handle(channel, (event, ...args: unknown[]) => run(authorize(event, windows), ...args));
   };
 
   registerLibraryIpc(handle);
   registerPrivacyIpc(handle);
+  registerPasswordsIpc(handle, passwords);
   registerSettingsIpc(handle);
   registerNewsIpc(handle);
   registerSyncIpc(handle, sync);

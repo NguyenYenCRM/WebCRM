@@ -4,6 +4,7 @@ import { LIBRARY_CHANNELS as LIB, type LibraryTopic } from '../../shared/library
 import { MEDIA_CHANNELS as MEDIA } from '../../shared/media';
 import { EXTENSION_CHANNELS as EXT } from '../../shared/extensions';
 import { NEWS_CHANNELS } from '../../shared/news';
+import { PASSWORD_CHANNELS as PASS } from '../../shared/passwords';
 import { PRIVACY_CHANNELS as PRIV } from '../../shared/privacy';
 import { SETTINGS_CHANNELS as SET } from '../../shared/settings-api';
 import { SYNC_CHANNELS as SYNC } from '../../shared/sync/api';
@@ -133,6 +134,22 @@ const api: WebCrmApi = {
     findUpdate: (id) => ipcRenderer.invoke(EXT.update, id),
     activate: (id, anchor) => ipcRenderer.invoke(EXT.activate, id, anchor),
     showMenu: (id, anchor) => ipcRenderer.invoke(EXT.menu, id, anchor)
+  },
+  passwords: {
+    list: () => ipcRenderer.invoke(PASS.list),
+    reveal: (id) => ipcRenderer.invoke(PASS.reveal, id),
+    copy: (id) => ipcRenderer.invoke(PASS.copy, id),
+    save: (input) => ipcRenderer.invoke(PASS.save, input),
+    remove: (id) => ipcRenderer.invoke(PASS.remove, id),
+    allowSite: (origin) => ipcRenderer.invoke(PASS.allowSite, origin),
+    check: () => ipcRenderer.invoke(PASS.check),
+    generate: () => ipcRenderer.invoke(PASS.generate),
+    importCsv: () => ipcRenderer.invoke(PASS.importCsv),
+    exportCsv: () => ipcRenderer.invoke(PASS.exportCsv),
+    answer: (promptId, answer, username) => ipcRenderer.invoke(PASS.answer, promptId, answer, username),
+    fill: (id) => ipcRenderer.invoke(PASS.fill, id),
+    fillGenerated: () => ipcRenderer.invoke(PASS.fillGenerated),
+    closePicker: () => ipcRenderer.invoke(PASS.closePicker)
   },
   onLibraryChanged: (listener) => subscribe<LibraryTopic>(LIB.changed, listener),
   onState: (listener) => subscribe<WindowState>(CHANNELS.stateChanged, listener),

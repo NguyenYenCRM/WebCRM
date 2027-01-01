@@ -2,6 +2,7 @@
 
 import type { ExtensionsState } from './extensions';
 import type { SafetyCategory } from './safety';
+import type { PasswordState } from './passwords';
 import type { PermissionPrompt, ProfileInfo } from './privacy';
 import type { MediaState } from './media';
 import type { Preferences } from './settings';
@@ -63,6 +64,7 @@ export interface WindowState {
   profile: ProfileInfo;
   /** Yêu cầu quyền đang chờ của tab đang mở. */
   permissionPrompt: PermissionPrompt | null;
+  passwords: PasswordState;
   notices: Notice[];
   /** Mã dấu trang của trang đang mở, hoặc null. */
   bookmarkId: number | null;

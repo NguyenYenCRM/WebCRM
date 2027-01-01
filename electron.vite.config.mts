@@ -40,7 +40,7 @@ export default defineConfig({
   preload: {
     plugins: [patchExtensionPreload],
     // Preload trong sandbox bắt buộc là một file CommonJS duy nhất, nên các file này không được dùng chung mã.
-    build: { outDir: outDir('preload'), ...nodeTarget, externalizeDeps: { exclude: ['electron-chrome-extensions'] }, rollupOptions: { input: { index: resolve('electron/preload/index.ts'), extension: resolve('electron/preload/extension.ts') }, output: { format: 'cjs', entryFileNames: '[name].js' } } }
+    build: { outDir: outDir('preload'), ...nodeTarget, externalizeDeps: { exclude: ['electron-chrome-extensions'] }, rollupOptions: { input: { index: resolve('electron/preload/index.ts'), extension: resolve('electron/preload/extension.ts'), page: resolve('electron/preload/page.ts') }, output: { format: 'cjs', entryFileNames: '[name].js' } } }
   },
   renderer: {
     root: '.',

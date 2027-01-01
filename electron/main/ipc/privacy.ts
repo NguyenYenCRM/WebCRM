@@ -22,7 +22,7 @@ export function registerPrivacyIpc(handle: Handle): void {
   handle(C.profilesRemove, async (c, value) => {
     const profile = c.profiles.list().find((p) => p.id === asString(value, ID));
     if (!profile) return false;
-    const detail = 'Dấu trang, lịch sử, cookie và các tab của hồ sơ này bị xóa vĩnh viễn. File đã tải xuống vẫn còn trên máy.';
+    const detail = 'Dấu trang, lịch sử, mật khẩu đã lưu, cookie và các tab của hồ sơ này bị xóa vĩnh viễn. File đã tải xuống vẫn còn trên máy.';
     if (!(await confirm(c.window, `Xóa hồ sơ "${profile.name}"?`, detail, 'Xóa hồ sơ'))) return false;
     await c.removeProfile(profile.id);
     return true;
@@ -58,7 +58,7 @@ export function registerPrivacyIpc(handle: Handle): void {
       c.profiles.forgetZoomLater(c.profile);
       c.forgetOpenHistory();
     }
-    for (const topic of ['history', 'downloads'] as const) c.libraryChanged(topic);
+    for (const topic of ['history', 'downloads', 'passwords'] as const) c.libraryChanged(topic);
   });
   handle(C.clearSite, async (c) => {
     const origin = c.currentOrigin();

@@ -7,6 +7,7 @@ import { MEDIA_MIME } from './media/media-download';
 import { MediaService } from './media/media-service';
 import { installApplicationMenu } from './menu';
 import { PermissionManager } from './permission-manager';
+import { PasswordManager } from './passwords/password-manager';
 import { ProfileManager } from './profile-manager';
 import { SafetyGuard } from './safety/safety-guard';
 import { registerScheme } from './protocol';
@@ -41,6 +42,10 @@ async function start(): Promise<void> {
   const permissions = new PermissionManager({
     onPromptsChanged: (contents) => windows.byTab(contents)?.onPromptsChanged(),
     onRefused: (contents, message) => windows.byTab(contents)?.notify(message)
+  });
+  const passwords = new PasswordManager({
+    onChanged: (contents) => windows.byTab(contents)?.push(),
+    onSaved: () => windows.libraryChanged('passwords')
   });
   const profiles = new ProfileManager(join(app.getPath('userData'), 'webcrm.db'), sessions, permissions, {
     onChanged: (topic) => windows.libraryChanged(topic),
@@ -86,7 +91,7 @@ async function start(): Promise<void> {
   windows = new WindowManager(sessions, profiles, permissions, join(app.getAppPath(), 'build/icon.png'), () => updater.state, (id) => {
     sync.changed(id);
     icons.schedule();
-  }, media, safety);
+  }, media, safety, passwords);
   app.on('will-quit', () => {
     sync.closeAll();
     icons.closeAll();
@@ -97,7 +102,7 @@ async function start(): Promise<void> {
     icons.schedule();
   });
 
-  registerIpc(windows, updater, sync, media);
+  registerIpc(windows, updater, sync, media, passwords);
   installApplicationMenu((action) => windows.runShortcut(action));
   // Đợi tiện ích nạp xong để chúng kịp chặn quảng cáo ở các tab được mở lại, nhưng không để một tiện ích lỗi giữ cửa sổ quá lâu.
   await Promise.race([profiles.last().extensions?.ready, new Promise((done) => setTimeout(done, 4000))]);

@@ -5,6 +5,7 @@ import { useActiveTab } from '../../stores/browser-store';
 import { MediaButton } from '../media/MediaButton';
 import { ExtensionButtons } from '../extensions/ExtensionButtons';
 import { IconButton } from '../browser/IconButton';
+import { PasswordButton } from '../passwords/PasswordButton';
 import { ProfileButton } from '../profiles/ProfileButton';
 import { AddressBar } from './AddressBar';
 
@@ -22,6 +23,7 @@ export function NavigationBar() {
         : <IconButton icon={RotateCw} label="Tải lại" onClick={() => void command('reload')} />}
       <IconButton icon={House} label="Trang chủ" onClick={() => void command('home')} />
       <AddressBar />
+      <PasswordButton />
       <MediaButton />
       <ExtensionButtons />
       <DownloadButton />

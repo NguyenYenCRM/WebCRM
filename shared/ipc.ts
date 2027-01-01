@@ -2,6 +2,7 @@ import type { BookmarkNode, LibraryApi } from './library';
 import type { MediaApi } from './media';
 import type { ExtensionsApi } from './extensions';
 import type { NewsApi } from './news';
+import type { PasswordsApi } from './passwords';
 import type { PrivacyApi } from './privacy';
 import type { SettingsApi } from './settings-api';
 import type { SyncApi } from './sync/api';
@@ -23,7 +24,7 @@ export type TabCommand = (typeof TAB_COMMANDS)[number];
 
 export type UiEvent =
   | 'focus-address' | 'reset-address' | 'edit-bookmark' | 'open-find' | 'find-next' | 'find-previous'
-  | 'open-profiles' | 'open-clear-data' | 'open-sync' | 'open-extensions'
+  | 'open-profiles' | 'open-clear-data' | 'open-sync' | 'open-passwords' | 'open-extensions'
   | 'panel-bookmarks' | 'panel-history' | 'panel-downloads'
   | `edit-node:${BookmarkNode['type']}:${number}`;
 
@@ -54,7 +55,7 @@ export interface EngineInput {
 }
 
 /** API duy nhất mà giao diện điều khiển nhìn thấy. Trang web KHÔNG có API này. */
-export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi, SyncApi, MediaApi, ExtensionsApi {
+export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi, SyncApi, MediaApi, ExtensionsApi, PasswordsApi {
   platform: Platform;
   getState(): Promise<WindowState>;
   command(name: Command): Promise<void>;
