@@ -1,7 +1,8 @@
 /** Kênh IPC và API của việc đồng bộ. Preload nạp file này nên nó không được kéo theo thư viện nào. */
 export const SYNC_CHANNELS = {
   state: 'webcrm:sync-state', signIn: 'webcrm:sync-sign-in',
-  mailReady: 'webcrm:sync-mail-ready', sendCode: 'webcrm:sync-send-code', signInWithCode: 'webcrm:sync-sign-in-code',
+  methods: 'webcrm:sync-methods', signInWith: 'webcrm:sync-sign-in-with', cancelSignIn: 'webcrm:sync-sign-in-cancel',
+  sendCode: 'webcrm:sync-send-code', signInWithCode: 'webcrm:sync-sign-in-code',
   signOut: 'webcrm:sync-sign-out', now: 'webcrm:sync-now', setServer: 'webcrm:sync-set-server'
 } as const;
 
@@ -21,6 +22,16 @@ export interface SyncState {
 /** `elsewhere`: tài khoản được mở trong cửa sổ của hồ sơ riêng, hồ sơ này giữ nguyên. */
 export type SignInResult = 'signed-in' | 'elsewhere';
 
+export const PROVIDERS = ['google', 'microsoft'] as const;
+export type Provider = (typeof PROVIDERS)[number];
+export interface SignInMethods {
+  password: boolean;
+  /** Mã gửi qua email. */
+  code: boolean;
+  google: boolean;
+  microsoft: boolean;
+}
+
 export interface SyncApi {
   sync: {
     state(): Promise<SyncState>;
@@ -29,8 +40,11 @@ export interface SyncApi {
      * `confirm`: máy chủ đã gửi mã xác nhận tới email; gọi signInWithCode với mã đó.
      */
     signIn(email: string, password: string): Promise<SignInResult | 'confirm'>;
-    /** Máy chủ gửi được thư, nên đăng nhập bằng mã được. Không hỏi được máy chủ thì là false. */
-    mailReady(): Promise<boolean>;
+    /** Không hỏi được máy chủ thì chỉ còn mật khẩu. */
+    methods(): Promise<SignInMethods>;
+    /** Mở trang đăng nhập trong trình duyệt mặc định và chờ người dùng xong ở đó. */
+    signInWith(provider: Provider): Promise<SignInResult>;
+    cancelSignIn(): Promise<void>;
     /** Gửi mã tới email. Email chưa có tài khoản thì tài khoản được tạo khi mã đúng. */
     sendCode(email: string): Promise<void>;
     signInWithCode(email: string, code: string): Promise<SignInResult>;

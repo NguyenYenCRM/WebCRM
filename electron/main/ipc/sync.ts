@@ -1,10 +1,10 @@
-import { SYNC_CHANNELS as C } from '../../../shared/sync/api';
+import { PROVIDERS, SYNC_CHANNELS as C } from '../../../shared/sync/api';
 import type { BrowserWindowController } from '../browser-window';
 import { askOwner } from '../library-actions';
 import { filledFor } from '../tools/import-browsers';
 import type { ChoosePlace, ProfileSync, SyncManager } from '../sync-manager';
 import type { Handle } from './library';
-import { asString } from './validate';
+import { asOneOf, asString } from './validate';
 
 const EMAIL = 320;
 const PASSWORD = 200;
@@ -30,7 +30,9 @@ export function registerSyncIpc(handle: Handle, manager: SyncManager): void {
 
   handle(C.state, (c) => manager.of(c.profile.id).state());
   handle(C.signIn, (c, email, password) => editable(c).signIn(asString(email, EMAIL).trim(), asString(password, PASSWORD), choosePlace(c)));
-  handle(C.mailReady, (c) => editable(c).mailReady());
+  handle(C.methods, (c) => editable(c).methods());
+  handle(C.signInWith, (c, provider) => editable(c).signInWith(asOneOf(provider, PROVIDERS), choosePlace(c)));
+  handle(C.cancelSignIn, (c) => editable(c).cancelSignIn());
   handle(C.sendCode, (c, email) => editable(c).sendCode(asString(email, EMAIL).trim()));
   handle(C.signInWithCode, (c, email, code) => editable(c).signInWithCode(asString(email, EMAIL).trim(), asString(code, CODE).replace(/\s/g, ''), choosePlace(c)));
   handle(C.signOut, (c) => editable(c).signOut());
