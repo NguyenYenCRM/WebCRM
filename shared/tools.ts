@@ -60,6 +60,8 @@ export const PERSON_LABELS: Record<PersonField, string> = {
 export interface ImportSource {
   id: string;
   label: string;
+  /** Email đang đăng nhập ở đó, để người dùng nhận ra trình duyệt của mình. */
+  email?: string | undefined;
 }
 export interface ClosedTabInfo {
   id: number;

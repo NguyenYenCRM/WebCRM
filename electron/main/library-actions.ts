@@ -66,6 +66,7 @@ export async function importBookmarks(window: BaseWindow, { store }: ProfileCont
 }
 
 export function importSummary({ bookmarks, folders, duplicates, unsupported }: ImportResult): string {
+  if (!bookmarks && !folders && duplicates && !unsupported) return `Không có gì mới: ${duplicates} mục đã có sẵn trong WebCRM.`;
   const parts = [`Đã nhập ${bookmarks} dấu trang và ${folders} thư mục.`];
   if (duplicates) parts.push(`${duplicates} mục đã có sẵn.`);
   if (unsupported) parts.push(`${unsupported} mục có địa chỉ không dùng được.`);
