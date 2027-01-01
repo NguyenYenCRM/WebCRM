@@ -88,6 +88,8 @@ async function test(name: string, body: () => Promise<void>, ms = 100_000): Prom
     failed++;
     console.log(`HỎNG ${name}\n`, error);
     shot(`hong-${failed}`);
+    const now = ui().then((page) => page.evaluate(() => `con trỏ ở ${document.activeElement?.outerHTML.slice(0, 120)}; chữ: ${document.body.innerText.slice(0, 400)}`));
+    console.log('Giao diện lúc hỏng:', await Promise.race([now, sleep(20_000)]).catch(String));
   }
 }
 
@@ -179,17 +181,17 @@ await test('tìm trong trang', async () => {
 });
 const panel = async (name: string): Promise<void> => { await (await ui()).getByRole('region', { name }).waitFor({ timeout: 20_000 }); };
 await test('quảng cáo: file không tải, hộp bị ẩn; tắt cho một trang thì hiện lại', async () => {
-  // Bộ lọc được nạp ở luồng nền lúc mở ứng dụng.
   await open(`${SITE}/quang-cao`);
+  const result = async (text: string): Promise<void> => { await until(text, async () => (await (await site('/quang-cao')).locator('#kq').textContent()) === text); };
+  await result('File quảng cáo bị chặn');
   const page = await site('/quang-cao');
-  assert.equal(await page.locator('#kq').textContent(), 'File quảng cáo bị chặn');
   await until('hộp quảng cáo bị ẩn', async () => !(await page.locator('.adsbygoogle-box').isVisible()));
   shot('14-chan-quang-cao');
   await menu('Đang chặn quảng cáo');
-  await until('quảng cáo hiện lại', async () => (await (await site('/quang-cao')).locator('#kq').textContent()) === 'File quảng cáo đã chạy');
+  await result('File quảng cáo đã tải');
   assert.ok(await (await site('/quang-cao')).locator('.adsbygoogle-box').isVisible());
   await menu('Chặn quảng cáo');
-  await until('chặn lại', async () => (await (await site('/quang-cao')).locator('#kq').textContent()) === 'File quảng cáo bị chặn');
+  await result('File quảng cáo bị chặn');
 });
 const PASSWORD = '[name=password]';
 await test('mật khẩu: hỏi lưu sau khi vào trang', async () => {
@@ -206,8 +208,11 @@ await test('mật khẩu: hỏi lưu sau khi vào trang', async () => {
   await panel('Lưu mật khẩu');
   await sleep(500);
   shot('15-luu-mat-khau');
-  await (await ui()).getByRole('button', { name: 'Lưu', exact: true }).click();
-  await sleep(1500);
+  await touch(await ui(), '.page-bar .main');
+  await (await ui()).getByRole('region', { name: 'Lưu mật khẩu' }).waitFor({ state: 'detached', timeout: 10_000 });
+  await sleep(500);
+  const typing = await (await ui()).evaluate(() => document.querySelector('.bottom-bar, nav') === null);
+  assert.equal(typing, false, 'Chạm Lưu không được làm thanh địa chỉ nhận con trỏ');
 });
 await test('trợ lý AI gọi được máy chủ thật; khóa sai thì báo', async () => {
   await menu('Trợ lý AI');

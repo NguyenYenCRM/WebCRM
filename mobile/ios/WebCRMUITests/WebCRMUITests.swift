@@ -165,7 +165,7 @@ final class WebCRMUITests: XCTestCase {
         shot("11-chan-quang-cao")
         press("Menu")
         press("Đang chặn quảng cáo")
-        wait("File quảng cáo đã chạy")
+        wait("File quảng cáo đã tải")
         wait("Hộp quảng cáo")
     }
 
