@@ -1,13 +1,9 @@
 **Có gì mới**
 
-- WebCRM tự cập nhật: tự tải bản mới trong lúc bạn dùng và tự cài khi bạn đóng ứng dụng, các tab và dữ liệu vẫn còn. Ubuntu hỏi mật khẩu của máy; Android hỏi cho phép một lần; iPhone, iPad chỉ báo có bản mới. Lần lên bản này bạn còn phải tự cài.
-- Android, iPhone, iPad có thêm: đăng nhập và đồng bộ dấu trang, trợ lý AI, lưu mật khẩu và tự điền, chặn quảng cáo, DNS bảo mật, dịch trang.
-- Sao lưu, khôi phục dữ liệu và xuất lịch sử trong Cài đặt, trên máy tính.
-- Trợ lý AI có danh sách ChatGPT, Claude, Copilot, Gemini: chọn một rồi đăng nhập bằng tài khoản của mình, không cần khóa. Trên máy tính, trang AI mở ngay trong bảng bên trái.
-- Nút Đồng bộ cạnh Trợ lý AI: chọn một trình duyệt trên máy là dấu trang của trình duyệt đó hiện trên thanh.
-- Nút dùng tài khoản Google để đăng nhập đồng bộ WebCRM, trên máy tính. Nút chỉ hiện khi máy chủ WebCRM đã bật chức năng này.
-- Trang tab mới: rê chuột vào một dòng ở Yêu thích hoặc Truy cập gần đây là hiện nút xóa, có Hoàn tác.
-- Không tự dịch các trang đăng nhập; đọc to trên Mac không còn đọc lặp câu.
+- Trang tab mới có nhiều nguồn tin hơn, trộn đều nhau: thêm BBC, RFI và RFA Tiếng Việt, cùng AP, DW, NPR, Snopes bằng tiếng Anh và nhiều báo trong nước. Nguồn nào bị mạng của bạn chặn thì các nguồn khác vẫn hiện.
+- Trang tab mới, trên máy tính: rê chuột vào một dòng ở Yêu thích hoặc Truy cập gần đây là hiện nút xóa, có Hoàn tác.
+- Khi đăng nhập Google, trang không còn đứng chờ passkey trên Mac và Ubuntu.
+- Trợ lý AI chỉ rõ hơn cách đăng nhập bằng tài khoản Google.
 
 **Chọn đúng file cho máy của bạn**
 
