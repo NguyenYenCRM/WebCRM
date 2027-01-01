@@ -225,8 +225,15 @@ final class WebCRMUITests: XCTestCase {
         press("Cài đặt")
         let choice = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Trang bị mạng chặn tên' AND value != nil")).firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: Self.patience), state)
-        for _ in 0..<6 where !choice.isHittable { app.swipeUp() }
-        choice.tap()
+        // Đưa mục này vào giữa màn hình, chờ trang cuộn dừng hẳn rồi mới chạm.
+        for _ in 0..<8 where !choice.isHittable || choice.frame.midY > app.frame.height * 0.75 { app.swipeUp(velocity: .slow) }
+        let always = app.buttons["Luôn dùng DNS bảo mật"].firstMatch
+        for _ in 0..<3 where !always.exists {
+            sleep(2)
+            choice.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+            _ = always.waitForExistence(timeout: 10)
+        }
+        if !always.exists { shot("hong-dns"); XCTFail("Danh sách chọn DNS không mở: \(choice.frame). \(state)") }
         press("Luôn dùng DNS bảo mật")
         press("Đóng")
         open("example.com")
