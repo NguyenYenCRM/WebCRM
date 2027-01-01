@@ -1,13 +1,11 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { session } from 'electron';
 import { belongsTo, parseSites, SAFETY_CATEGORIES, siteOf, type SafetyCategory } from '../../../shared/safety';
 import type { ProfileContext } from '../data-port';
+import { downloadList } from '../list-download';
 import { Blocklist } from './blocklist';
 
 const FIRST_CHECK_MS = 20_000;
 const CHECK_EVERY_MS = 6 * 3_600_000;
-const TIMEOUT_MS = 60_000;
-const MAX_BYTES = 20_000_000;
 
 export interface SafetyGuardOptions {
   /** Danh sách kèm trong ứng dụng. */
@@ -69,10 +67,10 @@ export class SafetyGuard {
   /** Lấy danh sách mới nếu có. Lỗi mạng hay file hỏng thì vẫn dùng danh sách đang có. */
   async update(): Promise<boolean> {
     try {
-      const base = `https://raw.githubusercontent.com/${this.options.repository}/danh-sach-chan`;
-      const version = (await this.download(`${base}/blocklist-version.txt`)).toString('utf8').trim();
+      const { repository } = this.options;
+      const version = (await downloadList(repository, 'blocklist-version.txt')).toString('utf8').trim();
       if (this.version && version <= this.version) return false;
-      const file = await this.download(`${base}/blocklist.bin`);
+      const file = await downloadList(repository, 'blocklist.bin');
       const list = Blocklist.parse(file);
       if (this.version && list.about.version <= this.version) return false;
       this.list = list;
@@ -82,13 +80,5 @@ export class SafetyGuard {
     } catch {
       return false;
     }
-  }
-
-  private async download(url: string): Promise<Buffer> {
-    const response = await session.fromPartition('webcrm-safety').fetch(url, { credentials: 'omit', cache: 'no-cache', signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (!response.ok) throw new Error(String(response.status));
-    const file = Buffer.from(await response.arrayBuffer());
-    if (file.length > MAX_BYTES) throw new Error('Danh sách quá lớn');
-    return file;
   }
 }

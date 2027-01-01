@@ -1,4 +1,4 @@
-# Mỗi ngày tạo lại danh sách chặn trang nguy hiểm, khiêu dâm và cờ bạc rồi đặt vào nhánh `danh-sach-chan`.
+# Mỗi ngày tạo lại danh sách chặn trang nguy hiểm, khiêu dâm, cờ bạc và bộ lọc quảng cáo rồi đặt vào nhánh `danh-sach-chan`.
 # WebCRM trên các máy tự lấy danh sách từ nhánh đó. Nguồn hỏng thì lần chạy báo lỗi và danh sách cũ được giữ nguyên.
 name: Danh sách chặn
 on:
@@ -19,14 +19,15 @@ jobs:
       - run: npm ci --ignore-scripts
       # Tạo thẳng vào resources để bài kiểm thử (chặn đúng trang xấu, không chặn trang tốt) chạy trên danh sách mới.
       - run: node scripts/build-blocklist.mjs
-      - run: npx vitest run tests/unit/safety.test.ts
+      - run: node scripts/build-adblock.mjs
+      - run: npx vitest run tests/unit/safety.test.ts tests/unit/adblock.test.ts
       - name: Thay danh sách trên nhánh danh-sach-chan
         run: |
           mkdir "$RUNNER_TEMP/moi"
-          cp resources/blocklist.bin resources/blocklist-version.txt "$RUNNER_TEMP/moi/"
+          cp resources/blocklist.bin resources/blocklist-version.txt resources/adblock.json.gz resources/adblock-version.txt resources/adblock-LICENSE.txt "$RUNNER_TEMP/moi/"
           # Nhánh này luôn chỉ có một commit, để kho không phình ra theo từng ngày.
           git switch --discard-changes --orphan danh-sach-chan
           cp "$RUNNER_TEMP"/moi/* .
-          git add blocklist.bin blocklist-version.txt
+          git add blocklist.bin blocklist-version.txt adblock.json.gz adblock-version.txt adblock-LICENSE.txt
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Danh sách chặn $(cat blocklist-version.txt)"
           git push --force origin danh-sach-chan

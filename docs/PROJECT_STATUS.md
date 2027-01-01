@@ -104,6 +104,12 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Cố ý chưa làm: lưu thẻ thanh toán, vì cần cách bảo vệ riêng.
 - Chưa kiểm chứng: đặt làm trình duyệt mặc định trên Windows và Mac thật, giọng đọc tiếng Việt thật, chia sẻ màn hình trên Mac (phải cấp quyền ghi màn hình), chia sẻ tiếng của máy trên Windows.
 
+**Chưa phát hành: chặn quảng cáo có sẵn** (máy tính; bản điện thoại chưa có)
+
+- Bật sẵn, không cần cài tiện ích, chạy cả trong cửa sổ riêng tư. Nút hình khiên cạnh thanh địa chỉ cho biết số yêu cầu đã chặn và tắt được cho riêng từng trang; mục Chặn quảng cáo trong Cài đặt. Mã ở `electron/main/adblock/`, kiểm thử ở `tests/e2e/adblock.mts`, cách làm ở `docs/ARCHITECTURE.md`.
+- "Yêu cầu không theo dõi" giờ chạy được cùng lúc với tiện ích lọc nội dung.
+- Đã thử với trang chủ thật của VnExpress, Tuổi Trẻ, VietnamPlus. YouTube: đã thử phần sửa dữ liệu với nội dung trang thật, chưa xem được video nào vì YouTube đòi xác minh máy thử trên đám mây. YouTube hay đổi cách đưa quảng cáo nên phần này có lúc phải sửa lại.
+
 ## Kết quả kiểm thử (Linux, Electron 45.8.3)
 
 - Bộ cài `.exe`: cài, tạo lối tắt và gỡ đều được trong Wine (đã bỏ PowerShell giả của Wine). WebCRM không mở được trong Wine, và bản Electron gốc cũng vậy; trên Windows thật của GitHub thì cài và mở được.

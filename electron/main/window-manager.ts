@@ -2,6 +2,7 @@ import { app, BaseWindow, nativeTheme, type WebContents } from 'electron';
 import type { LibraryTopic } from '../../shared/library';
 import type { UpdateState } from '../../shared/update-api';
 import type { AiService } from './ai/service';
+import type { AdLists } from './adblock/ad-lists';
 import { BrowserWindowController } from './browser-window';
 import type { ProfileContext, SavedWindow } from './data-port';
 import type { PageRequests } from './tools/page-requests';
@@ -44,6 +45,7 @@ export class WindowManager {
     private translate: TranslateService
     private dns: SecureDns
     private requests: PageRequests
+    private ads: AdLists
   ) {
     startTabSleeper(() => [...this.windows]);
     app.on('before-quit', () => {
@@ -77,6 +79,7 @@ export class WindowManager {
         translate: this.translate,
         dns: this.dns,
         requests: this.requests,
+        ads: this.ads,
         openWindow: (p, url) => void this.open(p, url ? { url } : {}),
         openProfile: (id) => this.openProfile(this.profiles.get(id)),
         removeProfile: (id) => this.removeProfile(id),

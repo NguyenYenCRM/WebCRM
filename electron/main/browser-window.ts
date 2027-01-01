@@ -7,11 +7,12 @@ import { LIBRARY_CHANNELS, type LibraryTopic, type PageLink } from '../../shared
 import { NO_PASSWORDS, type PasswordState } from '../../shared/passwords';
 import { NO_EXTENSIONS, storeId, type Anchor, type ExtensionsState } from '../../shared/extensions';
 import type { UpdateState } from '../../shared/update-api';
-import type { SafetyCategory } from '../../shared/safety';
+import { belongsTo, parseSites, siteOf, type SafetyCategory } from '../../shared/safety';
 import { DEFAULT_PREFERENCES, PREFERENCE_KEYS, type PreferenceKey } from '../../shared/settings';
 import type { RequestAnswer } from '../../shared/tools';
 import type { ContentInsets, Notice, WindowState } from '../../shared/types';
 import type { AiService } from './ai/service';
+import type { AdLists } from './adblock/ad-lists';
 import { applyIcon } from './bookmark-icons';
 import type { ProfileContext, SavedWindow } from './data-port';
 import { SETTINGS_URL } from './internal-pages';
@@ -52,6 +53,7 @@ export interface WindowServices {
   ai: AiService;
   translate: TranslateService;
   dns: SecureDns;
+  ads: AdLists;
   permissions: PermissionManager;
   passwords: PasswordManager;
   requests: PageRequests;
@@ -799,6 +801,13 @@ export class BrowserWindowController implements TabHost {
 
   blockReason(url: string): SafetyCategory | null {
     return this.services.safety.check(url, this.profile);
+  }
+
+  isAdPopup(url: string, opener: string): boolean {
+    const { prefs } = this.profile;
+    const page = siteOf(opener);
+    if (!prefs.get('ads.block') || parseSites(prefs.get('ads.allowed')).some((s) => belongsTo(page, s))) return false;
+    return this.services.ads.blocksPopup(url, page);
   }
 
   attachPageHandlers(tab: Tab): void {

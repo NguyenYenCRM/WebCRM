@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { app, dialog, webContents } from 'electron';
 import { AiService } from './ai/service';
+import { AdLists } from './adblock/ad-lists';
 import { BookmarkIcons } from './bookmark-icons';
 import { extensionBrowser } from './extensions/browser';
 import { registerIpc } from './ipc/register';
@@ -59,6 +60,12 @@ async function start(): Promise<void> {
   const ai = new AiService();
   const translate = new TranslateService(join(app.getPath('userData'), 'translate-models'));
   const requests = new PageRequests((contents) => windows.byTab(contents)?.onPromptsChanged());
+  const ads = new AdLists({
+    bundled: join(app.getAppPath(), 'resources/adblock.json.gz'),
+    downloaded: join(app.getPath('userData'), 'adblock.json.gz'),
+    directory: join(app.getPath('userData'), 'ad-blocker'),
+    repository: configuredRepository() ?? ''
+  });
   const sessions = new SessionManager((session) => allowScreenShare(session, {
     requests,
     contentsOf: (frame) => {
@@ -114,7 +121,7 @@ async function start(): Promise<void> {
       discard: (record) => media.discard(record)
     },
     browserFor: (profile) => extensionBrowser(() => windows, profile)
-  });
+  }, ads);
   const icons = new BookmarkIcons(({ id }) => {
     windows.libraryChanged('bookmarks');
     sync.changed(id);
@@ -131,7 +138,7 @@ async function start(): Promise<void> {
   windows = new WindowManager(sessions, profiles, permissions, join(app.getAppPath(), 'build/icon.png'), () => updater.state, (id) => {
     sync.changed(id);
     icons.schedule();
-  }, media, safety, ai, passwords, translate, new SecureDns(), requests);
+  }, media, safety, ai, passwords, translate, new SecureDns(), requests, ads);
   app.on('will-quit', () => {
     sync.closeAll();
     icons.closeAll();
@@ -142,15 +149,17 @@ async function start(): Promise<void> {
     icons.schedule();
   });
 
-  registerIpc(windows, updater, sync, media, ai, passwords, translate);
+  registerIpc(windows, updater, sync, media, ai, passwords, translate, ads);
   installApplicationMenu((action) => windows.runShortcut(action));
   // Đợi tiện ích nạp xong để chúng kịp chặn quảng cáo ở các tab được mở lại, nhưng không để một tiện ích lỗi giữ cửa sổ quá lâu.
-  await Promise.race([profiles.last().extensions?.ready, new Promise((done) => setTimeout(done, 4000))]);
-  windows.openProfile(profiles.last());
+  const first = profiles.last();
+  await Promise.race([Promise.all([first.adblock.ready, first.extensions?.ready]), new Promise((done) => setTimeout(done, 4000))]);
+  windows.openProfile(first);
   openExternal = (url) => windows.openExternal(url);
   if (waitingUrl) openExternal(waitingUrl);
   updater.start();
   safety.start();
+  ads.start();
   if (profiles.problem) {
     void dialog.showMessageBox({ type: 'warning', message: 'Có vấn đề với dữ liệu WebCRM', detail: profiles.problem });
   }

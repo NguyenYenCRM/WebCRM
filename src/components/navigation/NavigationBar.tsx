@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowRight, EllipsisVertical, House, PanelLeft, RotateCw, Settings, Sparkles, X } from 'lucide-react';
+import { AdBlockButton } from '../adblock/AdBlockButton';
 import { DownloadButton } from '../downloads/DownloadButton';
 import { setPreference, usePreference } from '../../stores/preferences';
 import { togglePanel, usePanelStore } from '../../stores/panel-store';
@@ -29,6 +30,7 @@ export function NavigationBar() {
       {showAi && <IconButton icon={Sparkles} label={aiOpen ? 'Đóng trợ lý AI' : 'Trợ lý AI'} onClick={() => togglePanel('ai')} />}
       <PasswordButton />
       <MediaButton />
+      <AdBlockButton />
       <ExtensionButtons />
       <DownloadButton />
       <ProfileButton />

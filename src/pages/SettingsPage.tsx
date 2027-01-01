@@ -1,9 +1,10 @@
-import { ContactRound, Download, Gauge, Info, KeyRound, Palette, PanelsTopLeft, Puzzle, RefreshCw, Search, Settings, ShieldAlert, ShieldCheck, Sparkles, Users, type LucideIcon } from 'lucide-react';
+import { ContactRound, Download, Gauge, Info, KeyRound, Palette, PanelsTopLeft, Puzzle, RefreshCw, Search, Settings, Shield, ShieldAlert, ShieldCheck, Sparkles, Users, type LucideIcon } from 'lucide-react';
 import { useState, type ComponentType } from 'react';
 import { SearchEngines } from '../components/navigation/SearchEngines';
 import { ProfileManager } from '../components/profiles/ProfileManager';
 import { AboutSettings } from '../components/settings/AboutSettings';
 import { AiSettings } from '../components/settings/AiSettings';
+import { AdBlockSettings } from '../components/settings/AdBlockSettings';
 import { AppearanceSettings } from '../components/settings/AppearanceSettings';
 import { AutofillSettings } from '../components/settings/AutofillSettings';
 import { Card, matches, SettingsQuery } from '../components/settings/Controls';
@@ -28,6 +29,7 @@ const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon; View: Co
   { id: 'downloads', label: 'Tải xuống', icon: Download, View: DownloadSettings },
   { id: 'passwords', label: 'Mật khẩu', icon: KeyRound, View: PasswordSettings },
   { id: 'privacy', label: 'Riêng tư và bảo mật', icon: ShieldCheck, View: PrivacySettings },
+  { id: 'ads', label: 'Chặn quảng cáo', icon: Shield, View: AdBlockSettings },
   { id: 'safety', label: 'Chặn trang xấu', icon: ShieldAlert, View: SafetySettings },
   { id: 'autofill', label: 'Thông tin điền sẵn', icon: ContactRound, View: AutofillSettings },
   { id: 'profiles', label: 'Hồ sơ', icon: Users, View: () => <Card><div className="py-3"><ProfileManager /></div></Card> },

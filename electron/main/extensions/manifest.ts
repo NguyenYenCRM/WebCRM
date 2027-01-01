@@ -120,10 +120,6 @@ export function limitsOf(m: Manifest, modern: boolean): string[] {
   return limits;
 }
 
-/** Tiện ích cần lọc mạng: Electron chỉ cho chạy khi ứng dụng không tự nghe webRequest. */
-export const filtersNetwork = (m: Manifest): boolean =>
-  (m.permissions ?? []).some((p) => p === 'webRequest' || p.startsWith('declarativeNetRequest'));
-
 export function iconPath(m: Manifest, size = 48): string | null {
   const own = m.icons ?? m.action?.default_icon ?? m.browser_action?.default_icon;
   if (typeof own === 'string') return own;

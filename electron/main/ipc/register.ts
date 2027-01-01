@@ -2,6 +2,7 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { CHANNELS, COMMANDS, TAB_COMMANDS } from '../../../shared/ipc';
 import type { BrowserWindowController } from '../browser-window';
 import { registerAiIpc } from './ai';
+import { registerAdBlockIpc } from './adblock';
 import { registerExtensionsIpc } from './extensions';
 import { registerLibraryIpc, type Handle } from './library';
 import { registerMediaIpc } from './media';
@@ -14,6 +15,7 @@ import { registerTranslateIpc } from './translate';
 import { registerToolsIpc } from './tools';
 import { registerUpdateIpc } from './update';
 import { suggest } from '../suggestions';
+import type { AdLists } from '../adblock/ad-lists';
 import type { SyncManager } from '../sync-manager';
 import type { AiService } from '../ai/service';
 import type { MediaService } from '../media/media-service';
@@ -36,7 +38,7 @@ function authorize(event: IpcMainInvokeEvent, windows: WindowManager): BrowserWi
   return controller;
 }
 
-export function registerIpc(windows: WindowManager, updater: Updater, sync: SyncManager, media: MediaService, ai: AiService, passwords: PasswordManager, translate: TranslateService): void {
+export function registerIpc(windows: WindowManager, updater: Updater, sync: SyncManager, media: MediaService, ai: AiService, passwords: PasswordManager, translate: TranslateService, ads: AdLists): void {
   const handle: Handle = (channel, run) => {
     ipcMain.handle(channel, (event, ...args: unknown[]) => run(authorize(event, windows), ...args));
   };
@@ -53,6 +55,7 @@ export function registerIpc(windows: WindowManager, updater: Updater, sync: Sync
   registerAiIpc(handle, ai);
   registerTranslateIpc(handle, translate);
   registerToolsIpc(handle);
+  registerAdBlockIpc(handle, ads);
   handle(CHANNELS.getState, (c) => c.state());
   handle(CHANNELS.command, (c, name) => c.command(asOneOf(name, COMMANDS)));
   handle(CHANNELS.tabCommand, (c, name, id) => c.tabCommand(asOneOf(name, TAB_COMMANDS), asString(id, ID_LENGTH)));

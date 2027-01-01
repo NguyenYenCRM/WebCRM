@@ -42,6 +42,8 @@ export interface TabHost {
   blockReason(url: string): SafetyCategory | null;
   /** Trang lỗi có thể do DNS của mạng: cho biết có đổi được DNS để mở lại không; null khi lỗi không liên quan. */
   rescueDns(url: string, code: number): Promise<boolean> | null;
+  /** Cửa sổ quảng cáo mà trang mượn cú bấm của người dùng để mở. */
+  isAdPopup(url: string, opener: string): boolean;
 }
 
 /**
@@ -98,6 +100,8 @@ export class Tab {
   private finding: TabState['find'] = null;
   private lastGestureAt = 0;
   private closing = false;
+  /** Lúc trang đang mở bắt đầu tải. */
+  pageStartedAt = 0;
   /** Tab khôi phục nhưng chưa mở tới: chỉ tải khi người dùng chuyển sang. */
   private sleeping: { entries: NavigationEntry[]; index: number; title: string } | null = null;
   private closeTimer: NodeJS.Timeout | null = null;
@@ -403,6 +407,7 @@ export class Tab {
         return;
       }
       this.host.onPageLeft(wc);
+      this.pageStartedAt = Date.now();
       this.error = null;
       this.finding = null;
       this.closeReader();
@@ -467,7 +472,7 @@ export class Tab {
     });
     wc.setWindowOpenHandler(({ url, disposition }) => {
       const decision = url === '' || url === 'about:blank' ? 'allow' : decideNavigation(wc.getURL(), url, true);
-      if (decision !== 'allow' ) return { action: 'deny' };
+      if (decision !== 'allow' || this.host.isAdPopup(url, wc.getURL())) return { action: 'deny' };
       const origin = webOrigin(wc.getURL());
       const { store, prefs } = this.host.profile;
       const popups = origin ? decisionFor(store, prefs, origin, 'popups') : 'ask';

@@ -61,10 +61,12 @@ const small = makeZip({
 
 let version = '1.0';
 const loaded: string[] = [];
+const dnt = new Map<string, unknown>();
 const server = createServer((req, res) => {
   const { pathname } = new URL(req.url ?? '/', 'http://x');
   if (pathname === '/cua-hang') return void res.end(makeCrx(files(version), signer));
   loaded.push(pathname);
+  dnt.set(pathname, req.headers['dnt']);
   if (pathname.endsWith('.js')) return void res.setHeader('content-type', 'text/javascript').end('');
   res.setHeader('set-cookie', 'phien=bi-mat; Max-Age=9999').setHeader('content-type', 'text/html; charset=utf-8');
   res.end(`<!doctype html><title>${pathname}</title><h1>Trang</h1><script src="/quangcao.js?${loaded.length}"></script><script src="/thuong.js?${loaded.length}"></script><script src="/chan-san.js"></script><script src="/khong-chan.js"></script>`);
@@ -189,8 +191,7 @@ await test('tiện ích chặn được yêu cầu mạng, kể cả khi bật Y
   await visit('/chan');
   assert.ok(loaded.includes('/thuong.js') && !loaded.includes('/quangcao.js'), loaded.join(' '));
   assert.ok(loaded.includes('/khong-chan.js') && !loaded.includes('/chan-san.js'), 'danh sách kèm sẵn');
-  await openSection();
-  await ui.getByText(/đang tạm ngừng/).waitFor();
+  assert.equal(dnt.get('/chan'), '1');
   await ui.evaluate(() => window.webcrm.settings.set('privacy.doNotTrack', false));
 });
 await test('bấm nút mở cửa sổ nhỏ, thấy đúng trang đang mở, Esc đóng', async () => {
