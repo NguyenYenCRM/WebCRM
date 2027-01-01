@@ -7,29 +7,30 @@ export interface AiSiteInfo {
   name: string;
   owner: string;
   url: string;
-  /** Cách đăng nhập nên dùng trong WebCRM: Google có thể từ chối mọi trình duyệt dựng trên Electron. */
+  /** Các cách đăng nhập mà trang đó nhận. */
   signIn: string;
 }
 
 export const AI_SITE_INFO: Record<AiSite, AiSiteInfo> = {
   chatgpt: {
     name: 'ChatGPT', owner: 'OpenAI', url: 'https://chatgpt.com/',
-    signIn: 'Đăng nhập bằng email, Microsoft hoặc Apple.'
+    signIn: 'Đăng nhập bằng email, Google, Microsoft hoặc Apple.'
   },
   claude: {
     name: 'Claude', owner: 'Anthropic', url: 'https://claude.ai/',
-    signIn: 'Nhập email của bạn, kể cả Gmail. Claude gửi một liên kết tới hộp thư; nếu liên kết hiện ra mã thì nhập mã đó vào đây.'
+    signIn: 'Đăng nhập bằng Google, hoặc nhập email: Claude gửi một liên kết tới hộp thư; nếu liên kết hiện ra mã thì nhập mã đó vào đây.'
   },
   copilot: {
     name: 'Copilot', owner: 'Microsoft', url: 'https://copilot.microsoft.com/',
-    signIn: 'Đăng nhập bằng tài khoản Microsoft hoặc Apple.'
+    signIn: 'Đăng nhập bằng tài khoản Microsoft, Google hoặc Apple.'
   },
   gemini: {
     name: 'Gemini', owner: 'Google', url: 'https://gemini.google.com/app',
-    signIn: 'Chỉ nhận tài khoản Google, và Google có thể không cho đăng nhập trong WebCRM.'
+    signIn: 'Đăng nhập bằng tài khoản Google.'
   }
 };
-export const GOOGLE_NOTE = 'Nút đăng nhập bằng Google có thể bị Google chặn trong WebCRM. Khi đó hãy chọn cách khác ở trên.';
+/** Trên Mac đã có người vào được Google theo cách này. */
+export const GOOGLE_NOTE = 'Nếu Google đòi khóa truy cập (passkey), bấm "Thử cách khác" (Try another way) rồi nhập mật khẩu.';
 
 /** `key`: hỏi thẳng trong WebCRM bằng khóa API, xem shared/ai.ts. null: chưa chọn. */
 export type AiChoice = AiSite | 'key' | null;

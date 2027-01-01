@@ -96,7 +96,7 @@ export function SiteFrame({ site, state, tip, onCloseTip, quote }: { site: AiSit
     <>
       {tip && (
         <div className="flex items-start gap-1 border-b border-slate-200 bg-blue-50 py-1.5 pr-1 pl-3 dark:border-white/10 dark:bg-slate-800">
-          <p className={`min-w-0 flex-1 py-1 ${SMALL}`}>{signIn}{site !== 'gemini' && ` ${GOOGLE_NOTE.split('.')[0]}.`}</p>
+          <p className={`min-w-0 flex-1 py-1 ${SMALL}`}>{signIn} {GOOGLE_NOTE}</p>
           <IconButton icon={X} label="Đóng lời nhắc" onClick={onCloseTip} />
         </div>
       )}
