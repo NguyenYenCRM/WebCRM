@@ -164,7 +164,11 @@ final class WebCRMUITests: XCTestCase {
         XCTAssertFalse(see("Hộp quảng cáo"))
         shot("11-chan-quang-cao")
         press("Menu")
-        press("Đang chặn quảng cáo")
+        // iOS coi nút có hai trạng thái là một công tắc, không nằm trong `buttons`.
+        let shield = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Đang chặn quảng cáo'")).firstMatch
+        if !shield.waitForExistence(timeout: Self.patience) { shot("hong-khien"); XCTFail("Không thấy mục chặn quảng cáo. \(state)") }
+        settle()
+        shield.tap()
         wait("File quảng cáo đã tải")
         wait("Hộp quảng cáo")
     }
@@ -178,7 +182,7 @@ final class WebCRMUITests: XCTestCase {
         app.secureTextFields["Mật khẩu"].tap()
         app.secureTextFields["Mật khẩu"].typeText("HoaBinh2027\n")
         wait("Chào mừng bạn đã vào")
-        wait("Lưu mật khẩu cho")
+        XCTAssertTrue(app.buttons["Không bao giờ"].waitForExistence(timeout: Self.patience), state)
         shot("12-luu-mat-khau")
         press("Lưu")
         sleep(3)
