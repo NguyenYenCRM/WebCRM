@@ -322,6 +322,11 @@ describe('máy chủ', () => {
     expect((JSON.parse(sent) as { items: { title: string }[] }).items[0]!.title).toBe('ab\ufffd');
   });
   const jwt = (role: string) => `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ role })).toString('base64url')}.chuky`.replace('chuky', 'abc');
+  it('bật xác nhận email: email đã có chủ thì báo ngay, không bắt chờ một mã không bao giờ tới', async () => {
+    const reply = (identities: object[]) => new SupabaseClient({ url: 'https://ten.supabase.co', key: 'k' }, async () => Response.json({ id: 'x', identities }));
+    await expect(reply([]).signUp('a@b.vn', '12345678')).rejects.toThrow('đã có tài khoản');
+    expect(await reply([{ provider: 'email' }]).signUp('a@b.vn', '12345678')).toBeNull();
+  });
   it('nhận khóa công khai, từ chối khóa bí mật và địa chỉ không mã hóa', () => {
     expect(parseServer(' https://ten.supabase.co/ ', 'sb_publishable_abcdefghijk')).toEqual({ url: 'https://ten.supabase.co', key: 'sb_publishable_abcdefghijk' });
     expect(parseServer('https://ten.supabase.co', jwt('anon')).key).toBe(jwt('anon'));

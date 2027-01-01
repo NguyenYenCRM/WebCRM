@@ -20,6 +20,21 @@ Không bao giờ đưa khóa `sb_secret_…` hoặc `service_role` vào mã ngu�
 
 Dự án Supabase miễn phí bị tạm dừng sau một tuần không hoạt động; bật lại ở trang quản lý.
 
+## Bật đăng nhập bằng mã gửi qua email (không bắt buộc)
+
+Nút "Gửi mã qua email, không cần mật khẩu" tự hiện trong mọi bản cài khi bước 4 xong, không cần phát hành lại. Cần một hộp thư Gmail để gửi; nên dùng hộp thư riêng cho WebCRM vì người nhận thấy địa chỉ này.
+
+1. Trong tài khoản Google đó: bật Xác minh 2 bước, rồi tạo mật khẩu ứng dụng ở https://myaccount.google.com/apppasswords
+2. Supabase, **Authentication → SMTP**: bật **custom SMTP**, máy chủ `smtp.gmail.com`, cổng `465`, tên đăng nhập và địa chỉ gửi là email Gmail đó, mật khẩu là mật khẩu ứng dụng. Chỉ nhập ở trang Supabase, không đưa vào mã nguồn.
+3. **Authentication → Email Templates**: ở cả hai mẫu **Magic Link** và **Confirm signup**, thay nội dung bằng `<p>Mã đăng nhập WebCRM của bạn: <b>{{ .Token }}</b></p>`
+4. Sau cùng, khi bản WebCRM có phần nhập mã đã phát hành, mới bật lại **Confirm email**: bản 0.10.0 trở về trước không có ô nhập mã nên không tạo tài khoản được nữa. Ứng dụng coi đây là dấu hiệu máy chủ đã gửi được thư.
+
+Sau đó ai đọc được email đều vào được tài khoản, kể cả khi quên mật khẩu. Supabase cho 30 thư mỗi giờ sau khi gắn SMTP, tăng được trong phần Rate Limits. Đổi mật khẩu Google thì mật khẩu ứng dụng mất hiệu lực, phải tạo lại.
+
+Tài khoản tạo khi **Confirm email** còn tắt thì chưa ai kiểm tra chủ của email. Trước khi bật, hãy xem danh sách người dùng và xóa tài khoản lạ.
+
+Không làm đăng nhập bằng mã QR: cách đó cần một máy đã đăng nhập sẵn để duyệt, không giúp được lần đầu hay khi quên mật khẩu, và bản điện thoại chưa có đồng bộ.
+
 ## Cách gộp
 
 - So ba bên cho từng mục: trên máy, trên máy chủ, và bản hai bên từng khớp. Tên, địa chỉ và chỗ nằm được gộp riêng.
@@ -42,7 +57,7 @@ Mã đăng nhập được mã hóa bằng chuỗi khóa của hệ điều hàn
 
 ## Giới hạn
 
-- Chưa có nút lấy lại mật khẩu: cần dịch vụ gửi thư riêng.
+- Chưa có nút lấy lại mật khẩu. Khi đã bật gửi mã qua email thì đăng nhập bằng mã thay cho việc này.
 - Dấu trang trên máy chủ không mã hóa riêng, người quản lý dự án đọc được.
 - Dấu trang tự lưu khi đang ở cửa sổ riêng tư thuộc về hồ sơ, nên cũng được đồng bộ.
 - Máy khác thấy thay đổi khi quay lại cửa sổ hoặc trong vòng 5 phút, không tức thì từng giây.
@@ -50,4 +65,4 @@ Mã đăng nhập được mã hóa bằng chuỗi khóa của hệ điều hàn
 
 ## Thử
 
-`node tests/e2e/sync.mts` dùng máy chủ giả. Đặt `WEBCRM_SYNC_URL` và `WEBCRM_SYNC_KEY` để chạy với một Supabase dùng riêng cho việc thử.
+`node tests/e2e/sync.mts` dùng máy chủ giả. Đặt `WEBCRM_SYNC_URL` và `WEBCRM_SYNC_KEY` để chạy với một Supabase dùng riêng cho việc thử. Thêm `WEBCRM_SYNC_MAILBOX` để thử cả phần gửi mã.

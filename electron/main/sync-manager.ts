@@ -115,6 +115,20 @@ export class ProfileSync {
     return auth ? this.begin(client, auth, choose) : 'confirm';
   }
 
+  /** Lỗi mạng ở đây không đáng báo: người dùng vẫn đăng nhập bằng mật khẩu được. */
+  mailReady(): Promise<boolean> {
+    return this.server ? this.client().mailReady().catch(() => false) : Promise.resolve(false);
+  }
+
+  sendCode(email: string): Promise<void> {
+    return this.client().sendCode(email);
+  }
+
+  async signInWithCode(email: string, code: string, choose: ChoosePlace): Promise<SignInResult> {
+    const client = this.client();
+    return this.begin(client, await client.signInWithCode(email, code), choose);
+  }
+
   /** Dấu trang trên máy vẫn còn. Sổ ghi nhớ cũng còn, để đăng nhập lại cùng tài khoản thì gộp đúng. */
   async signOut(): Promise<void> {
     const auth = this.auth;
