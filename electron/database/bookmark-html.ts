@@ -126,7 +126,7 @@ function decodeEntities(value: string): string {
   });
 }
 
-function encodeEntities(value: string): string {
+export function encodeEntities(value: string): string {
   return value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

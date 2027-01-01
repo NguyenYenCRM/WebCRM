@@ -4,6 +4,7 @@ export type ShortcutAction =
   | { type: 'new-tab' | 'new-window' | 'close-tab' | 'restore-tab' | 'focus-address' | 'reload' | 'hard-reload'
       | 'edit-bookmark' | 'new-private-window' | 'open-find' | 'find-next' | 'find-previous' | 'open-settings' | 'zoom-in' | 'zoom-out' | 'zoom-reset'
       | 'print' | 'open-pdf' | 'view-source' | 'toggle-dev-tools' | 'toggle-fullscreen' | 'open-clear-data' | 'panel-bookmarks' | 'panel-history' | 'panel-downloads' | 'toggle-bookmarks-bar'
+      | 'search-tabs' | 'toggle-reader' | 'screenshot-visible'
       | 'back' | 'forward' | 'home' | 'next-tab' | 'previous-tab' }
   | { type: 'tab-number'; number: number };
 
@@ -31,10 +32,12 @@ export function matchShortcut(input: KeyInput, platform: NodeJS.Platform): Short
   }
 
   if (key === 'f12' && !mac) return { type: 'toggle-dev-tools' };
+  if (key === 'f9' && !mac && !input.control && !input.alt && !input.shift) return { type: 'toggle-reader' };
   if (key === 'f11' && !mac && !input.control && !input.alt) return { type: 'toggle-fullscreen' };
   if (key === 'f3' && !input.control && !input.alt && !input.meta) return { type: input.shift ? 'find-previous' : 'find-next' };
   if (mac && input.meta && input.control && input.code === 'KeyF') return { type: 'toggle-fullscreen' };
   if (mac && input.meta && input.alt && input.code === 'KeyI') return { type: 'toggle-dev-tools' };
+  if (mac && input.meta && input.alt && input.code === 'KeyR') return { type: 'toggle-reader' };
   if (mac && input.meta && input.alt && input.code === 'KeyU') return { type: 'view-source' };
 
   const mod = mac ? input.meta && !input.control : input.control && !input.meta;
@@ -52,6 +55,8 @@ export function matchShortcut(input: KeyInput, platform: NodeJS.Platform): Short
     if (letter === 'n') return { type: 'new-private-window' };
     if (key === 'delete' || (mac && key === 'backspace')) return { type: 'open-clear-data' };
     if (letter === 'o') return { type: 'panel-bookmarks' };
+    if (letter === 'a') return { type: 'search-tabs' };
+    if (letter === 's') return { type: 'screenshot-visible' };
     if (letter === 'b') return { type: 'toggle-bookmarks-bar' };
     return null;
   }

@@ -53,6 +53,7 @@ module.exports = {
     target: [{ target: 'deb', arch: ['x64'] }],
     icon: 'icon-linux',
     category: 'Network;WebBrowser',
+    mimeTypes: ['x-scheme-handler/http', 'x-scheme-handler/https'],
     desktop: { entry: { StartupWMClass: 'webcrm' } },
     maintainer: `${author} <webcrm@webcrm.invalid>`,
     synopsis: 'Trình duyệt web WebCRM'
@@ -70,6 +71,8 @@ module.exports = {
     identity: null,
     extraResources: legacy ? [{ from: 'vendor/sqlite/electron-v128-darwin-${arch}/better_sqlite3.node', to: 'better_sqlite3.node' }] : [],
     extendInfo: {
+      // Cho phép chọn WebCRM làm trình duyệt mặc định trên Mac.
+      CFBundleURLTypes: [{ CFBundleURLName: 'Địa chỉ web', CFBundleTypeRole: 'Viewer', CFBundleURLSchemes: ['http', 'https'] }],
       NSCameraUsageDescription: 'Website bạn cho phép trong WebCRM muốn dùng camera.',
       NSMicrophoneUsageDescription: 'Website bạn cho phép trong WebCRM muốn dùng micro.',
       NSLocationUsageDescription: 'Website bạn cho phép trong WebCRM muốn biết vị trí của bạn.',

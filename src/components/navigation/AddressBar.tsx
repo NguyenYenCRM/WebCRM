@@ -1,4 +1,4 @@
-import { Bookmark, Clock, Globe, Lock, Search, TriangleAlert } from 'lucide-react';
+import { Bookmark, BookOpenText, Clock, Globe, Lock, Search, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Suggestion } from '../../../shared/types';
 import { displayUrl } from '../../utils/display-url';
@@ -169,6 +169,11 @@ export function AddressBar() {
         {tab && !tab.page && tab.zoom !== 100 && (
           <button type="button" title="Đưa về 100%" aria-label={`Thu phóng ${tab.zoom}%, bấm để về 100%`} onClick={() => void window.webcrm.command('zoom-reset')} className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-slate-600 tabular-nums hover:bg-blue-600/10 dark:text-slate-300">
             {tab.zoom}%
+          </button>
+        )}
+        {isSite && (
+          <button type="button" title={tab?.reader ? 'Thoát chế độ đọc' : 'Chế độ đọc: chỉ còn bài viết, có thể đọc to'} aria-label="Chế độ đọc" aria-pressed={tab?.reader ?? false} onClick={() => void window.webcrm.command('toggle-reader')} className={`grid size-7 shrink-0 place-items-center rounded-full hover:bg-blue-600/10 ${tab?.reader ? 'text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'}`}>
+            <BookOpenText className="size-4" aria-hidden />
           </button>
         )}
         <BookmarkStar />

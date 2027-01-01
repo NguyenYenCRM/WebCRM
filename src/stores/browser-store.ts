@@ -6,7 +6,7 @@ import { NO_EXTENSIONS } from '../../shared/extensions';
 import type { TabState, WindowState } from '../../shared/types';
 
 const EMPTY: WindowState = {
-  tabs: [], activeTabId: null, canRestoreTab: false, maximized: false, fullscreen: false, isPrivate: false,
+  tabs: [], activeTabId: null, groups: [], split: null, request: null, canRestoreTab: false, maximized: false, fullscreen: false, isPrivate: false,
   profile: { id: '', name: '', avatar: 'user' }, permissionPrompt: null, notices: [],
   bookmarkId: null, prefs: DEFAULT_PREFERENCES,
   update: { status: 'off', version: null, notes: '', progress: 0, file: null, error: null }, downloading: { count: 0, progress: null }, media: NO_MEDIA, extensions: NO_EXTENSIONS

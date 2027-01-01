@@ -1,5 +1,6 @@
 import type { NavigationEntry, WebContents } from 'electron';
 import type { SearchEngineList } from '../../shared/types';
+import type { TabGroup } from '../../shared/tools';
 import type { Avatar } from '../../shared/privacy';
 import type { ProfileStore } from '../database';
 import type { DownloadTracker } from './download-tracker';
@@ -18,7 +19,8 @@ export interface ClosedTab {
 export interface SavedWindow {
   bounds: { x: number; y: number; width: number; height: number } | null;
   maximized: boolean;
-  tabs: { entries: NavigationEntry[]; index: number; title: string; pinned: boolean }[];
+  tabs: { entries: NavigationEntry[]; index: number; title: string; pinned: boolean; group?: string }[];
+  groups?: TabGroup[];
   activeIndex: number;
 }
 
@@ -44,7 +46,8 @@ export interface ProfileDataPort {
   removeEngine(id: string): void;
 
   pushClosedTab(tab: ClosedTab): void;
-  popClosedTab(): ClosedTab | null;
+  /** Không có `id`: tab đóng gần nhất. */
+  popClosedTab(id?: number): ClosedTab | null;
   closedTabCount(): number;
 
   /** Gọi đúng một lần khi mở hồ sơ, trước saveSession đầu tiên. */

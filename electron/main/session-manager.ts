@@ -12,6 +12,8 @@ export class SessionManager {
   /** Session đang có bộ nghe tiêu đề của WebCRM. */
   private listening = new WeakSet<Session>();
 
+  constructor(private onProfileSession: (session: Session) => void) {}
+
   /** Session riêng, trong bộ nhớ, chỉ dành cho giao diện điều khiển. */
   getUiSession(): Session {
     if (!this.uiSession) {
@@ -28,6 +30,7 @@ export class SessionManager {
     if (!this.configured.has(ses)) {
       this.configured.add(ses);
       servePlaceholders(ses);
+      this.onProfileSession(ses);
       // Nhiều website từ chối phục vụ khi thấy "Electron/x" trong User-Agent.
       const appToken = new RegExp(` (?:Electron|${app.getName()})/\\S+`, 'gi');
       ses.setUserAgent(ses.getUserAgent().replace(appToken, ''));

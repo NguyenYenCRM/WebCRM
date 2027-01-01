@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { app, dialog } from 'electron';
+import { app, dialog, webContents } from 'electron';
 import { BookmarkIcons } from './bookmark-icons';
 import { extensionBrowser } from './extensions/browser';
 import { registerIpc } from './ipc/register';
@@ -13,6 +13,10 @@ import { registerScheme } from './protocol';
 import { SessionManager } from './session-manager';
 import { SyncManager } from './sync-manager';
 import { configuredRepository, Updater } from './updater';
+import { accelerationWanted } from './tools/acceleration';
+import { urlFromArguments } from './tools/default-browser';
+import { PageRequests } from './tools/page-requests';
+import { allowScreenShare } from './tools/screen-share';
 import { WindowManager } from './window-manager';
 
 app.setName('WebCRM');
@@ -20,6 +24,17 @@ if (process.platform === 'win32') app.setAppUserModelId('com.webcrm.browser');
 registerScheme();
 // Mọi trang vốn đã chạy trong sandbox; lệnh này áp dụng cả cho phần chạy nền của tiện ích, nơi preload chỉ được nạp khi có sandbox.
 app.enableSandbox();
+if (!accelerationWanted()) app.disableHardwareAcceleration();
+
+/** macOS gửi địa chỉ cần mở qua sự kiện này, có khi trước cả lúc ứng dụng sẵn sàng. */
+let openExternal: ((url: string) => void) | null = null;
+let waitingUrl = urlFromArguments(process.argv);
+app.on('open-url', (event, url) => {
+  event.preventDefault();
+  if (!/^https?:\/\//i.test(url)) return;
+  if (openExternal) openExternal(url);
+  else waitingUrl = url;
+});
 
 // Hàng rào chung: không nơi nào được nhúng <webview>.
 app.on('web-contents-created', (_e, contents) => {
@@ -37,7 +52,27 @@ async function start(): Promise<void> {
     downloaded: join(app.getPath('userData'), 'blocklist.bin'),
     repository: configuredRepository() ?? ''
   });
-  const sessions = new SessionManager();
+  const requests = new PageRequests((contents) => windows.byTab(contents)?.onPromptsChanged());
+  const sessions = new SessionManager((session) => allowScreenShare(session, {
+    requests,
+    contentsOf: (frame) => {
+      const contents = frame && webContents.fromFrame(frame);
+      return contents && windows.byTab(contents) ? contents : null;
+    },
+    notify: (contents, message) => windows.byTab(contents)?.notify(message),
+    onShared: (contents) => {
+      const tab = windows.byTab(contents)?.tabs.all.find((t) => t.contents === contents);
+      if (tab) tab.keepAwake = true;
+    }
+  }));
+  app.on('login', (event, contents, { url }, { isProxy, host }, callback) => {
+    if (!contents || !windows.byTab(contents)) return;
+    event.preventDefault();
+    void requests.ask(contents, { kind: 'login', host, proxy: isProxy, secure: isProxy || url.startsWith('https:') }).then((answer) => {
+      if (answer && 'username' in answer) callback(answer.username, answer.password);
+      else callback();
+    });
+  });
   const permissions = new PermissionManager({
     onPromptsChanged: (contents) => windows.byTab(contents)?.onPromptsChanged(),
     onRefused: (contents, message) => windows.byTab(contents)?.notify(message)
@@ -86,7 +121,7 @@ async function start(): Promise<void> {
   windows = new WindowManager(sessions, profiles, permissions, join(app.getAppPath(), 'build/icon.png'), () => updater.state, (id) => {
     sync.changed(id);
     icons.schedule();
-  }, media, safety);
+  }, media, safety, requests);
   app.on('will-quit', () => {
     sync.closeAll();
     icons.closeAll();
@@ -102,13 +137,19 @@ async function start(): Promise<void> {
   // Đợi tiện ích nạp xong để chúng kịp chặn quảng cáo ở các tab được mở lại, nhưng không để một tiện ích lỗi giữ cửa sổ quá lâu.
   await Promise.race([profiles.last().extensions?.ready, new Promise((done) => setTimeout(done, 4000))]);
   windows.openProfile(profiles.last());
+  openExternal = (url) => windows.openExternal(url);
+  if (waitingUrl) openExternal(waitingUrl);
   updater.start();
   safety.start();
   if (profiles.problem) {
     void dialog.showMessageBox({ type: 'warning', message: 'Có vấn đề với dữ liệu WebCRM', detail: profiles.problem });
   }
 
-  app.on('second-instance', () => windows.showLast());
+  app.on('second-instance', (_e, argv) => {
+    const url = urlFromArguments(argv);
+    if (url) windows.openExternal(url);
+    else windows.showLast();
+  });
   app.on('activate', () => {
     if (windows.count === 0) windows.showLast();
   });

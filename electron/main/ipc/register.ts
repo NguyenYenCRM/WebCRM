@@ -8,6 +8,7 @@ import { registerNewsIpc } from './news';
 import { registerPrivacyIpc } from './privacy';
 import { registerSettingsIpc } from './settings';
 import { registerSyncIpc } from './sync';
+import { registerToolsIpc } from './tools';
 import { registerUpdateIpc } from './update';
 import { suggest } from '../suggestions';
 import type { SyncManager } from '../sync-manager';
@@ -42,6 +43,7 @@ export function registerIpc(windows: WindowManager, updater: Updater, sync: Sync
   registerExtensionsIpc(handle);
   registerUpdateIpc(handle, updater);
   registerMediaIpc(handle, media);
+  registerToolsIpc(handle);
   handle(CHANNELS.getState, (c) => c.state());
   handle(CHANNELS.command, (c, name) => c.command(asOneOf(name, COMMANDS)));
   handle(CHANNELS.tabCommand, (c, name, id) => c.tabCommand(asOneOf(name, TAB_COMMANDS), asString(id, ID_LENGTH)));

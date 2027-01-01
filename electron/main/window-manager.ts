@@ -3,6 +3,8 @@ import type { LibraryTopic } from '../../shared/library';
 import type { UpdateState } from '../../shared/update-api';
 import { BrowserWindowController } from './browser-window';
 import type { ProfileContext, SavedWindow } from './data-port';
+import type { PageRequests } from './tools/page-requests';
+import { startTabSleeper } from './tools/tab-sleeper';
 import type { MediaService } from './media/media-service';
 import type { PermissionManager } from './permission-manager';
 import type { SafetyGuard } from './safety/safety-guard';
@@ -32,8 +34,10 @@ export class WindowManager {
     private update: () => UpdateState,
     private onBookmarksChanged: (profileId: string) => void,
     private media: MediaService,
-    private safety: SafetyGuard
+    private safety: SafetyGuard,
+    private requests: PageRequests
   ) {
+    startTabSleeper(() => [...this.windows]);
     app.on('before-quit', () => {
       this.saveNow(true);
       for (const w of this.windows) this.frozen.add(w.profile);
@@ -60,6 +64,7 @@ export class WindowManager {
         update: this.update,
         media: this.media,
         safety: this.safety,
+        requests: this.requests,
         openWindow: (p, url) => void this.open(p, url ? { url } : {}),
         openProfile: (id) => this.openProfile(this.profiles.get(id)),
         removeProfile: (id) => this.removeProfile(id),
@@ -179,6 +184,15 @@ export class WindowManager {
     const controller = this.focused();
     if (controller) this.show(controller);
     else this.open(this.profiles.last());
+  }
+
+  /** Địa chỉ do ứng dụng khác nhờ mở. Không bao giờ vào cửa sổ riêng tư. */
+  openExternal(url: string): void {
+    const focused = this.focused();
+    const controller = focused && !focused.profile.isPrivate ? focused : [...this.windows].findLast((w) => !w.profile.isPrivate);
+    if (!controller) return void this.open(this.profiles.last(), { url });
+    this.show(controller);
+    controller.tabs.create({ target: { url, upgraded: false } });
   }
 
   runShortcut(action: ShortcutAction): void {

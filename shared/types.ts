@@ -5,6 +5,7 @@ import type { SafetyCategory } from './safety';
 import type { PermissionPrompt, ProfileInfo } from './privacy';
 import type { MediaState } from './media';
 import type { Preferences } from './settings';
+import type { PageRequest, TabGroup } from './tools';
 import type { UpdateState } from './update-api';
 
 export type Platform = 'darwin' | 'win32' | 'linux';
@@ -28,6 +29,12 @@ export interface TabState {
   canGoBack: boolean;
   canGoForward: boolean;
   pinned: boolean;
+  /** Mã nhóm chứa tab này. */
+  group: string | null;
+  /** Đang ngủ: chưa tải trang cho tới khi được mở. */
+  asleep: boolean;
+  /** Đang hiện chế độ đọc. */
+  reader: boolean;
   audible: boolean;
   muted: boolean;
   error: TabError | null;
@@ -56,6 +63,11 @@ export interface Notice {
 export interface WindowState {
   tabs: TabState[];
   activeTabId: string | null;
+  groups: TabGroup[];
+  /** Hai tab đang hiện cạnh nhau. */
+  split: { left: string; right: string } | null;
+  /** Câu hỏi đang chờ của tab đang mở. */
+  request: PageRequest | null;
   canRestoreTab: boolean;
   maximized: boolean;
   fullscreen: boolean;

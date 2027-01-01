@@ -41,7 +41,11 @@ const SPEC = {
   'privacy.microphone': oneOf('ask', ASK_OR_DENY),
   'privacy.geolocation': oneOf('ask', ASK_OR_DENY),
   'privacy.notifications': oneOf('ask', ASK_OR_DENY),
-  'tools.devTools': flag(YES)
+  'reader.size': oneOf('20', ['16', '18', '20', '24', '28', '32'] as const),
+  'reader.theme': oneOf('white', ['white', 'sepia', 'dark'] as const),
+  'tools.devTools': flag(YES),
+  /** Số phút một tab không được xem trước khi ngủ; 0 là không bao giờ. */
+  'tools.sleepTabs': oneOf('120', ['0', '15', '30', '60', '120', '360'] as const)
 };
 
 export type PreferenceKey = keyof typeof SPEC;

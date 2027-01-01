@@ -3,6 +3,11 @@ import { BookmarksBar } from './components/bookmarks/BookmarksBar';
 import { ErrorPanel } from './components/browser/ErrorPanel';
 import { NoticeBar } from './components/browser/NoticeBar';
 import { WindowControls } from './components/browser/WindowControls';
+import { SplitView } from './components/browser/SplitView';
+import { ReaderPage } from './components/reader/ReaderPage';
+import { GroupEditor } from './components/tabs/GroupEditor';
+import { TabSearch } from './components/tabs/TabSearch';
+import { RequestDialog } from './components/tools/RequestDialog';
 import { InstallDialog } from './components/extensions/InstallDialog';
 import { NavigationBar } from './components/navigation/NavigationBar';
 import { ClearDataDialog } from './components/privacy/ClearDataDialog';
@@ -17,7 +22,7 @@ import { NewTabPage } from './pages/NewTabPage';
 import { PrivatePage } from './pages/PrivatePage';
 import { showSettingsSection } from './pages/settings-section';
 import { SettingsPage } from './pages/SettingsPage';
-import { closeDialog, openDialog, useDialogStore } from './stores/dialog-store';
+import { closeDialog, openDialog, useDialogStore, type DialogName } from './stores/dialog-store';
 import { usePreference } from './stores/preferences';
 import { useContentInsets } from './hooks/useContentInsets';
 import { connectPanelStore, usePanelStore } from './stores/panel-store';
@@ -30,6 +35,8 @@ export function App() {
   const showBar = usePreference('bookmarks.showBar');
   const isPrivate = useBrowserStore((s) => s.isPrivate);
   const fullscreen = useBrowserStore((s) => s.fullscreen);
+  const split = useBrowserStore((s) => s.split);
+  const groups = useBrowserStore((s) => s.groups);
   const dialog = useDialogStore((s) => s.dialog);
   const sidebar = usePreference('sidebar.show');
   const scale = Number(usePreference('appearance.scale')) / 100;
@@ -41,11 +48,22 @@ export function App() {
   useEffect(() => window.webcrm.onUiEvent((event) => {
     if (event === 'open-sync') showSettingsSection('sync');
     if (event === 'open-extensions') showSettingsSection('extensions');
-    if (event === 'open-profiles' || event === 'open-clear-data') openDialog(event);
+    if (event === 'open-autofill') showSettingsSection('autofill');
+    if (event === 'open-profiles' || event === 'open-clear-data' || event === 'search-tabs' || event.startsWith('edit-group:')) openDialog(event as DialogName);
   }), []);
 
   // Khai báo cuối cùng để chạy sau khi mọi thành phần đã nghe sự kiện.
   useEffect(() => void window.webcrm.command('ui-ready'), []);
+
+  const editing = dialog?.startsWith('edit-group:') ? groups.find((g) => dialog === `edit-group:${g.id}`) : undefined;
+  const page = (
+    <>
+      {tab?.error && <ErrorPanel error={tab.error} />}
+      {tab?.page === 'newtab' && (isPrivate ? <PrivatePage /> : <NewTabPage />)}
+      {tab?.page === 'settings' && <SettingsPage />}
+      {tab?.reader && <ReaderPage key={`${tab.id} ${tab.url}`} tabId={tab.id} />}
+    </>
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -69,12 +87,13 @@ export function App() {
         {sidebar && <Sidebar />}
         {panel && <SidePanel panel={panel} />}
         <div className="min-w-0 flex-1">
-          {tab?.error && <ErrorPanel error={tab.error} />}
-          {tab?.page === 'newtab' && (isPrivate ? <PrivatePage /> : <NewTabPage />)}
-          {tab?.page === 'settings' && <SettingsPage />}
+          {split ? <SplitView split={split}>{page}</SplitView> : page}
         </div>
       </div>
       {dialog === 'open-profiles' && <Dialog title="Hồ sơ" onClose={closeDialog}><ProfileManager onDone={closeDialog} /></Dialog>}
+      {dialog === 'search-tabs' && <TabSearch onClose={closeDialog} />}
+      {editing && <GroupEditor key={editing.id} group={editing} onClose={closeDialog} />}
+      <RequestDialog />
       <InstallDialog />
       {dialog === 'open-clear-data' && <ClearDataDialog onClose={closeDialog} />}
     </div>

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { setPreference, usePreference } from '../../stores/preferences';
 import { errorText } from '../../utils/errors';
 import { BUTTON, Card, Choice, Row, Toggle } from './Controls';
+import { DefaultBrowser, ImportBookmarks } from './SystemSettings';
 
 export function GeneralSettings() {
   return (
@@ -11,7 +12,9 @@ export function GeneralSettings() {
           ['restore', 'Các tab của lần trước'], ['newtab', 'Trang tab mới'], ['home', 'Trang chủ']
         ]} />
         <Homepage />
+        <DefaultBrowser />
       </Card>
+      <ImportBookmarks />
       <Card title="Ngôn ngữ">
         <Choice name="general.languages" label="Ngôn ngữ ưu tiên khi xem website" note="Website nào có ngôn ngữ này sẽ tự chọn. Các tab đang mở cần tải lại. Giao diện WebCRM hiện chỉ có tiếng Việt." options={[
           ['system', 'Theo hệ điều hành'], ['vi', 'Tiếng Việt'], ['en', 'English'], ['fr', 'Français'], ['it', 'Italiano'],

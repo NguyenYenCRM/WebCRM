@@ -2,6 +2,7 @@ import type { WebContents } from 'electron';
 import type { SearchEngine as StoredEngine, ProfileStore } from '../database';
 import type { EngineInput } from '../../shared/ipc';
 import type { SearchEngineList } from '../../shared/types';
+import { GROUP_COLORS } from '../../shared/tools';
 import type { ClosedTab, PageMatch, ProfileDataPort, SavedWindow } from './data-port';
 import { recordHistory } from './history-recorder';
 
@@ -59,8 +60,8 @@ export class SqliteProfileData implements ProfileDataPort {
     );
   }
 
-  popClosedTab(): ClosedTab | null {
-    const closed = this.guard(null, () => this.store.sessions.popClosedTab());
+  popClosedTab(id?: number): ClosedTab | null {
+    const closed = this.guard(null, () => this.store.sessions.popClosedTab(id));
     if (!closed) return null;
     const { tab, tabIndex } = closed;
     return { entries: tab.entries, index: tab.activeEntry, title: tab.title, pinned: tab.pinned, position: tabIndex };
@@ -78,7 +79,8 @@ export class SqliteProfileData implements ProfileDataPort {
       bounds: w.bounds,
       maximized: w.maximized,
       activeIndex: w.activeTab,
-      tabs: w.tabs.map((t) => ({ entries: t.entries, index: t.activeEntry, title: t.title, pinned: t.pinned }))
+      tabs: w.tabs.map((t) => ({ entries: t.entries, index: t.activeEntry, title: t.title, pinned: t.pinned, ...(t.group ? { group: t.group } : {}) })),
+      groups: (w.groups ?? []).map((g) => ({ ...g, color: GROUP_COLORS.find((c) => c === g.color) ?? 'blue' }))
     }));
   }
 
@@ -90,7 +92,10 @@ export class SqliteProfileData implements ProfileDataPort {
           bounds: w.bounds,
           maximized: w.maximized,
           activeTab: w.activeIndex,
-          tabs: w.tabs.map((t) => ({ url: t.entries[t.index]?.url ?? '', title: t.title, pinned: t.pinned, entries: t.entries, activeEntry: t.index }))
+          ...(w.groups ? { groups: w.groups } : {}),
+          tabs: w.tabs.map((t) => ({
+            ...(t.group ? { group: t.group } : {}),
+            url: t.entries[t.index]?.url ?? '', title: t.title, pinned: t.pinned, entries: t.entries, activeEntry: t.index }))
         })),
         { cleanExit }
       )
