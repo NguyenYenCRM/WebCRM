@@ -3,7 +3,7 @@ import type { Input } from 'electron';
 export type ShortcutAction =
   | { type: 'new-tab' | 'new-window' | 'close-tab' | 'restore-tab' | 'focus-address' | 'reload' | 'hard-reload'
       | 'edit-bookmark' | 'new-private-window' | 'open-find' | 'find-next' | 'find-previous' | 'open-settings' | 'zoom-in' | 'zoom-out' | 'zoom-reset'
-      | 'print' | 'open-pdf' | 'view-source' | 'toggle-dev-tools' | 'toggle-fullscreen' | 'open-clear-data' | 'panel-bookmarks' | 'panel-history' | 'panel-downloads' | 'toggle-bookmarks-bar'
+      | 'print' | 'open-pdf' | 'view-source' | 'toggle-dev-tools' | 'toggle-fullscreen' | 'open-clear-data' | 'panel-bookmarks' | 'panel-history' | 'panel-downloads' | 'panel-ai' | 'toggle-bookmarks-bar'
       | 'back' | 'forward' | 'home' | 'next-tab' | 'previous-tab' }
   | { type: 'tab-number'; number: number };
 
@@ -52,6 +52,7 @@ export function matchShortcut(input: KeyInput, platform: NodeJS.Platform): Short
     if (letter === 'n') return { type: 'new-private-window' };
     if (key === 'delete' || (mac && key === 'backspace')) return { type: 'open-clear-data' };
     if (letter === 'o') return { type: 'panel-bookmarks' };
+    if (letter === 'a') return { type: 'panel-ai' };
     if (letter === 'b') return { type: 'toggle-bookmarks-bar' };
     return null;
   }

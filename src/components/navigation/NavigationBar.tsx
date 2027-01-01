@@ -1,6 +1,7 @@
-import { ArrowLeft, ArrowRight, EllipsisVertical, House, PanelLeft, RotateCw, Settings, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, EllipsisVertical, House, PanelLeft, RotateCw, Settings, Sparkles, X } from 'lucide-react';
 import { DownloadButton } from '../downloads/DownloadButton';
 import { setPreference, usePreference } from '../../stores/preferences';
+import { togglePanel, usePanelStore } from '../../stores/panel-store';
 import { useActiveTab } from '../../stores/browser-store';
 import { MediaButton } from '../media/MediaButton';
 import { ExtensionButtons } from '../extensions/ExtensionButtons';
@@ -12,6 +13,8 @@ export function NavigationBar() {
   const tab = useActiveTab();
   const { command } = window.webcrm;
   const sidebar = usePreference('sidebar.show');
+  const showAi = usePreference('ai.button');
+  const aiOpen = usePanelStore((s) => s.panel === 'ai');
   return (
     <nav aria-label="Điều hướng" className="flex h-12 items-center gap-1 px-2">
       <IconButton icon={PanelLeft} label={sidebar ? 'Ẩn thanh bên' : 'Hiện thanh bên'} onClick={() => void setPreference('sidebar.show', !sidebar)} />
@@ -22,6 +25,7 @@ export function NavigationBar() {
         : <IconButton icon={RotateCw} label="Tải lại" onClick={() => void command('reload')} />}
       <IconButton icon={House} label="Trang chủ" onClick={() => void command('home')} />
       <AddressBar />
+      {showAi && <IconButton icon={Sparkles} label={aiOpen ? 'Đóng trợ lý AI' : 'Trợ lý AI'} onClick={() => togglePanel('ai')} />}
       <MediaButton />
       <ExtensionButtons />
       <DownloadButton />

@@ -35,7 +35,7 @@ const patchExtensionPreload: Plugin = {
 export default defineConfig({
   main: {
     resolve: { alias },
-    build: { outDir: outDir('main'), ...nodeTarget, externalizeDeps: { exclude: ['tldts', 'electron-chrome-extensions', 'debug', 'ms'] }, rollupOptions: { input: { main: resolve('electron/main/main.ts') } } }
+    build: { outDir: outDir('main'), ...nodeTarget, externalizeDeps: { exclude: ['tldts', 'electron-chrome-extensions', 'debug', 'ms', '@anthropic-ai/sdk'] }, rollupOptions: { input: { main: resolve('electron/main/main.ts') } } }
   },
   preload: {
     plugins: [patchExtensionPreload],

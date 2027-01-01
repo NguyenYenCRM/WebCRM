@@ -1,8 +1,9 @@
-import { Download, Info, Palette, PanelsTopLeft, Puzzle, RefreshCw, Search, Settings, ShieldAlert, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Download, Info, Palette, PanelsTopLeft, Puzzle, RefreshCw, Search, Settings, ShieldAlert, ShieldCheck, Sparkles, Users, type LucideIcon } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { SearchEngines } from '../components/navigation/SearchEngines';
 import { ProfileManager } from '../components/profiles/ProfileManager';
 import { AboutSettings } from '../components/settings/AboutSettings';
+import { AiSettings } from '../components/settings/AiSettings';
 import { AppearanceSettings } from '../components/settings/AppearanceSettings';
 import { Card } from '../components/settings/Controls';
 import { DownloadSettings } from '../components/settings/DownloadSettings';
@@ -26,6 +27,7 @@ const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon; View: Co
   { id: 'profiles', label: 'Hồ sơ', icon: Users, View: () => <Card><div className="py-3"><ProfileManager /></div></Card> },
   { id: 'sync', label: 'Đăng nhập, đồng bộ', icon: RefreshCw, View: SyncSettings },
   { id: 'extensions', label: 'Tiện ích mở rộng', icon: Puzzle, View: ExtensionSettings },
+  { id: 'ai', label: 'Trợ lý AI', icon: Sparkles, View: AiSettings },
   { id: 'about', label: 'Giới thiệu và cập nhật', icon: Info, View: AboutSettings }
 ];
 
