@@ -54,17 +54,19 @@ function roleOf(jwt: string): unknown {
   }
 }
 
+const TAKEN = 'Email này đã có tài khoản WebCRM. Hãy bấm "Tôi đã có tài khoản" và dùng mật khẩu đã đặt khi tạo.';
 const AUTH_MESSAGES: Record<string, string> = {
-  invalid_credentials: 'Email hoặc mật khẩu không đúng.',
-  email_not_confirmed: 'Email này chưa được xác nhận. Hãy bấm liên kết trong thư xác nhận rồi đăng nhập lại.',
-  user_already_exists: 'Email này đã có tài khoản. Hãy đăng nhập.',
-  email_exists: 'Email này đã có tài khoản. Hãy đăng nhập.',
+  invalid_credentials: 'Email hoặc mật khẩu không đúng, hoặc email này chưa có tài khoản WebCRM. Mật khẩu Gmail không dùng được ở đây. Nếu chưa từng tạo tài khoản, hãy bấm "Tạo tài khoản mới".',
+  email_not_confirmed: 'Email này chưa được xác nhận. Hãy đăng nhập bằng mã gửi qua email.',
+  user_already_exists: TAKEN,
+  email_exists: TAKEN,
+  otp_expired: 'Mã không đúng hoặc đã hết hạn. Hãy xem lại thư mới nhất, hoặc gửi mã khác.',
   weak_password: 'Mật khẩu quá yếu. Hãy dùng mật khẩu dài hơn, có cả chữ và số.',
   signup_disabled: 'Máy chủ không cho tự tạo tài khoản. Hãy nhờ người quản lý máy chủ tạo giúp.',
   email_provider_disabled: 'Máy chủ chưa bật đăng nhập bằng email.',
   email_address_invalid: 'Địa chỉ email không hợp lệ.',
   email_address_not_authorized: 'Máy chủ chưa gửi được thư tới địa chỉ này. Người quản lý cần cài dịch vụ gửi thư.',
-  over_email_send_rate_limit: 'Máy chủ đã gửi quá nhiều thư. Hãy thử lại sau một giờ.',
+  over_email_send_rate_limit: 'Máy chủ vừa gửi thư, hoặc đã gửi quá nhiều thư. Hãy chờ ít nhất một phút rồi gửi lại.',
   over_request_rate_limit: 'Bạn đã thử quá nhiều lần. Hãy chờ vài phút.',
   user_banned: 'Tài khoản này đã bị khóa.'
 };
@@ -82,10 +84,30 @@ export class SupabaseClient {
     return this.session(await this.auth('token?grant_type=password', { email, password }));
   }
 
-  /** null: tài khoản đã được tạo nhưng còn phải bấm liên kết xác nhận trong thư. */
+  /** null: máy chủ đã gửi mã xác nhận tới email. */
   async signUp(email: string, password: string): Promise<AuthSession | null> {
     const reply = await this.auth('signup', { email, password });
-    return object(reply.body)['access_token'] ? this.session(reply) : null;
+    const body = object(reply.body);
+    if (body['access_token']) return this.session(reply);
+    // Khi bật xác nhận email, máy chủ trả lời như đã tạo xong dù email đã có chủ, và không gửi thư nào.
+    if (Array.isArray(body['identities']) && body['identities'].length === 0) throw new SyncError(TAKEN, 'input');
+    return null;
+  }
+
+  /** Máy chủ chỉ bật "Confirm email" sau khi đã gắn dịch vụ gửi thư (docs/DONG_BO.md), nên đó là dấu hiệu gửi được mã. */
+  async mailReady(): Promise<boolean> {
+    const { status, body } = await this.request('auth/v1/settings', { method: 'GET' });
+    const settings = object(body);
+    return status === 200 && settings['mailer_autoconfirm'] === false && object(settings['external'])['email'] === true;
+  }
+
+  async sendCode(email: string): Promise<void> {
+    await this.auth('otp', { email, create_user: true });
+  }
+
+  /** Dùng cho cả mã đăng nhập và mã xác nhận tài khoản mới. */
+  async signInWithCode(email: string, code: string): Promise<AuthSession> {
+    return this.session(await this.auth('verify', { type: 'email', email, token: code }));
   }
 
   async refresh(session: AuthSession): Promise<AuthSession> {
