@@ -74,7 +74,7 @@ Electron bỏ macOS 10.15 từ bản 33, macOS 11 từ bản 38 và macOS 12 t�
 `electron/main/media/`:
 
 - `detector.ts` hỏi chính trang web (thẻ video, danh sách tài nguyên đã nạp) khi trang tải xong và khi có tiếng hoặc hình bắt đầu phát. Không dùng `session.webRequest`, vì chỉ một bộ nghe ở đó là các tiện ích chặn quảng cáo ngừng hoạt động trên Electron 45.
-- `tools.ts` và `tool-list.ts` cài yt-dlp, ffmpeg và một bộ chạy JavaScript vào `media-tools/` trong thư mục dữ liệu, khi người dùng bấm cài. Mọi file được kiểm tra mã SHA-256. yt-dlp tự lấy bản mới tối đa mỗi ngày một lần, khi người dùng mở bảng tải video.
+- `tools.ts` và `tool-list.ts` cài yt-dlp, ffmpeg và một bộ chạy JavaScript vào `media-tools/` trong thư mục dữ liệu, khi người dùng mở bảng tải video lần đầu. Mọi file được kiểm tra mã SHA-256. yt-dlp tự lấy bản mới tối đa mỗi ngày một lần, khi người dùng mở bảng tải video.
 - `formats.ts` rút danh sách của yt-dlp thành mỗi độ phân giải một dòng, ưu tiên H.264 vì máy nào cũng mở được.
 - `media-download.ts` có cùng hình dạng với `DownloadItem` của Electron nên dùng chung danh sách tải xuống: tiến độ, tạm dừng, tiếp tục sau khi mở lại, hủy. Yêu cầu tải được cất trong cột `url_chain`, không đổi cơ sở dữ liệu. Phần đang tải nằm ở `media-temp/`.
 

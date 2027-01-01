@@ -7,7 +7,6 @@ import { ClearData, SettingsPanel } from './Settings';
 import { send } from './native';
 import { BLOCK_TEXT, siteOf, type SafetyCategory } from '../../../shared/safety';
 import { blockedAs } from './model';
-import { show } from './Panels';
 import { activeTab, goBack, openAnyway, reload, useStore } from './store';
 
 /** Từ độ rộng này (iPad, máy tính bảng, điện thoại gập đang mở) thì dùng dãy tab phía trên thay cho thanh dưới. */
@@ -111,9 +110,7 @@ function BlockedPage({ url, category }: { url: string; category: SafetyCategory 
       <p className="break"><b>{siteOf(url)}</b></p>
       <p>{BLOCK_TEXT[category].text}</p>
       <button type="button" className="primary" onClick={goBack}>Rời khỏi trang này</button>
-      {danger
-        ? <button type="button" className="plain" onClick={openAnyway}>Tôi hiểu rủi ro, vẫn mở</button>
-        : <button type="button" className="plain" onClick={() => show('settings')}>Chặn nhầm? Mở Cài đặt</button>}
+      {danger && <button type="button" className="plain" onClick={openAnyway}>Tôi hiểu rủi ro, vẫn mở</button>}
     </div>
   );
 }

@@ -66,7 +66,7 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Trang tab mới: bỏ ô tìm kiếm ở giữa, logo lên gần thanh dấu trang. Tìm bằng thanh địa chỉ, có gợi ý từ dấu trang, lịch sử và công cụ tìm kiếm.
 - Đọc PDF trong tab, mở file PDF trên máy (Ctrl/Cmd+O). Mã ở `electron/main/pdf-viewer.ts`.
 - Đăng nhập email và đồng bộ dấu trang qua Supabase: `shared/sync/`, `electron/main/sync-manager.ts`, `server/supabase.sql`, hướng dẫn ở `docs/DONG_BO.md`. Máy chủ và khóa công khai nằm ở `syncServer` trong `package.json`.
-- Tải video theo độ phân giải và MP3: `electron/main/media/`. yt-dlp và ffmpeg được tải và kiểm tra mã SHA-256 khi người dùng bấm cài, không nằm trong bộ cài. Video có khóa bản quyền thì không tải.
+- Tải video theo độ phân giải và MP3: `electron/main/media/`. yt-dlp và ffmpeg được tải và kiểm tra mã SHA-256 khi người dùng mở bảng tải video lần đầu, không nằm trong bộ cài. Video có khóa bản quyền thì không tải.
 - Tiện ích mở rộng kiểu Chrome: `electron/main/extensions/`, thư viện `electron-chrome-extensions` 4.10.0 (MIT) được sửa lúc build trong `electron.vite.config.mts`. Không gắn bộ nghe `session.webRequest` nào lên session của hồ sơ, vì nó làm tắt mọi tiện ích chặn quảng cáo.
 
 **Bản 0.10.0**

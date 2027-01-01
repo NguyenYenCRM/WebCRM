@@ -91,7 +91,7 @@ class Machine {
   }
   async signIn(email = EMAIL, password = PASSWORD): Promise<void> {
     await this.ui.getByLabel('Email').fill(email);
-    await this.ui.getByLabel('Mật khẩu').fill(password);
+    await this.ui.getByLabel('Mật khẩu', { exact: true }).fill(password);
     await this.ui.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   }
   add = (title: string) => this.ui.evaluate(async (t) => {
@@ -123,11 +123,23 @@ const [a, b] = await Promise.all([new Machine('may-a').start(), new Machine('may
 await test('chưa có máy chủ: chỉ hỏi máy chủ, từ chối khóa bí mật', async () => {
   await a.open();
   await a.ui.getByLabel('Địa chỉ dự án').waitFor();
-  assert.equal(await a.ui.getByLabel('Mật khẩu').count(), 0);
+  assert.equal(await a.ui.getByLabel('Mật khẩu', { exact: true }).count(), 0);
   await a.setServer(URL_, 'sb_secret_abcdefghijklmnop');
   await a.says(/Đây là khóa bí mật/);
   await a.setServer();
-  await a.ui.getByLabel('Mật khẩu').waitFor();
+  await a.ui.getByLabel('Mật khẩu', { exact: true }).waitFor();
+});
+await test('bấm con mắt thì thấy mật khẩu, bấm lại thì ẩn', async () => {
+  const field = a.ui.getByLabel('Mật khẩu', { exact: true });
+  const eye = a.ui.getByRole('button', { name: 'Hiện mật khẩu' });
+  await field.fill('Mật khẩu 1');
+  assert.equal(await field.getAttribute('type'), 'password');
+  await eye.click();
+  assert.equal(await field.getAttribute('type'), 'text');
+  assert.equal(await field.inputValue(), 'Mật khẩu 1');
+  if (process.env['WEBCRM_SHOTS']) await a.ui.screenshot({ path: `${process.env['WEBCRM_SHOTS']}/mat-khau.png` });
+  await eye.click();
+  assert.equal(await field.getAttribute('type'), 'password');
 });
 await test('sai mật khẩu thì báo rõ', async () => {
   await a.signIn();
@@ -138,7 +150,7 @@ await test('tạo tài khoản trên máy A, dấu trang có sẵn được gử
   await a.add('vaticannews');
   await a.ui.getByRole('button', { name: 'Tạo tài khoản mới' }).click();
   await a.ui.getByLabel('Email').fill(EMAIL);
-  await a.ui.getByLabel('Mật khẩu').fill(PASSWORD);
+  await a.ui.getByLabel('Mật khẩu', { exact: true }).fill(PASSWORD);
   await a.ui.screenshot({ path: join(SHOTS, '40-tao-tai-khoan.png') });
   await a.ui.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
   await a.says(/Đã đồng bộ lúc/);
@@ -232,14 +244,14 @@ await test('đăng xuất rồi người khác đăng nhập: có hồ sơ riên
   assert.ok(mine.length >= 3, 'dấu trang còn trên máy');
   await b.answer(0);
   await b.ui.getByLabel('Email').fill(`khac-${EMAIL}`);
-  await b.ui.getByLabel('Mật khẩu').fill(PASSWORD);
+  await b.ui.getByLabel('Mật khẩu', { exact: true }).fill(PASSWORD);
   await b.ui.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
   const other = await b.other();
   assert.deepEqual(await barOf(other), []);
   assert.deepEqual(await b.asked(), [], 'không hỏi gộp');
   assert.deepEqual([(await b.state()).email, await b.titles()], [null, mine]);
   await b.says(/trong cửa sổ riêng/);
-  assert.equal(await b.ui.getByLabel('Mật khẩu').inputValue(), '', 'không để lại mật khẩu trong ô');
+  assert.equal(await b.ui.getByLabel('Mật khẩu', { exact: true }).inputValue(), '', 'không để lại mật khẩu trong ô');
   await other.evaluate(async () => {
     const [bar] = await window.webcrm.bookmarks.tree();
     await window.webcrm.bookmarks.addPage({ url: 'https://nguoi-khac.example/', title: 'nguoi-khac' }, bar!.id);

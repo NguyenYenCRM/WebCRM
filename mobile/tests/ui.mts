@@ -208,7 +208,9 @@ await test('trang bị chặn: cảnh báo, vẫn mở, cho phép trong Cài đ�
   await page.getByRole('heading', { name: 'Trang này đã bị chặn' }).waitFor();
   assert.equal((await last(page, 'tabShow'))['id'], null);
   assert.equal(await page.getByRole('button', { name: /vẫn mở/ }).count(), 0);
-  await page.getByRole('button', { name: /Mở Cài đặt/ }).click();
+  assert.deepEqual(await page.getByRole('alert').getByRole('button').allTextContents(), ['Rời khỏi trang này']);
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Cài đặt' }).click();
   await page.getByText('Trang luôn được mở').click();
   await page.getByLabel('Thêm trang bị chặn nhầm').fill('https://www.nguoi-lon.vn/a');
   await page.getByLabel('Thêm trang bị chặn nhầm').press('Enter');

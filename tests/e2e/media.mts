@@ -1,11 +1,11 @@
 /**
  * Tải video và MP3 trên ứng dụng thật. Chạy cùng cách với run.mts, cần ffmpeg trong PATH để tạo video mẫu.
- * WEBCRM_MEDIA_TOOLS=<thư mục media-tools đã cài> để khỏi tải lại; nếu không, bài thử bấm nút cài và tải thật từ GitHub.
+ * WEBCRM_MEDIA_TOOLS=<thư mục media-tools đã cài> để khỏi tải lại; nếu không, ứng dụng tự cài từ GitHub khi mở bảng lần đầu.
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -29,12 +29,13 @@ const make = (height: number, args: string[]): void => void execFileSync('ffmpeg
 ], { cwd: web });
 for (const h of [720, 480]) make(h, ['-movflags', '+faststart', `v${h}.mp4`]);
 for (const h of [480, 240]) make(h, ['-hls_time', '2', '-hls_playlist_type', 'vod', '-hls_segment_filename', `h${h}-%d.ts`, `h${h}.m3u8`]);
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:d=1', '-frames:v', '1', 'bia.png'], { cwd: web });
 const master = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=854x480,CODECS="avc1.42c01e,mp4a.40.2"\nh480.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=600000,RESOLUTION=426x240,CODECS="avc1.42c015,mp4a.40.2"\nh240.m3u8\n';
 
 const VIDEO = '<video controls muted autoplay width=640>';
 const PAGES: Record<string, [string, string]> = {
   '/': ['Trang chữ', '<p>Không có video</p>'],
-  '/hai-nguon': ['Thánh lễ: Chúa nhật', `${VIDEO}<source src="/v720.mp4" size="720" type="video/mp4"><source src="/v480.mp4" size="480" type="video/mp4"></video>`],
+  '/hai-nguon': ['Thánh lễ: Chúa nhật', `${VIDEO.replace('>', ' poster="/bia.png">')}<source src="/v720.mp4" size="720" type="video/mp4"><source src="/v480.mp4" size="480" type="video/mp4"></video>`],
   // Như các trình phát HLS: mã trang nạp danh sách phát, thẻ video chỉ thấy blob:.
   '/hls': ['Bài giảng tuần này', `${VIDEO}</video><script>fetch('/master.m3u8').then(r=>r.text()).then(()=>fetch('/v480.mp4')).then(r=>r.blob()).then(b=>document.querySelector('video').src=URL.createObjectURL(b))</script>`],
   '/cham': ['Luồng chậm', `${VIDEO}</video><script>fetch('/cham.m3u8').then(()=>fetch('/v480.mp4')).then(r=>r.blob()).then(b=>document.querySelector('video').src=URL.createObjectURL(b))</script>`],
@@ -56,7 +57,7 @@ const server = createServer((req, res) => {
   const file = join(web, pathname.split('/').at(-1)!);
   if (!existsSync(file)) return void res.writeHead(404).end();
   const data = readFileSync(file);
-  const type = file.endsWith('.mp4') ? 'video/mp4' : file.endsWith('.ts') ? 'video/mp2t' : 'application/vnd.apple.mpegurl';
+  const type = file.endsWith('.mp4') ? 'video/mp4' : file.endsWith('.png') ? 'image/png' : file.endsWith('.ts') ? 'video/mp2t' : 'application/vnd.apple.mpegurl';
   const [, from, to] = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? '') ?? [];
   const start = Number(from ?? 0);
   const end = to ? Math.min(Number(to), data.length - 1) : data.length - 1;
@@ -142,34 +143,49 @@ await test('trang không có video thì không có nút', async () => {
   assert.equal((await state()).media.found, false);
   assert.equal(await button().count(), 0);
 });
+/** Trang xem video giả ở đúng địa chỉ YouTube, trả lời như trình phát thật. Các địa chỉ khác vẫn đi ra mạng thật. */
+const PLAYER = { videoDetails: { videoId: 'webcrm-thu1', title: 'Thánh ca thử', lengthSeconds: '60' }, streamingData: {
+  formats: [{ itag: 18, mimeType: 'video/mp4; codecs="avc1.42001E, mp4a.40.2"', width: 640, height: 360, bitrate: 500000, audioChannels: 2 }],
+  adaptiveFormats: [{ itag: 136, mimeType: 'video/mp4; codecs="avc1.4d401f"', width: 1280, height: 720, bitrate: 1500000, contentLength: '9000000' },
+    { itag: 140, mimeType: 'audio/mp4; codecs="mp4a.40.2"', bitrate: 130000, contentLength: '970000', audioChannels: 2 }] } };
+await test('YouTube: danh sách có ngay từ trang, không đợi bộ tải; chọn sớm thì tải khi cài xong', async () => {
+  await app.evaluate(({ webContents }, player) => {
+    const { session } = webContents.getAllWebContents().find((w) => !w.getURL().startsWith('webcrm://ui'))!;
+    const html = `<!doctype html><title>Thánh ca thử - YouTube</title><div id="movie_player"></div><script>document.getElementById('movie_player').getPlayerResponse = () => (${JSON.stringify(player)})</script>`;
+    session.protocol.handle('https', (request) => new URL(request.url).hostname === 'www.youtube.com'
+      ? new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } }) : session.fetch(request, { bypassCustomProtocolHandlers: true }));
+  }, PLAYER);
+  await ui.evaluate(() => window.webcrm.navigate('https://www.youtube.com/watch?v=webcrm-thu1'));
+  await button().click({ timeout: 8000 });
+  await option('Tải 720p MP4').waitFor({ timeout: 3000 });
+  await shot('36-youtube');
+  for (const name of ['Tải 360p MP4', 'Tải Bản gốc M4A', 'Tải MP3 192 kbps', 'Tải MP3 128 kbps']) assert.equal(await option(name).count(), 1, name);
+  if (!tools) {
+    await dialog().getByRole('progressbar').waitFor();
+    assert.equal((await state()).media.tools.status, 'installing');
+    await option('Tải 360p MP4').click();
+    assert.equal((await downloads()).length, 0, 'chưa cài xong thì chưa tải');
+    // Video giả nên lượt tải sẽ hỏng; ở đây chỉ cần biết nó tự bắt đầu.
+    const item = await until('tự tải khi cài xong', async () => (await downloads())[0], 180_000);
+    assert.equal(item.fileName, 'Thánh ca thử (360p).mp4');
+    await until('yt-dlp trả lời', async () => (await downloads())[0]!.state !== 'progressing', 60_000);
+    rmSync(join(userData, 'media-temp'), { recursive: true, force: true });
+  } else await ui.keyboard.press('Escape');
+  await dialog().waitFor({ state: 'detached' });
+  await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((w) => !w.getURL().startsWith('webcrm://ui'))!.session.protocol.unhandle('https'));
+});
 await test('trang có video: nút tự hiện, liệt kê các độ phân giải và tải đúng file', async () => {
   await visit('/hai-nguon', 'Thánh lễ: Chúa nhật');
   await openList();
   await option('Tải 720p MP4').waitFor();
   await option('Tải 480p MP4').waitFor();
+  assert.match((await dialog().getByRole('button', { expanded: true }).locator('img').getAttribute('src'))!, /^data:image\/png;base64,/);
   await shot('33-tai-video');
-  if (!tools) await dialog().getByRole('button', { name: 'Cài bộ tải video' }).waitFor();
   await option('Tải 480p MP4').click();
   const name = 'Thánh lễ Chúa nhật (480p).mp4';
   await finished(name);
   assert.equal(hash(readFileSync(join(saved, name))), hash(readFileSync(join(web, 'v480.mp4'))));
 });
-if (!tools) {
-  await test('cài bộ tải video từ GitHub, có tiến độ', async () => {
-    await button().click();
-    await dialog().getByRole('button', { name: 'Cài bộ tải video' }).click();
-    await dialog().getByRole('progressbar').waitFor();
-    await shot('34-cai-bo-tai');
-    await until('cài xong', async () => {
-      const s = (await state()).media.tools;
-      if (s.error) throw new Error(s.error);
-      return s.status === 'ready';
-    }, 180_000);
-    await option('Tải MP3 192 kbps').waitFor({ timeout: 60_000 });
-    await ui.keyboard.press('Escape');
-    await dialog().waitFor({ state: 'detached' });
-  });
-}
 await test('luồng HLS: thấy 480p, 240p và MP3, tải đúng độ phân giải', async () => {
   await visit('/hls', 'Bài giảng tuần này');
   await openList();
