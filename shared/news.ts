@@ -11,7 +11,14 @@ export interface NewsItem {
   publishedAt: number;
   /** Địa chỉ hình trong giao diện, do main tải hộ. */
   image: string;
+  /** Mã video YouTube xem được ngay trong cột tin; null khi tin không có video. */
+  video: string | null;
 }
+
+/** Trình phát nhúng của YouTube, loại không đặt cookie khi chưa bấm phát. */
+export const VIDEO_PLAYER = 'https://www.youtube-nocookie.com/embed/';
+
+export const isVideoPage = (url: string): boolean => url.startsWith('https://www.youtube.com/watch?');
 
 export interface NewsColumn {
   id: NewsColumnId;

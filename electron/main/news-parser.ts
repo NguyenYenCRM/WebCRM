@@ -103,6 +103,37 @@ function findImage(item: string): string | null {
   return null;
 }
 
+/** Video YouTube nhúng trong bài, như các bài thánh lễ của TGP Huế. */
+function findVideo(item: string): string | null {
+  const html = decode(element(item, 'content:encoded')?.body ?? '');
+  for (const tag of tags(html, 'iframe')) {
+    const id = /^(?:https?:)?\/\/www\.youtube(?:-nocookie)?\.com\/embed\/(?!videoseries|live_stream)([\w-]{11})(?:$|[?&#])/.exec(decode(attribute(tag, 'src')))?.[1];
+    if (id) return id;
+  }
+  return null;
+}
+
+const videoImage = (id: string): string => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+
+/** Danh sách video mới của một kênh YouTube (Atom). Bỏ Shorts vì là video dọc, không vừa khung. */
+function parseChannel(xml: string, source: string, now: number): FeedItem[] {
+  const items: FeedItem[] = [];
+  let at = 0;
+  for (let count = 0; count < MAX_ITEMS; count++) {
+    const entry = element(xml, 'entry', at);
+    if (!entry) break;
+    at = entry.end;
+    const field = (name: string): string => element(entry.body, name)?.body ?? '';
+    const id = field('yt:videoId').trim();
+    const title = plainText(field('title'));
+    const date = parseNewsDate(field('published'));
+    const short = tags(entry.body, 'link').some((t) => attribute(t, 'href').includes('/shorts/'));
+    if (!/^[\w-]{11}$/.test(id) || !title || short || date === null || date > now + 10 * 60_000) continue;
+    items.push({ title, url: `https://www.youtube.com/watch?v=${id}`, source, publishedAt: Math.min(date, now), image: videoImage(id), video: id });
+  }
+  return items.sort((a, b) => b.publishedAt - a.publishedAt);
+}
+
 /** Hình đại diện mà trang bài viết khai báo, dùng khi RSS không kèm hình. */
 export function pageImage(html: string): string | null {
   for (let at = html.indexOf('<meta'), count = 0; at >= 0 && count < 200; at = html.indexOf('<meta', at + 5), count++) {
@@ -128,6 +159,7 @@ export function parseNewsDate(raw: string): number | null {
 
 export function parseRss(text: string, source: string, now: number): FeedItem[] {
   const xml = flattenCdata(text);
+  if (xml.includes('xmlns:yt=')) return parseChannel(xml, source, now);
   const items: FeedItem[] = [];
   let at = 0;
   for (let count = 0; count < MAX_SCAN; count++) {
@@ -141,7 +173,10 @@ export function parseRss(text: string, source: string, now: number): FeedItem[] 
     // RFI xen vào các mục của đài như "NGHE ĐÀI", "TIN TỔNG HỢP": tên viết hoa hết và không có mô tả.
     if (title === title.toUpperCase() && /\p{L}/u.test(title) && !plainText(field('description'))) continue;
     // Bài hẹn giờ đăng chưa tới lúc thì bỏ, để không chiếm mãi đầu cột; lệch đồng hồ vài phút thì chấp nhận.
-    if (title && url && date !== null && date <= now + 10 * 60_000) items.push({ title, url, source, publishedAt: Math.min(date, now), image: findImage(item.body) });
+    if (title && url && date !== null && date <= now + 10 * 60_000) {
+      const video = findVideo(item.body);
+      items.push({ title, url, source, publishedAt: Math.min(date, now), image: findImage(item.body) ?? (video && videoImage(video)), video });
+    }
   }
   return items.sort((a, b) => b.publishedAt - a.publishedAt).slice(0, MAX_ITEMS);
 }

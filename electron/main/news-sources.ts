@@ -1,17 +1,23 @@
 /** Nguồn tin và cách xếp tin, dùng chung cho bản máy tính và bản điện thoại. Không được nạp thư viện nào của Electron. */
-import type { NewsColumnId } from '../../shared/news';
+import { isVideoPage, type NewsColumnId } from '../../shared/news';
 import type { FeedItem } from './news-parser';
 
 export type Source = readonly [name: string, url: string];
 
-/** Muốn thêm, bớt nguồn tin thì sửa ở đây. Nguồn phải là RSS và dùng https. */
+/** Video mới của một kênh YouTube chính thức. */
+const channel = (id: string): string => `https://www.youtube.com/feeds/videos.xml?channel_id=${id}`;
+
+/** Muốn thêm, bớt nguồn tin thì sửa ở đây. Nguồn phải là RSS hoặc kênh YouTube, và dùng https. */
 export const COLUMNS: readonly { id: NewsColumnId; title: string; sources: readonly Source[] }[] = [
   { id: 'church', title: 'Giáo hội', sources: [
     ['Vatican News', 'https://www.vaticannews.va/vi.rss.xml'],
     ['Giáo phận Bà Rịa', 'https://www.giaophanbaria.org/category/tin-giao-hoi-viet-nam/feed'],
     ['TGP Hà Nội', 'https://www.tonggiaophanhanoi.org/category/tin-giao-phan/feed/'],
     ['TGP Huế', 'https://tonggiaophanhue.org/category/tin-tuc/feed/'],
-    ['Giáo phận Bắc Ninh', 'https://giaophanbacninh.org/feed/']
+    ['Giáo phận Bắc Ninh', 'https://giaophanbacninh.org/feed/'],
+    ['Vatican News', channel('UC1HuzI97H8M5bI3Wl6wKdvA')],
+    ['TGP Huế', channel('UCYBBvTPLs2osH6qyEhDbMFQ')],
+    ['Giáo phận Bắc Ninh', channel('UCUptnRy9DiV5brpsyJQFORg')]
   ] },
   { id: 'vietnam', title: 'Việt Nam', sources: [
     ['Tuổi Trẻ', 'https://tuoitre.vn/rss/tin-moi-nhat.rss'],
@@ -21,7 +27,11 @@ export const COLUMNS: readonly { id: NewsColumnId; title: string; sources: reado
     ['Dân trí', 'https://dantri.com.vn/rss/home.rss'],
     ['VietNamNet', 'https://vietnamnet.vn/rss/thoi-su.rss'],
     // RSS này chỉ có mục Trong nước nên không đặt ở cột Quốc tế.
-    ['RFA Tiếng Việt', 'https://www.rfa.org/arc/outboundfeeds/vietnamese/rss/']
+    ['RFA Tiếng Việt', 'https://www.rfa.org/arc/outboundfeeds/vietnamese/rss/'],
+    ['Tuổi Trẻ', channel('UC47WI-kZXFf0H_f7pvaNCEQ')],
+    ['Thanh Niên', channel('UCIW9cGgoRuGJnky3K3tbzNg')],
+    ['VnExpress', channel('UCpK5nl5llhUL4QKq03qan8g')],
+    ['Dân trí', channel('UCHZ_b_qC_k_ORdCkiPCpFsw')]
   ] },
   { id: 'world', title: 'Quốc tế', sources: [
     ['Tuổi Trẻ', 'https://tuoitre.vn/rss/the-gioi.rss'],
@@ -36,7 +46,13 @@ export const COLUMNS: readonly { id: NewsColumnId; title: string; sources: reado
     ['DW', 'https://rss.dw.com/xml/rss-en-world'],
     ['NPR', 'https://feeds.npr.org/1004/rss.xml'],
     ['AP', 'https://flipboard.com/@AssociatedPress.rss'],
-    ['Snopes', 'https://www.snopes.com/feed/']
+    ['Snopes', 'https://www.snopes.com/feed/'],
+    // Reuters và AFP không có RSS tin tức công khai nên chỉ có video.
+    ['Reuters', channel('UChqUTb7kYRX8-EiaN3XFrSQ')],
+    ['AFP', channel('UC86dbj-lbDks_hZ5gRKL49Q')],
+    ['AP', channel('UC52X5wxOL_s5yw0dQk7NtgA')],
+    ['DW', channel('UCknLrEdhRCp1aegoMqRaCZg')],
+    ['BBC Tiếng Việt', channel('UCpoNfKwZbecrcFpzm0ET4uw')]
   ] },
   { id: 'health', title: 'Sức khỏe', sources: [
     ['Tuổi Trẻ', 'https://tuoitre.vn/rss/suc-khoe.rss'],
@@ -45,7 +61,8 @@ export const COLUMNS: readonly { id: NewsColumnId; title: string; sources: reado
     ['Thanh Niên', 'https://thanhnien.vn/rss/suc-khoe.rss'],
     ['Dân trí', 'https://dantri.com.vn/rss/suc-khoe.rss'],
     ['VietNamNet', 'https://vietnamnet.vn/rss/suc-khoe.rss'],
-    ['Sức khỏe & Đời sống', 'https://suckhoedoisong.vn/dinh-duong.rss']
+    ['Sức khỏe & Đời sống', 'https://suckhoedoisong.vn/dinh-duong.rss'],
+    ['VTV Sống khỏe', channel('UCv82-2M9nEeZDOaYIDdlzPQ')]
   ] }
 ];
 
@@ -59,6 +76,21 @@ const COLUMN_LIMIT = 20;
 const DAY = 24 * 3_600_000;
 /** Tin cũ hơn mức này không được chia chỗ, chỉ xếp sau cùng. Trang Giáo hội đăng thưa hơn báo nên được lâu hơn. */
 const SHARE_FOR: Record<NewsColumnId, number> = { church: 7 * DAY, vietnam: 2 * DAY, world: 2 * DAY, health: 3 * DAY };
+
+/** Video cũ hơn mức này thì thôi không hiện. VTV Sống khỏe vài ngày mới có một video. */
+const VIDEO_FOR: Record<NewsColumnId, number> = { church: 7 * DAY, vietnam: 2 * DAY, world: 2 * DAY, health: 14 * DAY };
+/** Cứ bốn chỗ có một video, bắt đầu từ chỗ hình lớn đầu cột. */
+const VIDEO_EVERY = 4;
+
+function withVideos(articles: FeedItem[], videos: FeedItem[]): FeedItem[] {
+  const all: FeedItem[] = [];
+  let v = 0;
+  for (const article of articles) {
+    if (all.length % VIDEO_EVERY === 0 && v < videos.length) all.push(videos[v++]!);
+    all.push(article);
+  }
+  return [...all, ...videos.slice(v)];
+}
 
 /** Xen kẽ báo trong nước với hãng tin quốc tế; cột chỉ có một loại thì giữ nguyên thứ tự. */
 function alternate(round: FeedItem[]): FeedItem[] {
@@ -97,13 +129,17 @@ export function arrange(pools: Record<NewsColumnId, FeedItem[]>, now = Date.now(
   const pick = (id: NewsColumnId, skip?: Set<string>): FeedItem[] => {
     const seen = new Set<string>();
     // Lọc từ cũ tới mới: bài được trang khác đăng lại thì giữ bản đăng trước.
-    const kept = new Set([...pools[id]].sort((a, b) => a.publishedAt - b.publishedAt).filter(({ url, title }) => {
+    const kept = new Set([...pools[id]].sort((a, b) => a.publishedAt - b.publishedAt).filter(({ url, title, video }) => {
       const key = title.toLowerCase();
-      if (skip?.has(url) || seen.has(url) || seen.has(key)) return false;
+      if (skip?.has(url) || seen.has(url) || seen.has(key) || (video && seen.has(`video ${video}`))) return false;
       seen.add(url).add(key);
+      if (video) seen.add(`video ${video}`);
       return true;
     }));
-    return mix(pools[id].filter((i) => kept.has(i)).sort((a, b) => b.publishedAt - a.publishedAt), now - SHARE_FOR[id]).slice(0, COLUMN_LIMIT);
+    const sorted = pools[id].filter((i) => kept.has(i)).sort((a, b) => b.publishedAt - a.publishedAt);
+    const videos = sorted.filter((i) => isVideoPage(i.url) && i.publishedAt >= now - VIDEO_FOR[id]);
+    const articles = mix(sorted.filter((i) => !isVideoPage(i.url)), now - SHARE_FOR[id]);
+    return withVideos(articles, mix(videos, 0)).slice(0, COLUMN_LIMIT);
   };
   return { church: pick('church'), vietnam: pick('vietnam', elsewhere), world: pick('world'), health: pick('health') };
 }

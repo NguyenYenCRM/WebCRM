@@ -1,6 +1,7 @@
 import { net, protocol, type Session } from 'electron';
 import { join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { VIDEO_PLAYER } from '../../shared/news';
 import { newsImage } from './news';
 import { INTERNAL_TITLES, internalPage } from './internal-pages';
 
@@ -8,7 +9,7 @@ export const UI_URL = 'webcrm://ui/index.html';
 const RENDERER_ROOT = join(__dirname, '../renderer');
 const CSP = [
   "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:",
-  "font-src 'self'", "connect-src 'self'", "form-action 'self'", "base-uri 'none'", "frame-ancestors 'none'"
+  "font-src 'self'", "connect-src 'self'", "form-action 'self'", `frame-src ${VIDEO_PLAYER}`, "base-uri 'none'", "frame-ancestors 'none'"
 ].join('; ');
 
 /** Phải gọi trước khi app sẵn sàng. */
@@ -23,6 +24,8 @@ export function registerScheme(): void {
  * nên website trong session của hồ sơ không thể mở được giao diện.
  */
 export function serveUi(session: Session): void {
+  // YouTube đòi ứng dụng tự xưng tên qua Referer, thiếu thì trình phát báo lỗi 153.
+  session.webRequest.onBeforeSendHeaders({ urls: [`${VIDEO_PLAYER}*`] }, ({ requestHeaders }, callback) => callback({ requestHeaders: { ...requestHeaders, Referer: 'https://com.webcrm.browser/' } }));
   const devServer = process.env['ELECTRON_RENDERER_URL'];
   session.protocol.handle('webcrm', async (request) => {
     const url = new URL(request.url);
