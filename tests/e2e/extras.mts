@@ -278,6 +278,8 @@ await test('đọc to: đọc lần lượt từng đoạn, tạm dừng, đọc
   await ui.evaluate(() => window.webcrm.command('toggle-reader'));
   await ui.getByRole('button', { name: 'Đọc to' }).click();
   const said = () => ui.evaluate(() => (globalThis as never as { said: string[] }).said);
+  // macOS báo lại danh sách giọng bất cứ lúc nào: câu đang đọc không được đọc lại.
+  await ui.evaluate(() => speechSynthesis.dispatchEvent(new Event('voiceschanged')));
   await until('đọc ba câu', async () => (await said()).length >= 3);
   await ui.getByRole('button', { name: 'Tạm dừng đọc' }).click();
   const [first, second] = await said();
