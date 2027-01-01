@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { WebContentsView, type Session, type WebContents } from 'electron';
 import { IDENTIFY_HOST, withOwnName } from '../../../shared/identity';
+import { passkeysWork } from '../../../shared/passkeys';
 import { belongsTo, parseSites, siteOf } from '../../../shared/safety';
 import type { Preferences } from '../../../shared/settings';
 import { extensionsOf, MODERN } from '../extensions/host';
@@ -99,10 +100,13 @@ export class ExtensionAdBlocker implements AdBlocker {
       rulesets: [...(on ? ['ads'] : []), ...(doNotTrack ? ['signals'] : [])],
       sites: allowed,
       userAgent: withOwnName(this.session.getUserAgent()),
-      scripts: !on ? [] : [
+      scripts: [
+        ...(passkeysWork(process.platform) ? [] : [{ id: 'passkey', js: ['passkeys.js'], ...everywhere, allFrames: true, world: 'MAIN' }]),
+        ...(!on ? [] : [
         { id: 'chung', css: ['hide.css'], ...everywhere, ...except(...noHiding, ...noGeneric) },
         { id: 'rieng', js: ['hide.js'], ...everywhere, ...except(...noHiding) },
         { id: 'youtube', js: ['youtube.js'], matches: pages(YOUTUBE), ...except(), ...common, allFrames: true, world: 'MAIN' }
+        ])
       ]
     })})`);
   }
