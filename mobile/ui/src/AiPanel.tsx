@@ -28,7 +28,7 @@ export function AiPanel() {
               <span className="row-text"><b>{AI_SITE_INFO[site].name}</b><small>{AI_SITE_INFO[site].owner}</small></span>
             </button>
           ))}
-          <p className="muted">{GOOGLE_NOTE.split('.')[0]}; khi đó hãy đăng nhập bằng email, Microsoft hoặc Apple.</p>
+          <p className="muted">{GOOGLE_NOTE} Nếu Google vẫn không cho vào, hãy dùng email, Microsoft hoặc Apple.</p>
           <p className="muted">Muốn hỏi và tóm tắt ngay trong WebCRM thì nhập khóa của bạn. Google Gemini có mức miễn phí.</p>
           <button type="button" className="primary" onClick={() => show('ai-settings')}>Chọn dịch vụ AI</button>
         </div>
