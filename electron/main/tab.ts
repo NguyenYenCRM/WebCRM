@@ -39,6 +39,8 @@ export interface TabHost {
   attachPageHandlers(tab: Tab): void;
   /** Lý do trang này bị chặn, hoặc null khi được mở. */
   blockReason(url: string): SafetyCategory | null;
+  /** Trang lỗi có thể do DNS của mạng: cho biết có đổi được DNS để mở lại không; null khi lỗi không liên quan. */
+  rescueDns(url: string, code: number): Promise<boolean> | null;
 }
 
 /**
@@ -79,6 +81,8 @@ export class Tab {
   private siteIcons = new Map<string, string>();
   private error: TabError | null = null;
   private upgradedUrl: string | null = null;
+  /** Địa chỉ đã kiểm tra DNS, để mỗi lần mở chỉ thử lại một lần. */
+  private dnsChecked: { url: string; switched: boolean } | null = null;
   /** Địa chỉ vừa yêu cầu, dùng khi Chromium chưa kịp bắt đầu điều hướng. */
   private requestedUrl = '';
   /** Địa chỉ của trang đang thật sự hiện, khác getURL() khi trang mới còn đang tải. */
@@ -195,6 +199,7 @@ export class Tab {
     if (this.blocks(target.url)) return;
     this.requestedUrl = target.url;
     this.upgradedUrl = target.upgraded ? target.url : null;
+    this.dnsChecked = null;
     // Lỗi tải được xử lý ở did-fail-load; promise chỉ cần được bắt lại.
     this.contents.loadURL(target.url).catch(() => undefined);
   }
@@ -324,6 +329,19 @@ export class Tab {
     return isMainFrame ? this.blocks(url) : this.host.blockReason(url) !== null;
   }
 
+  /** Thử http:// khi https:// do WebCRM tự thêm không kết nối được, rồi mới hiện trang lỗi. */
+  private fail(error: TabError, upgraded: boolean): void {
+    const fallback = upgraded ? httpFallback(error.url, error.code) : null;
+    const switched = this.dnsChecked?.switched ?? false;
+    if (fallback) {
+      this.load({ url: fallback, upgraded: false });
+      this.dnsChecked = { url: fallback, switched };
+      return;
+    }
+    this.error = switched ? { ...error, dns: 'tried' } : error;
+    this.host.onTabChanged(this);
+  }
+
   private bindEvents(): void {
     const wc = this.contents;
     const changed = (): void => {
@@ -360,6 +378,7 @@ export class Tab {
       this.favicon = this.siteIcons.get(originOf(url)) ?? null;
       this.faviconRequest++;
       this.upgradedUrl = null;
+      this.dnsChecked = null;
       changed();
       this.host.onVisited();
     });
@@ -369,13 +388,21 @@ export class Tab {
     });
     wc.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === ERR_ABORTED) return;
-      if (this.upgradedUrl) {
-        const fallback = this.upgradedUrl === url ? httpFallback(url, code) : null;
-        this.upgradedUrl = null;
-        if (fallback) return this.load({ url: fallback, upgraded: false });
-      }
-      this.error = { code, description, url, kind: code <= -200 && code > -300 ? 'certificate' : 'network' };
+      const upgraded = this.upgradedUrl === url;
+      this.upgradedUrl = null;
+      const error: TabError = { code, description, url, kind: code <= -200 && code > -300 ? 'certificate' : 'network' };
+      const rescue = this.dnsChecked?.url === url ? null : this.host.rescueDns(url, code);
+      if (!rescue) return this.fail(error, upgraded);
+      const checking: TabError = { ...error, dns: 'checking' };
+      this.error = checking;
       changed();
+      void rescue.catch(() => false).then((switched) => {
+        // Người dùng đã đi nơi khác trong lúc chờ.
+        if (this.destroyed || this.error !== checking) return;
+        if (switched) this.load({ url, upgraded });
+        this.dnsChecked = { url, switched };
+        if (!switched) this.fail(error, upgraded);
+      });
     });
     wc.on('render-process-gone', (_e, details) => {
       if (this.destroyed || details.reason === 'clean-exit') return;

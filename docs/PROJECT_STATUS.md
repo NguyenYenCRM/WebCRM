@@ -79,6 +79,7 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 **Bản 0.10.0**
 
 - Cảnh báo và chặn trang nguy hiểm, khiêu dâm, cờ bạc trên mọi bản, bật sẵn; tắt từng loại hoặc cho phép từng trang trong Cài đặt, Chặn trang xấu. Cách làm ở `docs/ARCHITECTURE.md`. Trang mới lập mà danh sách chưa có thì không bị chặn. Ai dùng máy cũng tắt được, chưa có mật khẩu khóa.
+- Mở trang bị mạng chặn bằng DNS, trên máy tính: tự nhận ra và mở lại bằng DNS bảo mật; chọn Tự động, Luôn dùng hoặc Tắt trong Cài đặt, Riêng tư và bảo mật. Cách làm ở `docs/ARCHITECTURE.md`.
 - Danh sách tự cập nhật qua nhánh `danh-sach-chan`; nhánh này chỉ có sau lần chạy đầu của workflow "Danh sách chặn".
 - Chuột phải trong giao diện: thanh địa chỉ và mọi ô nhập có menu Cắt, Sao chép, Dán. "Dán và mở địa chỉ" có ở thanh địa chỉ, chỗ trống của trang tab mới và menu của trang web. Mã ở `popupUiMenu` trong `electron/main/menu.ts`.
 - Biểu tượng trên thanh dấu trang: biểu tượng lớn (trên 24 KB) trước đây bị bỏ, giờ được thu nhỏ (`electron/main/{site-icon,icon-parser}.ts`). Dấu trang chưa có biểu tượng thì WebCRM hỏi trang chủ của chính website đó, qua session riêng không cookie, tối đa 300 website mỗi lần mở, bỏ qua trang trong danh sách chặn (`electron/main/bookmark-icons.ts`).
@@ -109,6 +110,7 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 
 ## Chưa kiểm chứng
 
+- DNS bảo mật: thử với máy chủ DNS giả trên Linux, chưa thử với Cloudflare, Google và trang bị chặn thật ở Việt Nam, chưa thử trên bản cho macOS 10.15 đến 12.
 - Bản 0.9.0 trên Windows và Mac thật: tải video và MP3 (cài bộ công cụ, ghép, dừng giữa chừng), tiện ích, nhớ đăng nhập đồng bộ bằng Chuỗi khóa, in PDF ra máy in.
 - Tải video YouTube: YouTube đòi xác minh máy thử trên đám mây nên chưa tải được video nào. Facebook, TikTok, Vimeo, Dailymotion chưa thử. Trên macOS 10.15 và 11, YouTube có thể không tải được.
 - GitHub đã cài và mở bản 0.7.1 trên Windows và macOS thật (mở, tin mới, vào website, lịch sử, mở lại tab). Chưa có người thử bằng tay trên hai hệ này: cảnh báo khi mở lần đầu, lời hỏi Chuỗi khóa của Mac, nút đèn giao thông, phím Cmd, thanh menu macOS, viền cửa sổ Windows, bộ gõ tiếng Việt.
@@ -126,6 +128,7 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 
 ## Giới hạn hiện tại
 
+- DNS bảo mật không vượt được kiểu chặn theo địa chỉ IP hoặc theo tên trong kết nối mã hóa; các kiểu đó cần VPN. Trang chặn do nhà mạng hiện ra qua http thì WebCRM không tự nhận ra, hãy chọn Luôn dùng. Bộ tải video (yt-dlp) vẫn dùng DNS của mạng. Bản điện thoại chưa có.
 - Bản cho macOS 10.15 đến 12 dùng Electron 32.3.3 (Chrome 128), không còn được vá bảo mật; tab mở lại không giữ các trang trước đó.
 - Tiện ích mở rộng: cài từ Chrome Web Store, file .crx/.zip hoặc thư mục; không tự cập nhật. Chưa chạy: quyền activeTab, thanh bên, phím tắt, đăng nhập qua tài khoản Google, tab mới thay thế. Không chạy trong cửa sổ riêng tư.
 - Giao diện chỉ có tiếng Việt. Mục ngôn ngữ trong cài đặt áp dụng cho website.

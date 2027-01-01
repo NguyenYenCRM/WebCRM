@@ -21,6 +21,7 @@ import { choosePdfs, printPage, savePdf } from './page-tools';
 import { isWebUrl, resolveTarget } from './navigation-manager';
 import { webOrigin, type PermissionManager } from './permission-manager';
 import type { PasswordManager } from './passwords/password-manager';
+import type { SecureDns } from './secure-dns';
 import type { SafetyGuard } from './safety/safety-guard';
 import type { ProfileManager } from './profile-manager';
 import { UI_URL } from './protocol';
@@ -42,6 +43,7 @@ export interface WindowServices {
   safety: SafetyGuard;
   ai: AiService;
   translate: TranslateService;
+  dns: SecureDns;
   permissions: PermissionManager;
   passwords: PasswordManager;
   profiles: ProfileManager;
@@ -689,6 +691,16 @@ export class BrowserWindowController implements TabHost {
   }
 
   // ---- TabHost ------------------------------------------------------------
+
+  rescueDns(url: string, code: number): Promise<boolean> | null {
+    const attempt = this.services.dns.rescue(url, code);
+    return attempt && attempt.then(async (now) => {
+      if (!now) return false;
+      await this.session.clearHostResolverCache();
+      if (now === 'secure') this.notify('Mạng đang chặn trang này. WebCRM mở lại bằng DNS bảo mật.');
+      return true;
+    });
+  }
 
   blockReason(url: string): SafetyCategory | null {
     return this.services.safety.check(url, this.profile);

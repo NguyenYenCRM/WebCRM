@@ -11,6 +11,7 @@ import { PermissionManager } from './permission-manager';
 import { PasswordManager } from './passwords/password-manager';
 import { ProfileManager } from './profile-manager';
 import { SafetyGuard } from './safety/safety-guard';
+import { SecureDns } from './secure-dns';
 import { registerScheme } from './protocol';
 import { SessionManager } from './session-manager';
 import { SyncManager } from './sync-manager';
@@ -95,7 +96,7 @@ async function start(): Promise<void> {
   windows = new WindowManager(sessions, profiles, permissions, join(app.getAppPath(), 'build/icon.png'), () => updater.state, (id) => {
     sync.changed(id);
     icons.schedule();
-  }, media, safety, ai, passwords, translate);
+  }, media, safety, ai, passwords, translate, new SecureDns());
   app.on('will-quit', () => {
     sync.closeAll();
     icons.closeAll();

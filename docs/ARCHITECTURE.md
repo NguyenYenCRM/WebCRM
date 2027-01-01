@@ -77,6 +77,14 @@ Electron bỏ macOS 10.15 từ bản 33, macOS 11 từ bản 38 và macOS 12 t�
 - Danh sách chọn tài khoản và câu hỏi lưu do giao diện vẽ, nên website không đọc hay che được. Giao diện chỉ nhận tên đăng nhập; mật khẩu chỉ tới giao diện khi người dùng bấm xem.
 - Mật khẩu được mã hóa bằng `safeStorage` (Chuỗi khóa của macOS, DPAPI của Windows, GNOME Keyring của Ubuntu) rồi mới vào bảng `passwords`. Máy không có nơi giữ khóa thì WebCRM không lưu.
 
+## Mở trang bị chặn DNS
+
+- Khi trang chính không mở được, `Tab` hỏi `electron/main/secure-dns.ts`. Nếu lỗi có thể do DNS, WebCRM so địa chỉ hệ điều hành trả về với câu trả lời của Cloudflare và Google qua HTTPS. Mạng giấu hoặc trả sai địa chỉ thì ứng dụng chuyển sang DNS bảo mật tới khi tắt, rồi mở lại trang, mỗi lần mở chỉ thử một lần.
+- Dùng chế độ "secure" của Chromium. Chế độ "automatic" không dùng được ngay sau khi bật: thử trên Electron 45, gần 2 giây sau vẫn chưa hỏi máy chủ nào.
+- Tên chỉ mạng nội bộ biết thì chuyển ngược về DNS của mạng. Tên không có dấu chấm, `.local`, `.lan`… và địa chỉ IP không được gửi ra ngoài để hỏi.
+- Electron chỉ có một bộ phân giải tên cho cả ứng dụng, nên lựa chọn đi theo hồ sơ của cửa sổ đang dùng, giống sáng/tối.
+- Chặn trang xấu chạy trước bước này, nên trang trong danh sách chặn không được mở lại.
+
 ## Tải video và MP3
 
 `electron/main/media/`:

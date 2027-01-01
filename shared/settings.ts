@@ -34,6 +34,8 @@ const SPEC = {
   'downloads.showNotification': flag(YES),
   'privacy.blockPopups': flag(YES),
   'privacy.doNotTrack': flag(NO),
+  /** DNS bảo mật: khi mạng chặn một trang, luôn dùng, hoặc không dùng. */
+  'privacy.secureDns': oneOf('auto', ['auto', 'always', 'off'] as const),
   'safety.danger': flag(YES),
   'safety.adult': flag(YES),
   'safety.gambling': flag(YES),
