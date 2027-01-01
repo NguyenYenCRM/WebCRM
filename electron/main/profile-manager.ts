@@ -6,6 +6,8 @@ import { app, type WebContents } from 'electron';
 import { WebCrmData, type PrivateSession, type Profile } from '../database';
 import type { LibraryTopic } from '../../shared/library';
 import { AVATARS, type Avatar, type ProfileInfo } from '../../shared/privacy';
+import { ExtensionAdBlocker, PrivateAdBlocker, type AdBlocker } from './adblock/ad-blocker';
+import type { AdLists } from './adblock/ad-lists';
 import type { ProfileContext } from './data-port';
 import type { DownloadRecord } from '../database';
 import { DownloadTracker, type DownloadView } from './download-tracker';
@@ -86,7 +88,7 @@ export class ProfileManager {
   private privates = new Map<ProfileContext, { context: ProfileContext; session: PrivateSession }>();
   private pending = new PendingCleanup(app.getPath('userData'));
 
-  constructor(private path: string, private sessions: SessionManager, private permissions: PermissionManager, private events: ProfileEvents) {
+  constructor(private path: string, private sessions: SessionManager, private permissions: PermissionManager, private events: ProfileEvents, private ads: AdLists) {
     this.pending.run();
     ({ data: this.data, problem: this.problem } = openData(path));
     // Đang dùng file tạm thì giữ yêu cầu lại cho lần mở sau.
@@ -156,8 +158,15 @@ export class ProfileManager {
   applyPreferences(profile: ProfileContext): void {
     const owner = this.normal(profile);
     for (const context of [owner, this.privates.get(owner)?.context]) {
-      if (context) this.sessions.applyPreferences(this.sessions.getProfileSession(context.partition), owner.prefs.all());
+      if (context) this.applyTo(context);
     }
+  }
+
+  private applyTo({ partition, prefs, isPrivate, adblock }: ProfileContext): void {
+    const session = this.sessions.getProfileSession(partition);
+    this.sessions.applyPreferences(session, prefs.all());
+    if (isPrivate) this.sessions.sendDoNotTrack(session, prefs.get('privacy.doNotTrack'));
+    void adblock.apply(prefs.all());
   }
 
   /** Hồ sơ thường đứng sau một cửa sổ riêng tư. */
@@ -185,6 +194,7 @@ export class ProfileManager {
       this.privates.delete(owner);
       const session = this.sessions.getProfileSession(context.partition);
       context.downloads.dispose();
+      context.adblock.dispose();
       entry.session.end();
       void Promise.all([session.clearStorageData(), session.clearCache(), session.clearAuthCache(), session.closeAllConnections()])
         .catch((error: unknown) => console.error('[webcrm] Không dọn hết phiên riêng tư:', error));
@@ -238,18 +248,20 @@ export class ProfileManager {
     session.on('will-download', (_e, _item, contents) => {
       if (contents) this.events.onDownloadStarted(contents);
     });
+    const adblock: AdBlocker = isPrivate
+      ? new PrivateAdBlocker(session, this.ads, join(app.getPath('userData'), 'ad-blocker-private', `${info.id}.js`))
+      : new ExtensionAdBlocker(session, this.ads);
     const context: ProfileContext = {
-      id: info.id, name: info.name, avatar: info.avatar, partition, isPrivate, data: new SqliteProfileData(store), store, downloads, prefs, extensions: null
+      id: info.id, name: info.name, avatar: info.avatar, partition, isPrivate, data: new SqliteProfileData(store), store, downloads, prefs, adblock, extensions: null
     };
     if (!isPrivate) {
+      this.sessions.guardFetch(session);
       context.extensions = new ExtensionManager({
         session, store, directory: this.extensionFolder(info.id),
-        browser: this.events.browserFor(() => context),
-        onFiltering: (on) => this.sessions.setExtensionFiltering(session, on)
+        browser: this.events.browserFor(() => context)
       });
     }
-    // Sau tiện ích, để không gắn bộ nghe rồi lại phải gỡ ngay.
-    this.sessions.applyPreferences(session, prefs.all());
+    this.applyTo(context);
     return context;
   }
 

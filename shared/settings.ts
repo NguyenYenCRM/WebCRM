@@ -34,11 +34,18 @@ const SPEC = {
   'downloads.showNotification': flag(YES),
   'privacy.blockPopups': flag(YES),
   'privacy.doNotTrack': flag(NO),
+  /** DNS bảo mật: khi mạng chặn một trang, luôn dùng, hoặc không dùng. */
+  'privacy.secureDns': oneOf('auto', ['auto', 'always', 'off'] as const),
+  'ads.block': flag(YES),
+  /** Các trang mà người dùng đã tắt chặn quảng cáo, mỗi dòng một tên miền. */
+  'ads.allowed': { initial: '' },
   'safety.danger': flag(YES),
   'safety.adult': flag(YES),
   'safety.gambling': flag(YES),
   /** Các trang luôn được mở, mỗi dòng một tên miền. */
   'safety.allowed': { initial: '' },
+  'passwords.save': flag(YES),
+  'passwords.autofill': flag(YES),
   'privacy.camera': oneOf('ask', ASK_OR_DENY),
   'privacy.microphone': oneOf('ask', ASK_OR_DENY),
   'privacy.geolocation': oneOf('ask', ASK_OR_DENY),
@@ -69,7 +76,7 @@ export function parsePreference<K extends PreferenceKey>(key: K, value: unknown)
   const spec: { initial: string | boolean; choices?: readonly string[] } = SPEC[key];
   let parsed: unknown;
   if (key === 'general.homepage') parsed = parseHomepage(value);
-  else if (key === 'safety.allowed') parsed = typeof value === 'string' && value.length <= 60_000 ? parseSites(value).join('\n') : undefined;
+  else if (key === 'safety.allowed' || key === 'ads.allowed') parsed = typeof value === 'string' && value.length <= 60_000 ? parseSites(value).join('\n') : undefined;
   else if (key === 'translate.always' || key === 'translate.never') parsed = typeof value === 'string' && value.length <= 1000 ? parseLanguages(value).join(',') : undefined;
   else if (spec.choices) parsed = spec.choices.find((c) => c === value);
   else if (typeof value === 'boolean') parsed = value;

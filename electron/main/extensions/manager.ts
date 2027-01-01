@@ -6,7 +6,7 @@ import { nativeImage, WebContentsView, type ContextMenuParams, type MenuItem, ty
 import type { Anchor, ExtensionItem, ExtensionSource, PendingExtension, ToolbarExtension } from '../../../shared/extensions';
 import type { ProfileStore } from '../../database';
 import { extensionsOf, ExtensionHost, MODERN, type ExtensionBrowser } from './host';
-import { describePermissions, filtersNetwork, iconPath, limitsOf, localize, optionsPage, parseManifest, permissionsOf, withKey, type Manifest } from './manifest';
+import { describePermissions, iconPath, limitsOf, localize, optionsPage, parseManifest, permissionsOf, withKey, type Manifest } from './manifest';
 import { idFromKey, MAX_BYTES, MAX_FILES, readCrx, readZip, safePath, type Files } from './package-file';
 import { downloadCrx } from './web-store';
 
@@ -39,8 +39,6 @@ export interface ManagerOptions {
   /** Nơi giữ tiện ích của riêng hồ sơ này. */
   directory: string;
   browser: ExtensionBrowser;
-  /** Có tiện ích cần lọc mạng: WebCRM phải thôi tự nghe webRequest trên session này. */
-  onFiltering(on: boolean): void;
 }
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -64,7 +62,6 @@ export class ExtensionManager {
       }
     });
     this.sweep();
-    this.updateFiltering();
     this.ready = this.run(async () => {
       for (const item of this.known) if (item.enabled) await this.load(item);
     });
@@ -78,12 +75,7 @@ export class ExtensionManager {
 
   private save(): void {
     this.options.store.settings.set(KEY, this.known.map(({ id, folder, source, enabled, pinned }) => ({ id, folder, source, enabled, pinned })));
-    this.updateFiltering();
     this.options.browser.listChanged();
-  }
-
-  private updateFiltering(): void {
-    this.options.onFiltering(this.known.some((i) => i.enabled && i.manifest && filtersNetwork(i.manifest)));
   }
 
   private path({ id, folder }: Installed): string {
@@ -335,7 +327,6 @@ export class ExtensionManager {
       const item = this.find(id);
       if (item.enabled === enabled) return;
       item.enabled = enabled;
-      this.updateFiltering();
       if (enabled) await this.load(item);
       else {
         this.unload(id);

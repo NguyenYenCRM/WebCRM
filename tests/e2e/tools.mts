@@ -322,9 +322,8 @@ await test('ngôn ngữ và yêu cầu không theo dõi được gửi tới web
   await section('Riêng tư và bảo mật');
   await ui.getByRole('switch', { name: 'Yêu cầu website không theo dõi' }).click();
   await until('đã bật', async () => (await state()).prefs['privacy.doNotTrack']);
-  await visit('/khac');
+  await until('có tín hiệu', async () => { await visit('/khac'); return headers.get('/khac')!['dnt'] === '1'; });
   assert.match(headers.get('/khac')!['accept-language'] ?? '', /^fr/);
-  assert.equal(headers.get('/khac')!['dnt'], '1');
   assert.equal(headers.get('/khac')!['sec-gpc'], '1');
 });
 await test('quyền mặc định "Luôn chặn" và tắt chặn cửa sổ bật lên', async () => {

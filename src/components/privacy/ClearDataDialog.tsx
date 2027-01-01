@@ -11,7 +11,8 @@ const KINDS: Record<DataKind, [string, string]> = {
   downloads: ['Danh sách tải xuống', 'File đã tải vẫn còn trên máy.'],
   cookies: ['Cookie và dữ liệu website', 'Bạn sẽ bị đăng xuất khỏi mọi website. Luôn xóa toàn bộ.'],
   cache: ['Bộ nhớ đệm', 'Hình ảnh và file lưu tạm. Luôn xóa toàn bộ.'],
-  permissions: ['Quyền của website', 'Mọi website phải hỏi lại từ đầu.']
+  permissions: ['Quyền của website', 'Mọi website phải hỏi lại từ đầu.'],
+  passwords: ['Mật khẩu đã lưu', 'Xóa toàn bộ mật khẩu WebCRM đang giữ trong hồ sơ này.']
 };
 
 export function ClearDataDialog({ onClose }: { onClose: () => void }) {
@@ -21,7 +22,7 @@ export function ClearDataDialog({ onClose }: { onClose: () => void }) {
   const [range, setRange] = useState<HistoryRange>('all');
   const [status, setStatus] = useState<'ready' | 'busy' | 'done'>('ready');
   const [error, setError] = useState('');
-  const available = DATA_KINDS.filter((k) => !(isPrivate && k === 'history'));
+  const available = DATA_KINDS.filter((k) => !(isPrivate && (k === 'history' || k === 'passwords')));
   const chosen = kinds.filter((k) => available.includes(k));
 
   const submit = async (event: FormEvent): Promise<void> => {

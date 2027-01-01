@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { ADBLOCK_CHANNELS as ADS } from '../../shared/adblock';
 import { CHANNELS, type UiEvent, type WebCrmApi } from '../../shared/ipc';
 import { AI_CHANNELS as AI, type AiChat } from '../../shared/ai';
 import { BACKUP_CHANNELS as BACKUP } from '../../shared/backup';
@@ -6,6 +7,7 @@ import { LIBRARY_CHANNELS as LIB, type LibraryTopic } from '../../shared/library
 import { MEDIA_CHANNELS as MEDIA } from '../../shared/media';
 import { EXTENSION_CHANNELS as EXT } from '../../shared/extensions';
 import { NEWS_CHANNELS } from '../../shared/news';
+import { PASSWORD_CHANNELS as PASS } from '../../shared/passwords';
 import { PRIVACY_CHANNELS as PRIV } from '../../shared/privacy';
 import { SETTINGS_CHANNELS as SET } from '../../shared/settings-api';
 import { SYNC_CHANNELS as SYNC } from '../../shared/sync/api';
@@ -134,6 +136,11 @@ const api: WebCrmApi = {
     installed: () => ipcRenderer.invoke(TRANSLATE.installed),
     clearInstalled: () => ipcRenderer.invoke(TRANSLATE.clear)
   },
+  adblock: {
+    count: () => ipcRenderer.invoke(ADS.count),
+    setSite: (on) => ipcRenderer.invoke(ADS.setSite, on),
+    info: () => ipcRenderer.invoke(ADS.info)
+  },
   extensions: {
     list: () => ipcRenderer.invoke(EXT.list),
     prepare: (source, address = '') => ipcRenderer.invoke(EXT.prepare, source, address),
@@ -161,6 +168,22 @@ const api: WebCrmApi = {
     dropQuote: () => ipcRenderer.invoke(AI.dropQuote)
   },
   onAiChat: (listener) => subscribe<AiChat>(AI.changed, listener),
+  passwords: {
+    list: () => ipcRenderer.invoke(PASS.list),
+    reveal: (id) => ipcRenderer.invoke(PASS.reveal, id),
+    copy: (id) => ipcRenderer.invoke(PASS.copy, id),
+    save: (input) => ipcRenderer.invoke(PASS.save, input),
+    remove: (id) => ipcRenderer.invoke(PASS.remove, id),
+    allowSite: (origin) => ipcRenderer.invoke(PASS.allowSite, origin),
+    check: () => ipcRenderer.invoke(PASS.check),
+    generate: () => ipcRenderer.invoke(PASS.generate),
+    importCsv: () => ipcRenderer.invoke(PASS.importCsv),
+    exportCsv: () => ipcRenderer.invoke(PASS.exportCsv),
+    answer: (promptId, answer, username) => ipcRenderer.invoke(PASS.answer, promptId, answer, username),
+    fill: (id) => ipcRenderer.invoke(PASS.fill, id),
+    fillGenerated: () => ipcRenderer.invoke(PASS.fillGenerated),
+    closePicker: () => ipcRenderer.invoke(PASS.closePicker)
+  },
   groups: {
     update: (id, name, color) => ipcRenderer.invoke(TOOL.groupUpdate, id, name, color),
     toggle: (id) => ipcRenderer.invoke(TOOL.groupToggle, id),

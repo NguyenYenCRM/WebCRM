@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowRight, EllipsisVertical, House, PanelLeft, RotateCw, Settings, Sparkles, X } from 'lucide-react';
+import { AdBlockButton } from '../adblock/AdBlockButton';
 import { DownloadButton } from '../downloads/DownloadButton';
 import { setPreference, usePreference } from '../../stores/preferences';
 import { togglePanel, usePanelStore } from '../../stores/panel-store';
@@ -6,6 +7,7 @@ import { useActiveTab } from '../../stores/browser-store';
 import { MediaButton } from '../media/MediaButton';
 import { ExtensionButtons } from '../extensions/ExtensionButtons';
 import { IconButton } from '../browser/IconButton';
+import { PasswordButton } from '../passwords/PasswordButton';
 import { ProfileButton } from '../profiles/ProfileButton';
 import { AddressBar } from './AddressBar';
 
@@ -26,7 +28,9 @@ export function NavigationBar() {
       <IconButton icon={House} label="Trang chủ" onClick={() => void command('home')} />
       <AddressBar />
       {showAi && <IconButton icon={Sparkles} label={aiOpen ? 'Đóng trợ lý AI' : 'Trợ lý AI'} onClick={() => togglePanel('ai')} />}
+      <PasswordButton />
       <MediaButton />
+      <AdBlockButton />
       <ExtensionButtons />
       <DownloadButton />
       <ProfileButton />

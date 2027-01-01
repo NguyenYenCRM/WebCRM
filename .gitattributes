@@ -3,3 +3,4 @@
 *.ico binary
 *.icns binary
 resources/blocklist.bin binary
+resources/adblock.json.gz binary

@@ -4,13 +4,15 @@ import { pathToFileURL } from 'node:url';
 import { BaseWindow, nativeTheme, screen, WebContentsView, type Session, type WebContents } from 'electron';
 import { CHANNELS, type Command, type TabCommand, type UiEvent } from '../../shared/ipc';
 import { LIBRARY_CHANNELS, type LibraryTopic, type PageLink } from '../../shared/library';
+import { NO_PASSWORDS, type PasswordState } from '../../shared/passwords';
 import { NO_EXTENSIONS, storeId, type Anchor, type ExtensionsState } from '../../shared/extensions';
 import type { UpdateState } from '../../shared/update-api';
-import type { SafetyCategory } from '../../shared/safety';
+import { belongsTo, parseSites, siteOf, type SafetyCategory } from '../../shared/safety';
 import { DEFAULT_PREFERENCES, PREFERENCE_KEYS, type PreferenceKey } from '../../shared/settings';
 import type { RequestAnswer } from '../../shared/tools';
 import type { ContentInsets, Notice, WindowState } from '../../shared/types';
 import type { AiService } from './ai/service';
+import type { AdLists } from './adblock/ad-lists';
 import { applyIcon } from './bookmark-icons';
 import type { ProfileContext, SavedWindow } from './data-port';
 import { SETTINGS_URL } from './internal-pages';
@@ -20,6 +22,8 @@ import { rememberIcon } from './new-tab-data';
 import { choosePdfs, printPage, savePdf } from './page-tools';
 import { isWebUrl, resolveTarget } from './navigation-manager';
 import { webOrigin, type PermissionManager } from './permission-manager';
+import type { PasswordManager } from './passwords/password-manager';
+import type { SecureDns } from './secure-dns';
 import type { SafetyGuard } from './safety/safety-guard';
 import type { ProfileManager } from './profile-manager';
 import { UI_URL } from './protocol';
@@ -48,7 +52,10 @@ export interface WindowServices {
   safety: SafetyGuard;
   ai: AiService;
   translate: TranslateService;
+  dns: SecureDns;
+  ads: AdLists;
   permissions: PermissionManager;
+  passwords: PasswordManager;
   requests: PageRequests;
   profiles: ProfileManager;
   openProfile(id: string): void;
@@ -157,6 +164,7 @@ export class BrowserWindowController implements TabHost {
         if (!this.window.isDestroyed()) this.window.contentView.removeChildView(tab.view);
       },
       onActivated: () => {
+        this.services.passwords.closePicker();
         if (this.htmlFullscreenTab && this.htmlFullscreenTab !== this.tabs.activeTab) this.setHtmlFullscreen(null);
         this.partner?.wake();
         this.layout();
@@ -316,6 +324,7 @@ export class BrowserWindowController implements TabHost {
       isPrivate: this.profile.isPrivate,
       profile: { id: this.profile.id, name: this.profile.name, avatar: this.profile.avatar },
       permissionPrompt: this.tabs.activeTab ? this.services.permissions.promptFor(this.tabs.activeTab.contents) : null,
+      passwords: this.passwordState(),
       notices: this.notices,
       bookmarkId: this.currentBookmarkId(),
       prefs: this.profile.prefs.all(),
@@ -325,6 +334,14 @@ export class BrowserWindowController implements TabHost {
       translation: this.websiteTab ? this.services.translate.state(this.websiteTab.contents) : NO_TRANSLATION,
       extensions: this.extensionsState()
     };
+  }
+
+  private passwordState(): PasswordState {
+    const tab = this.websiteTab;
+    if (!tab) return NO_PASSWORDS;
+    const state = this.services.passwords.state(tab.contents);
+    const { picker } = state;
+    return picker ? { ...state, picker: { ...picker, x: picker.x + this.insets.left, y: picker.y + this.insets.top } } : state;
   }
 
   private extensionsState(): ExtensionsState {
@@ -772,12 +789,33 @@ export class BrowserWindowController implements TabHost {
 
   // ---- TabHost ------------------------------------------------------------
 
+  rescueDns(url: string, code: number): Promise<boolean> | null {
+    const attempt = this.services.dns.rescue(url, code);
+    return attempt && attempt.then(async (now) => {
+      if (!now) return false;
+      await this.session.clearHostResolverCache();
+      if (now === 'secure') this.notify('Mạng đang chặn trang này. WebCRM mở lại bằng DNS bảo mật.');
+      return true;
+    });
+  }
+
   blockReason(url: string): SafetyCategory | null {
     return this.services.safety.check(url, this.profile);
   }
 
+  isAdPopup(url: string, opener: string): boolean {
+    const { prefs } = this.profile;
+    const page = siteOf(opener);
+    if (!prefs.get('ads.block') || parseSites(prefs.get('ads.allowed')).some((s) => belongsTo(page, s))) return false;
+    return this.services.ads.blocksPopup(url, page);
+  }
+
   attachPageHandlers(tab: Tab): void {
     this.bindShortcuts(tab.contents);
+    this.services.passwords.watch(tab.contents, this.profile, () => {
+      const { x, y } = this.window.getContentBounds();
+      return { x: x + this.insets.left, y: y + this.insets.top };
+    });
     this.services.media.detector.watch(tab.contents, () => this.push());
     this.services.translate.watch(tab.contents, () => this.profile.prefs.all(), () => this.push());
     // Bấm vào nửa màn hình bên kia là chuyển sang tab đó.

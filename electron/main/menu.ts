@@ -49,6 +49,7 @@ export function popupMainMenu(controller: BrowserWindowController): void {
     { label: 'Lịch sử', ...hint(process.platform === 'darwin' ? 'Cmd+Y' : 'Ctrl+H'), click: () => controller.sendUiEvent('panel-history') },
     { label: 'Tải xuống', ...hint('CmdOrCtrl+J'), click: () => controller.sendUiEvent('panel-downloads') },
     { label: 'Trợ lý AI', ...hint('CmdOrCtrl+Shift+Y'), click: () => controller.sendUiEvent('panel-ai') },
+    { label: 'Mật khẩu', click: () => controller.sendUiEvent('open-passwords') },
     { label: 'Tiện ích mở rộng', click: () => controller.sendUiEvent('open-extensions') },
     SEPARATOR,
     {

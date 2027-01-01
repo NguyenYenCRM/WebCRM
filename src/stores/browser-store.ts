@@ -1,6 +1,7 @@
 import { applyAppearance } from './appearance';
 import { create } from 'zustand';
 import { NO_MEDIA } from '../../shared/media';
+import { NO_PASSWORDS } from '../../shared/passwords';
 import { DEFAULT_PREFERENCES } from '../../shared/settings';
 import { NO_TRANSLATION } from '../../shared/translate';
 import { NO_EXTENSIONS } from '../../shared/extensions';
@@ -8,7 +9,7 @@ import type { TabState, WindowState } from '../../shared/types';
 
 const EMPTY: WindowState = {
   tabs: [], activeTabId: null, groups: [], split: null, request: null, canRestoreTab: false, maximized: false, fullscreen: false, isPrivate: false,
-  profile: { id: '', name: '', avatar: 'user' }, permissionPrompt: null, notices: [],
+  profile: { id: '', name: '', avatar: 'user' }, permissionPrompt: null, passwords: NO_PASSWORDS, notices: [],
   bookmarkId: null, prefs: DEFAULT_PREFERENCES,
   update: { status: 'off', version: null, notes: '', progress: 0, file: null, error: null }, downloading: { count: 0, progress: null }, media: NO_MEDIA, translation: NO_TRANSLATION, extensions: NO_EXTENSIONS
 };

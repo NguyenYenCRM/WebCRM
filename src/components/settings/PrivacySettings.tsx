@@ -8,6 +8,7 @@ import { SitePermissions } from '../privacy/SitePermissions';
 import { BUTTON, Card, Choice, Row, Toggle } from './Controls';
 
 const GENERAL = [['ask', 'Hỏi tôi mỗi khi cần'], ['deny', 'Luôn chặn']] as const;
+const DNS = [['auto', 'Tự động khi trang bị chặn'], ['always', 'Luôn dùng'], ['off', 'Tắt']] as const;
 
 export function PrivacySettings() {
   // Hộp thoại xóa dữ liệu vừa đóng thì danh sách bên dưới có thể đã khác.
@@ -20,6 +21,14 @@ export function PrivacySettings() {
         </Row>
         <Toggle name="privacy.blockPopups" label="Chặn cửa sổ bật lên" note="Cửa sổ mở ra khi bạn bấm vào trang vẫn hoạt động." />
         <Toggle name="privacy.doNotTrack" label="Yêu cầu website không theo dõi" note="Gửi kèm tín hiệu Do Not Track và Global Privacy Control. Website có thể không làm theo." />
+      </Card>
+      <Card title="Mở trang bị mạng chặn">
+        <Choice
+          name="privacy.secureDns"
+          label="DNS bảo mật"
+          note="Vượt được kiểu chặn bằng DNS. Khi dùng, tên trang được hỏi qua Cloudflare hoặc Google thay vì nhà mạng. Tính năng Chặn trang xấu vẫn hoạt động."
+          options={DNS}
+        />
       </Card>
       <Card title="Khi website xin quyền" note="Lựa chọn riêng cho từng website bên dưới được ưu tiên hơn.">
         <Choice name="privacy.camera" label="Camera" options={GENERAL} />

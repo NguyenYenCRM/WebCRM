@@ -9,7 +9,11 @@ const IMAGE_KEY = 'newTab.image';
 const asId = (value: unknown): number => asInteger(value, 1, Number.MAX_SAFE_INTEGER);
 
 export function registerSettingsIpc(handle: Handle): void {
-  handle(C.set, (c, key, value) => c.setPreference(asOneOf(key, PREFERENCE_KEYS), value));
+  handle(C.set, async (c, key, value) => {
+    c.setPreference(asOneOf(key, PREFERENCE_KEYS), value);
+    // Phần lọc mạng đổi sau một nhịp; trả lời khi nó đã có hiệu lực.
+    await c.profile.adblock.apply(c.profile.prefs.all());
+  });
   handle(C.image, (c) => c.profile.store.settings.get<string | null>(IMAGE_KEY, null));
   handle(C.setImage, (c, value) => {
     const image = asString(value, BACKGROUND_IMAGE_MAX);

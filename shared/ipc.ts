@@ -1,9 +1,11 @@
 import type { AiApi } from './ai';
+import type { AdBlockApi } from './adblock';
 import type { BackupApi } from './backup';
 import type { BookmarkNode, LibraryApi } from './library';
 import type { MediaApi } from './media';
 import type { ExtensionsApi } from './extensions';
 import type { NewsApi } from './news';
+import type { PasswordsApi } from './passwords';
 import type { PrivacyApi } from './privacy';
 import type { SettingsApi } from './settings-api';
 import type { SyncApi } from './sync/api';
@@ -28,7 +30,7 @@ export type TabCommand = (typeof TAB_COMMANDS)[number];
 
 export type UiEvent =
   | 'focus-address' | 'reset-address' | 'edit-bookmark' | 'open-find' | 'find-next' | 'find-previous'
-  | 'open-profiles' | 'open-clear-data' | 'open-sync' | 'open-extensions' | 'open-autofill'
+  | 'open-profiles' | 'open-clear-data' | 'open-sync' | 'open-passwords' | 'open-extensions' | 'open-autofill'
   | 'search-tabs' | `edit-group:${string}`
   | 'panel-bookmarks' | 'panel-history' | 'panel-downloads' | 'panel-ai' | 'show-ai'
   | `edit-node:${BookmarkNode['type']}:${number}`;
@@ -60,7 +62,7 @@ export interface EngineInput {
 }
 
 /** API duy nhất mà giao diện điều khiển nhìn thấy. Trang web KHÔNG có API này. */
-export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi, SyncApi, MediaApi, ExtensionsApi, AiApi, TranslateApi, ToolsApi, BackupApi {
+export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi, SyncApi, MediaApi, ExtensionsApi, AiApi, PasswordsApi, TranslateApi, ToolsApi, AdBlockApi, BackupApi {
   platform: Platform;
   getState(): Promise<WindowState>;
   command(name: Command): Promise<void>;

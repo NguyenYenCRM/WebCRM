@@ -29,7 +29,7 @@ export interface SiteSetting {
   decision: Decision;
 }
 
-export const DATA_KINDS = ['history', 'downloads', 'cookies', 'cache', 'permissions'] as const;
+export const DATA_KINDS = ['history', 'downloads', 'cookies', 'cache', 'permissions', 'passwords'] as const;
 export type DataKind = (typeof DATA_KINDS)[number];
 
 export const PRIVACY_CHANNELS = {

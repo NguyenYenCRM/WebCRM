@@ -2,14 +2,17 @@ import { app, BaseWindow, nativeTheme, type WebContents } from 'electron';
 import type { LibraryTopic } from '../../shared/library';
 import type { UpdateState } from '../../shared/update-api';
 import type { AiService } from './ai/service';
+import type { AdLists } from './adblock/ad-lists';
 import { BrowserWindowController } from './browser-window';
 import type { ProfileContext, SavedWindow } from './data-port';
 import type { PageRequests } from './tools/page-requests';
 import { startTabSleeper } from './tools/tab-sleeper';
 import type { MediaService } from './media/media-service';
+import type { PasswordManager } from './passwords/password-manager';
 import type { PermissionManager } from './permission-manager';
 import type { SafetyGuard } from './safety/safety-guard';
 import type { ProfileManager } from './profile-manager';
+import type { SecureDns } from './secure-dns';
 import type { SessionManager } from './session-manager';
 import type { ShortcutAction } from './shortcuts';
 import type { TranslateService } from './translate/translate-service';
@@ -38,8 +41,11 @@ export class WindowManager {
     private media: MediaService,
     private safety: SafetyGuard,
     private ai: AiService,
+    private passwords: PasswordManager,
     private translate: TranslateService,
-    private requests: PageRequests
+    private dns: SecureDns,
+    private requests: PageRequests,
+    private ads: AdLists
   ) {
     startTabSleeper(() => [...this.windows]);
     app.on('before-quit', () => {
@@ -56,13 +62,14 @@ export class WindowManager {
   open(profile: ProfileContext, initial: { url?: string; saved?: SavedWindow } = {}): BrowserWindowController {
     this.frozen.delete(profile);
     this.profiles.touch(profile);
-    this.applyTheme(profile);
+    this.applyShared(profile);
     const controller = new BrowserWindowController(
       profile,
       {
         uiSession: this.sessions.getUiSession(),
         profileSession: this.sessions.getProfileSession(profile.partition),
         permissions: this.permissions,
+        passwords: this.passwords,
         profiles: this.profiles,
         icon: this.icon,
         update: this.update,
@@ -70,7 +77,9 @@ export class WindowManager {
         safety: this.safety,
         ai: this.ai,
         translate: this.translate,
+        dns: this.dns,
         requests: this.requests,
+        ads: this.ads,
         openWindow: (p, url) => void this.open(p, url ? { url } : {}),
         openProfile: (id) => this.openProfile(this.profiles.get(id)),
         removeProfile: (id) => this.removeProfile(id),
@@ -80,7 +89,7 @@ export class WindowManager {
         },
         onPreferencesChanged: (changed) => {
           this.profiles.applyPreferences(changed);
-          this.applyTheme(changed);
+          this.applyShared(changed);
           this.windows.forEach((w) => w.push());
         },
         onSessionChanged: () => this.scheduleSave(),
@@ -107,7 +116,7 @@ export class WindowManager {
     this.windows.add(controller);
     controller.window.on('focus', () => {
       this.profiles.touch(profile);
-      this.applyTheme(profile);
+      this.applyShared(profile);
     });
     controller.window.once('closed', () => {
       this.windows.delete(controller);
@@ -209,10 +218,11 @@ export class WindowManager {
     else if (action.type === 'new-tab' || action.type === 'new-window') this.open(profile);
   }
 
-  /** Sáng/tối là cài đặt của cả ứng dụng trong Electron, nên theo hồ sơ của cửa sổ đang dùng. */
-  private applyTheme(profile: ProfileContext): void {
+  /** Sáng/tối và DNS là cài đặt của cả ứng dụng trong Electron, nên theo hồ sơ của cửa sổ đang dùng. */
+  private applyShared(profile: ProfileContext): void {
     const theme = profile.prefs.get('appearance.theme');
     if (nativeTheme.themeSource !== theme) nativeTheme.themeSource = theme;
+    this.dns.setMode(profile.prefs.get('privacy.secureDns'));
   }
 
   private show(controller: BrowserWindowController): void {

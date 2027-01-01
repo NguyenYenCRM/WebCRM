@@ -10,6 +10,8 @@ import { TabSearch } from './components/tabs/TabSearch';
 import { RequestDialog } from './components/tools/RequestDialog';
 import { InstallDialog } from './components/extensions/InstallDialog';
 import { NavigationBar } from './components/navigation/NavigationBar';
+import { AccountPicker } from './components/passwords/AccountPicker';
+import { PasswordBar } from './components/passwords/PasswordBar';
 import { ClearDataDialog } from './components/privacy/ClearDataDialog';
 import { PermissionBar } from './components/privacy/PermissionBar';
 import { PANEL_REM } from './components/sidebar/PanelParts';
@@ -49,6 +51,7 @@ export function App() {
   useContentInsets(chrome, Math.round(16 * scale * ((sidebar ? SIDEBAR_REM : 0) + (panel ? PANEL_REM : 0))));
   useEffect(() => window.webcrm.onUiEvent((event) => {
     if (event === 'open-sync') showSettingsSection('sync');
+    if (event === 'open-passwords') showSettingsSection('passwords');
     if (event === 'open-extensions') showSettingsSection('extensions');
     if (event === 'open-autofill') showSettingsSection('autofill');
     if (event === 'open-profiles' || event === 'open-clear-data' || event === 'search-tabs' || event.startsWith('edit-group:')) openDialog(event as DialogName);
@@ -82,6 +85,7 @@ export function App() {
         {showBar && <BookmarksBar />}
         <FindBar />
         <PermissionBar />
+        <PasswordBar />
         <TranslateBar />
         <NoticeBar />
       </header>
@@ -94,6 +98,7 @@ export function App() {
         </div>
       </div>
       {dialog === 'open-profiles' && <Dialog title="Hồ sơ" onClose={closeDialog}><ProfileManager onDone={closeDialog} /></Dialog>}
+      <AccountPicker />
       {dialog === 'search-tabs' && <TabSearch onClose={closeDialog} />}
       {editing && <GroupEditor key={editing.id} group={editing} onClose={closeDialog} />}
       <RequestDialog />

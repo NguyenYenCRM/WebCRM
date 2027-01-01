@@ -101,6 +101,7 @@ export async function clearBrowsingData(
   { store, downloads, isPrivate }: ProfileContext, session: Session, kinds: DataKind[], range: HistoryRange
 ): Promise<void> {
   if (kinds.includes('history') && !isPrivate) eraseHistory(store, range);
+  if (kinds.includes('passwords') && !isPrivate) store.passwords.clear();
   if (kinds.includes('downloads')) downloads.clearFinished();
   if (kinds.includes('permissions')) store.permissions.reset();
   if (kinds.includes('cookies')) {
