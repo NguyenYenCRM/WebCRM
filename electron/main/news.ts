@@ -2,12 +2,14 @@ import { createHash } from 'node:crypto';
 import { app, session, type Session } from 'electron';
 import type { NewsColumn, NewsColumnId, NewsItem } from '../../shared/news';
 import { pageImage, parseRss, type FeedItem } from './news-parser';
-import { arrange, COLUMNS, newer, type Source } from './news-sources';
+import { arrange, COLUMNS, newer, retrySoon, type Source } from './news-sources';
 import { readLimited } from './read-limited';
 
 const KEEP_MS = 15 * 60_000;
 const RETRY_MS = 60_000;
 const TIMEOUT_MS = 8_000;
+/** Sau mức này, cột nào cũng có tin thì hiện luôn, không chờ trang chậm hay bị chặn. */
+const ENOUGH_MS = 3_000;
 const MAX_BYTES = 4_000_000;
 const MAX_IMAGE_BYTES = 5_000_000;
 /** Không có SVG: loại này chứa được mã. */
@@ -74,19 +76,35 @@ export async function newsImage(id: string): Promise<Response | null> {
   }
 }
 
-async function refresh(): Promise<NewsColumn[]> {
-  const failed = new Set<string>();
-  await Promise.all(COLUMNS.flatMap(({ sources }) => sources.map(async (source) => {
-    if (!(await fetchSource(source))) failed.add(source[1]);
-  })));
+function build(failed: Set<string>, known: typeof pictures): NewsColumn[] {
   const pools = Object.fromEntries(COLUMNS.map(({ id, sources }) => [id, sources.flatMap(([, url]) => lastItems.get(url) ?? [])]));
   const items = arrange(pools as Record<NewsColumnId, FeedItem[]>);
-  const known: typeof pictures = new Map();
   const columns = COLUMNS.map(({ id, title, sources }) => ({
     id, title, items: items[id].map((item) => withPicture(item, known)), failed: sources.filter(([, url]) => failed.has(url)).map(([name]) => name)
   }));
   pictures = known;
-  cache = { columns, until: Date.now() + (failed.size > 0 ? RETRY_MS : KEEP_MS) };
+  cache = { columns, until: Date.now() + (retrySoon(failed.size) ? RETRY_MS : KEEP_MS) };
+  return columns;
+}
+
+async function refresh(): Promise<NewsColumn[]> {
+  const failed = new Set<string>();
+  const started = Date.now();
+  let show = (): void => undefined;
+  const enough = new Promise<void>((resolve) => { show = resolve; });
+  const check = (): void => {
+    if (Date.now() - started >= ENOUGH_MS && COLUMNS.every(({ sources }) => sources.some(([, url]) => lastItems.has(url)))) show();
+  };
+  const timer = setTimeout(check, ENOUGH_MS + 20);
+  let done = false;
+  const all = Promise.all(COLUMNS.flatMap(({ sources }) => sources.map(async (source) => {
+    if (!(await fetchSource(source))) failed.add(source[1]);
+    check();
+  }))).then(() => { done = true; clearTimeout(timer); });
+  await Promise.race([all, enough]);
+  const columns = build(failed, new Map());
+  // Nguồn chậm về sau thì có mặt ở lần mở tab kế tiếp; giữ hình của các tin đang hiện.
+  if (!done) void all.then(() => build(failed, new Map(pictures)));
   return columns;
 }
 
