@@ -5,6 +5,8 @@ import { NoticeBar } from './components/browser/NoticeBar';
 import { WindowControls } from './components/browser/WindowControls';
 import { InstallDialog } from './components/extensions/InstallDialog';
 import { NavigationBar } from './components/navigation/NavigationBar';
+import { AccountPicker } from './components/passwords/AccountPicker';
+import { PasswordBar } from './components/passwords/PasswordBar';
 import { ClearDataDialog } from './components/privacy/ClearDataDialog';
 import { PermissionBar } from './components/privacy/PermissionBar';
 import { PANEL_REM } from './components/sidebar/PanelParts';
@@ -41,6 +43,7 @@ export function App() {
   useContentInsets(chrome, Math.round(16 * scale * ((sidebar ? SIDEBAR_REM : 0) + (panel ? PANEL_REM : 0))));
   useEffect(() => window.webcrm.onUiEvent((event) => {
     if (event === 'open-sync') showSettingsSection('sync');
+    if (event === 'open-passwords') showSettingsSection('passwords');
     if (event === 'open-extensions') showSettingsSection('extensions');
     if (event === 'open-profiles' || event === 'open-clear-data') openDialog(event);
   }), []);
@@ -63,6 +66,7 @@ export function App() {
         {showBar && <BookmarksBar />}
         <FindBar />
         <PermissionBar />
+        <PasswordBar />
         <NoticeBar />
       </header>
       {/* Vùng này trong suốt; trang web nằm đè lên, trừ trang nội bộ và trang lỗi. */}
@@ -76,6 +80,7 @@ export function App() {
         </div>
       </div>
       {dialog === 'open-profiles' && <Dialog title="Hồ sơ" onClose={closeDialog}><ProfileManager onDone={closeDialog} /></Dialog>}
+      <AccountPicker />
       <InstallDialog />
       {dialog === 'open-clear-data' && <ClearDataDialog onClose={closeDialog} />}
     </div>

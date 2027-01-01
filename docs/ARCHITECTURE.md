@@ -7,7 +7,7 @@
 │                              └─ WebContentsView của giao diện điều khiển        │
 │ SessionManager ─ PermissionManager ─ ProfileManager ─ SQLite (database/)       │
 └──────────▲──────────────────────────────────────────────────▲──────────────────┘
-           │ IPC có kiểm tra nơi gửi và dữ liệu                │ không có IPC, không có preload
+           │ IPC có kiểm tra nơi gửi và dữ liệu                │ chỉ tin nhắn về ô đăng nhập   
 ┌──────────┴─────────────┐                        ┌───────────┴──────────────────┐
 │ Giao diện (src/, React)│                        │ Website và trang tab mới     │
 │ webcrm://ui            │                        │ session riêng của hồ sơ      │
@@ -68,6 +68,14 @@ Electron bỏ macOS 10.15 từ bản 33, macOS 11 từ bản 38 và macOS 12 t�
 - `electron/main/safety/safety-guard.ts` tra ngay trên máy, không gửi địa chỉ đi đâu. `Tab` hỏi nó ở mọi đường mở trang: thanh địa chỉ, liên kết, chuyển hướng, lùi, tiến, tải lại, mở lại tab, cửa sổ mới, khung nhúng. Không dùng `session.webRequest`, nên hình ảnh và script lấy từ trang xấu không bị chặn riêng.
 - Trang bị chặn không được tải. Trang cảnh báo do giao diện vẽ, trang đang xem còn nguyên bên dưới. Trang nguy hiểm có nút vẫn mở (nhớ tới khi tắt ứng dụng); hai loại kia chỉ mở được qua Cài đặt.
 - `.github/workflows/blocklist.yml` tạo lại danh sách mỗi ngày vào nhánh `danh-sach-chan`. Bản máy tính hỏi bản mới mỗi 6 giờ, điện thoại hỏi khi danh sách quá 3 ngày. File hỏng, thiếu hoặc cũ hơn thì bị bỏ qua. Lịch của GitHub chỉ chạy khi file này nằm ở nhánh mặc định.
+
+## Mật khẩu
+
+- `electron/preload/page.ts` chạy cạnh mỗi website và khung nhúng, trong thế giới riêng mà mã của trang không thấy. Nó chỉ nhận ra ô đăng nhập, báo cho main và điền khi main bảo. Nó không được dùng chung mã với preload của giao diện, vì mỗi preload phải là một file duy nhất.
+- `electron/main/passwords/password-manager.ts` quyết định mọi việc. Địa chỉ trang lấy từ khung gửi tin, không lấy từ dữ liệu trang đưa. Chỉ hỏi lưu khi ô mật khẩu đã biến mất sau lúc gửi, nên đăng nhập sai thì không hỏi.
+- Tự điền khi mở trang chỉ xảy ra ở khung chính, đúng địa chỉ đã lưu, trang mã hóa. Trang cùng tên miền chính, trang http, khung nhúng và cửa sổ riêng tư thì người dùng phải chọn tài khoản. Mật khẩu lưu ở https không bao giờ được đưa cho trang http.
+- Danh sách chọn tài khoản và câu hỏi lưu do giao diện vẽ, nên website không đọc hay che được. Giao diện chỉ nhận tên đăng nhập; mật khẩu chỉ tới giao diện khi người dùng bấm xem.
+- Mật khẩu được mã hóa bằng `safeStorage` (Chuỗi khóa của macOS, DPAPI của Windows, GNOME Keyring của Ubuntu) rồi mới vào bảng `passwords`. Máy không có nơi giữ khóa thì WebCRM không lưu.
 
 ## Tải video và MP3
 

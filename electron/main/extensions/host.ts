@@ -110,7 +110,10 @@ export class ExtensionHost {
 
   private registerPreload(): void {
     const filePath = join(__dirname, '../preload/extension.js');
-    if (!MODERN) return (this.session as unknown as { setPreloads(paths: string[]): void }).setPreloads([filePath]);
+    if (!MODERN) {
+      const old = this.session as unknown as { getPreloads(): string[]; setPreloads(paths: string[]): void };
+      return old.setPreloads([...old.getPreloads(), filePath]);
+    }
     this.session.registerPreloadScript({ type: 'frame', filePath });
     this.session.registerPreloadScript({ type: 'service-worker', filePath });
   }

@@ -41,13 +41,17 @@ export interface TabHost {
   blockReason(url: string): SafetyCategory | null;
 }
 
-/** Cấu hình bảo mật cho mọi trang web. Không có preload: website không nhận API nào của WebCRM. */
+/**
+ * Cấu hình bảo mật cho mọi trang web. Website không nhận API nào của WebCRM: phần nhận ra ô đăng nhập
+ * (electron/preload/page.ts, gắn ở SessionManager) chạy trong thế giới riêng và không đưa gì vào trang.
+ */
 export function tabWebPreferences(session: Session): WebPreferences {
   return {
     session,
     nodeIntegration: false,
     nodeIntegrationInWorker: false,
-    nodeIntegrationInSubFrames: false,
+    // Trong sandbox, mục này không cho khung nhúng dùng Node.js mà chỉ nạp page.ts, vì nhiều trang để ô đăng nhập trong khung nhúng.
+    nodeIntegrationInSubFrames: true,
     contextIsolation: true,
     sandbox: true,
     webSecurity: true,
