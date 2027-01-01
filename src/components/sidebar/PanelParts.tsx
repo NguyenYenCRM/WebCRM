@@ -2,6 +2,8 @@ import { Search, type LucideIcon } from 'lucide-react';
 
 /** 340 px ở cỡ giao diện 100%. */
 export const PANEL_REM = 21.25;
+/** 416 px: đủ cho bố cục hẹp của các trang AI. */
+export const WIDE_PANEL_REM = 26;
 export const PANEL_CLASS =
   'flex h-full shrink-0 flex-col border-r border-slate-200 bg-slate-50 text-slate-800 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100';
 export const FIELD =

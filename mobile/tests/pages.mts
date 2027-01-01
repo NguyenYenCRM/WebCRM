@@ -61,6 +61,14 @@ await test('trợ lý AI: nhập khóa, tóm tắt trang, câu trả lời hiệ
   assert.equal((await secrets(page, 'ai')).keys.gemini, GOOD_KEY);
   assert.ok(!JSON.stringify(await page.evaluate(() => (window as any).files)).includes(GOOD_KEY));
 });
+await test('trợ lý AI chưa có khóa: chọn một AI thì trang chính thức mở trong tab mới', PHONE, async (page) => {
+  await open(page, 'vatican.va');
+  await menu(page, 'Trợ lý AI');
+  for (const name of ['ChatGPT', 'Claude', 'Copilot', 'Gemini']) await page.getByRole('button', { name: `Mở ${name}` }).waitFor();
+  await shot(page, 'chon-ai');
+  await page.getByRole('button', { name: 'Mở Claude' }).click();
+  assert.equal((await last(page, 'tabOpen'))['url'], 'https://claude.ai/');
+});
 await test('trợ lý AI dùng được Claude', PHONE, async (page) => {
   await open(page, 'vatican.va');
   await menu(page, 'Trợ lý AI');

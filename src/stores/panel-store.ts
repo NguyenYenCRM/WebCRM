@@ -4,11 +4,13 @@ import type { Panel } from '../../shared/types';
 
 interface PanelState {
   panel: Panel | null;
+  /** Bảng trợ lý đang chứa một trang AI nên cần rộng hơn. */
+  wide: boolean;
   /** Mục cần mở sẵn khung sửa trong bảng dấu trang. */
   editing: NodeRef | null;
 }
 
-export const usePanelStore = create<PanelState>(() => ({ panel: null, editing: null }));
+export const usePanelStore = create<PanelState>(() => ({ panel: null, wide: false, editing: null }));
 
 export function showPanel(panel: Panel | null): void {
   usePanelStore.setState({ panel, editing: null });

@@ -1,5 +1,6 @@
 import { isValidSearchTemplate } from '../../../shared/address';
 import type { EngineInput } from '../../../shared/ipc';
+import type { PanelBounds } from '../../../shared/ai-sites';
 import type { ContentInsets } from '../../../shared/types';
 
 /** Mọi tham số từ renderer đều là `unknown` cho tới khi qua các hàm này. */
@@ -36,6 +37,12 @@ export function asInsets(value: unknown): ContentInsets {
   const r = asRecord(value);
   const side = (v: unknown): number => asInteger(v, 0, 2000);
   return { top: side(r['top']), left: side(r['left']), right: side(r['right']), bottom: side(r['bottom']) };
+}
+
+export function asPanelBounds(value: unknown): PanelBounds {
+  const r = asRecord(value);
+  const side = (v: unknown): number => asInteger(v, 0, 20_000);
+  return { x: side(r['x']), y: side(r['y']), width: side(r['width']), height: side(r['height']) };
 }
 
 export function asEngineInput(value: unknown): EngineInput {

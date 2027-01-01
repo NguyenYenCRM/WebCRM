@@ -1,8 +1,10 @@
 import { safeStorage } from 'electron';
 import { AI_PROVIDERS, PROVIDER_INFO, type AiProvider, type AiSettings } from '../../../shared/ai';
+import { AI_SITES, type AiChoice } from '../../../shared/ai-sites';
 import type { SettingsRepository } from '../../database';
 
 const PROVIDER = 'ai.provider';
+const CHOICE = 'ai.choice';
 const keyOf = (provider: AiProvider): string => `ai.key.${provider}`;
 const modelOf = (provider: AiProvider): string => `ai.model.${provider}`;
 
@@ -22,6 +24,17 @@ export class AiKeys {
       ready: provider === 'local' ? saved === 'local' : this.key(provider) !== null,
       remembers: safeStorage.isEncryptionAvailable()
     };
+  }
+
+  /** AI mở ra trong bảng trợ lý. Ai đã có khóa từ trước thì vẫn dùng khóa. */
+  choice(): AiChoice {
+    const saved = this.store.get<unknown>(CHOICE, null);
+    return [...AI_SITES, 'key' as const].find((c) => c === saved) ?? (this.settings().ready ? 'key' : null);
+  }
+
+  setChoice(choice: AiChoice): void {
+    if (choice) this.store.set(CHOICE, choice);
+    else this.store.reset(CHOICE);
   }
 
   setProvider(provider: AiProvider): void {

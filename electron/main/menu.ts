@@ -289,6 +289,22 @@ export async function popupPageMenu(controller: BrowserWindowController, tab: Ta
   menu.popup({ window: controller.window });
 }
 
+/** Chuột phải trên trang AI trong bảng trợ lý; các mục về tab đang mở (in, lưu PDF, dịch) không có ở đây. */
+export function popupSiteMenu(controller: BrowserWindowController, tab: Tab, params: ContextMenuParams): void {
+  const { linkURL, selectionText, isEditable } = params;
+  popup(controller, [
+    ...(isWebUrl(linkURL) ? [
+      { label: 'Mở liên kết trong tab mới', click: () => controller.navigate(linkURL, true) },
+      { label: 'Sao chép địa chỉ liên kết', click: () => void clipboard.writeText(linkURL) },
+      SEPARATOR
+    ] : []),
+    ...(isEditable ? [...editItems(tab.contents, params), SEPARATOR]
+      : selectionText.trim() ? [{ label: 'Sao chép', ...hint('CmdOrCtrl+C'), click: () => tab.contents.copy() }, SEPARATOR] : []),
+    { label: 'Quay lại', enabled: tab.state().canGoBack, click: () => tab.back() },
+    { label: 'Tải lại', click: () => tab.reload() }
+  ]);
+}
+
 /** Không có `id`: danh sách mọi tiện ích đang bật, mở từ nút hình mảnh ghép. */
 export function popupExtensionMenu(controller: BrowserWindowController, id: string | null, anchor: Anchor): void {
   const { extensions } = controller.profile;

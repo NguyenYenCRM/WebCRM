@@ -26,7 +26,7 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_pr
 let app!: ElectronApplication;
 let ui!: Page;
 const crashes: string[] = [];
-async function until<T>(what: string, probe: () => Promise<T | false | undefined | null> | T | false, ms = 12_000): Promise<T> {
+async function until<T>(what: string, probe: () => Promise<T | false | undefined | null> | T | false | undefined, ms = 12_000): Promise<T> {
   const end = Date.now() + ms;
   for (;;) {
     const value = await Promise.resolve(probe()).catch(() => null);
@@ -99,15 +99,107 @@ async function test(name: string, run: () => Promise<void>): Promise<void> {
 
 await start();
 
-await test('chưa có khóa: nút mở bảng trợ lý, dẫn tới Cài đặt, không gửi gì', async () => {
+/** Bốn trang AI giả thay cho trang thật, trên đúng session của từng hồ sơ. Trang giả giữ cookie và mở được cửa sổ đăng nhập. */
+const fakeSites = (partition: string) => app.evaluate(({ session }, name) => {
+  session.fromPartition(name).protocol.handle('https', (request) => {
+    const { host, pathname } = new URL(request.url);
+    const body = pathname === '/dang-nhap'
+      ? '<title>Đăng nhập</title><button onclick="document.cookie=\'vao=1; max-age=9999; path=/\';opener.postMessage(1,\'*\');window.close()">Xong</button>'
+      : `<title>${host}</title><h1>Trang giả của ${host}</h1><p id="ai">Chưa đăng nhập</p>
+         <button id="vao" onclick="window.open('/dang-nhap','_blank','width=400,height=500')">Đăng nhập</button><textarea id="chat"></textarea>
+         <script>if(document.cookie.includes('vao=1'))document.getElementById('ai').textContent='Đã đăng nhập';onmessage=()=>{document.getElementById('ai').textContent='Đã đăng nhập';document.cookie='vao=1; max-age=9999; path=/'}</script>`;
+    return new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+  });
+}, partition);
+const PROFILE = 'persist:profile-default';
+const sitePage = (host: string): Promise<Page> => until<Page>(`trang ${host}`, () => app.windows().find((w) => w.url().startsWith(`https://${host}/`) && !w.url().endsWith('/dang-nhap')));
+/** View của trang AI trong cửa sổ đầu tiên. */
+const siteView = (host: string) => app.evaluate(({ BaseWindow }, h) => {
+  for (const w of BaseWindow.getAllWindows()) for (const view of w.contentView.children) {
+    const contents = (view as Electron.WebContentsView).webContents;
+    if (contents?.getURL().startsWith(`https://${h}/`)) return view.getBounds();
+  }
+  return null;
+}, host);
+
+await test('bấm nút trợ lý: hiện danh sách AI, chưa mở trang nào, có lối vào khóa API', async () => {
+  await fakeSites(PROFILE);
   await go(`${SITE}/`);
   await ui.getByRole('navigation', { name: 'Điều hướng' }).getByRole('button', { name: 'Trợ lý AI' }).click();
-  await panel().getByRole('button', { name: 'Chọn dịch vụ AI' }).click();
+  for (const name of ['ChatGPT', 'Claude', 'Copilot', 'Gemini']) await panel().getByRole('button', { name: `Mở ${name}` }).waitFor();
+  assert.ok(!app.windows().some((w) => w.url().startsWith('https://')));
+  await shot('70-chon-ai');
+  await panel().getByRole('button', { name: /Dùng khóa API/ }).click();
   await ui.getByLabel('Khóa API').waitFor();
   assert.equal(fake.requests.length, 0);
   await shot('70-cai-dat-ai');
 });
+await test('chọn Claude: trang mở đúng trong bảng, đăng nhập qua cửa sổ riêng, không thêm tab', async () => {
+  const tabs = async () => (await ui.evaluate(() => window.webcrm.getState())).tabs.length;
+  await go(`${SITE}/`);
+  const before = await tabs();
+  await panel().getByRole('button', { name: 'Mở Claude' }).click();
+  const page = await sitePage('claude.ai');
+  await page.getByText('Chưa đăng nhập').waitFor();
+  const box = (await until('chỗ của trang', async () => { const b = await siteView('claude.ai'); return b && b.width > 380 ? b : null; }))!;
+  const aside = (await panel().boundingBox())!;
+  assert.ok(box.x >= aside.x - 1 && box.x + box.width <= aside.x + aside.width + 1 && box.y > aside.y && box.y + box.height < aside.y + aside.height, JSON.stringify({ box, aside }));
+  assert.equal(await tabs(), before);
+  assert.equal(await page.evaluate(() => typeof (window as { webcrm?: unknown }).webcrm), 'undefined');
+  await shot('72-claude-trong-bang');
+  await page.locator('#vao').click();
+  const login = await until<Page>('cửa sổ đăng nhập', () => app.windows().find((w) => w.url().endsWith('/dang-nhap')));
+  await login.getByRole('button', { name: 'Xong' }).click().catch(() => undefined);
+  await page.getByText('Đã đăng nhập').waitFor();
+  await until('cửa sổ đăng nhập tự đóng', async () => (await tabs()) === before);
+});
+await test('chép trang và đoạn đã chọn để tự dán: trang AI không bị gõ hộ', async () => {
+  const page = await sitePage('claude.ai');
+  await panel().getByRole('button', { name: 'Chép trang này để tóm tắt' }).click();
+  await panel().getByText(/Đã chép\. Bấm vào ô chat của Claude/).waitFor();
+  const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
+  assert.match(copied, /^Hãy tóm tắt trang web này[^]*Lễ hội mùa xuân[^]*sân đình/);
+  for (const secret of ['MAT-KHAU-DANG-GO', 'CHU-BI-AN']) assert.ok(!copied.includes(secret), secret);
+  assert.equal(await page.locator('#chat').inputValue(), '');
+  await page.locator('#chat').click();
+  await page.keyboard.press('ControlOrMeta+v');
+  await until('dán được', async () => (await page.locator('#chat').inputValue()).includes('sân đình'));
+  await shot('73-chep-trang');
+});
+await test('đóng rồi mở bảng: trang AI còn nguyên; hộp thoại đè lên được; đổi AI thì trang cũ đóng', async () => {
+  const shown = (host: string) => app.evaluate(({ BaseWindow }, h) => BaseWindow.getAllWindows()[0]!.contentView.children.some((v) =>
+    (v as Electron.WebContentsView).webContents?.getURL().startsWith(`https://${h}/`) && (!('getVisible' in v) || (v as unknown as { getVisible(): boolean }).getVisible())), host);
+  await panel().getByRole('button', { name: 'Đóng trợ lý AI' }).click();
+  await until('đã giấu', async () => !(await shown('claude.ai')));
+  await ui.getByRole('navigation', { name: 'Điều hướng' }).getByRole('button', { name: 'Trợ lý AI' }).click();
+  await until('hiện lại', () => shown('claude.ai'));
+  const top = () => app.evaluate(({ BaseWindow }) => (BaseWindow.getAllWindows()[0]!.contentView.children.at(-1) as Electron.WebContentsView).webContents.getURL());
+  await ui.evaluate(() => window.webcrm.setOverlay(true));
+  assert.match(await top(), /^webcrm:\/\/ui/);
+  await ui.evaluate(() => window.webcrm.setOverlay(false));
+  assert.ok(!(await top()).startsWith('webcrm://ui'));
+  assert.match(await (await sitePage('claude.ai')).locator('#chat').inputValue(), /sân đình/);
+  await panel().getByRole('button', { name: 'Chọn AI khác' }).click();
+  await panel().getByRole('button', { name: 'Mở ChatGPT' }).click();
+  await sitePage('chatgpt.com');
+  await until('trang cũ đã đóng', () => !app.windows().some((w) => w.url().startsWith('https://claude.ai')));
+});
+await test('mở lại ứng dụng: nhớ AI đã chọn, còn đăng nhập, chỉ tải khi mở bảng', async () => {
+  await panel().getByRole('button', { name: 'Chọn AI khác' }).click();
+  await panel().getByRole('button', { name: 'Mở Claude' }).click();
+  await (await sitePage('claude.ai')).getByText('Đã đăng nhập').waitFor();
+  await app.close();
+  await start();
+  await fakeSites(PROFILE);
+  await go(`${SITE}/`);
+  assert.ok(!app.windows().some((w) => w.url().startsWith('https://')));
+  await ui.getByRole('navigation', { name: 'Điều hướng' }).getByRole('button', { name: 'Trợ lý AI' }).click();
+  await (await sitePage('claude.ai')).getByText('Đã đăng nhập').waitFor();
+  await panel().getByRole('button', { name: 'Chọn AI khác' }).click();
+  await panel().getByRole('button', { name: 'Mở Gemini' }).waitFor();
+});
 await test('khóa sai bị từ chối và không được lưu; khóa đúng thì dùng được, giao diện không nhận lại khóa', async () => {
+  await panel().getByRole('button', { name: /Dùng khóa API/ }).click();
   await ui.getByLabel('Khóa API').fill('khoa-sai-hoan-toan');
   await ui.getByRole('button', { name: 'Lưu khóa' }).click();
   await ui.getByText(/Khóa không đúng/).waitFor();
@@ -201,6 +293,9 @@ await test('website không gọi được trợ lý; cửa sổ riêng tư hỏi
   assert.equal((await secret.evaluate(() => window.webcrm.ai.settings())).ready, true);
   assert.equal(await secret.evaluate(() => window.webcrm.ai.removeKey().then(() => 'được', () => 'không')), 'không');
   assert.equal((await secret.evaluate(() => window.webcrm.ai.chat())).messages.length, 0);
+  // Chọn AI ở cửa sổ riêng tư không đổi lựa chọn của hồ sơ.
+  await secret.evaluate(() => window.webcrm.aiSite.choose('copilot'));
+  assert.equal((await ui.evaluate(() => window.webcrm.aiSite.state())).choice, 'key');
   await secret.evaluate(() => void window.webcrm.command('close-window')).catch(() => undefined);
 });
 await test('mở lại ứng dụng: còn khóa, hết cuộc trò chuyện, khóa không nằm trên đĩa ở dạng chữ thường', async () => {

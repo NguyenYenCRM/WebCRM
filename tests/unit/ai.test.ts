@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Assistant, toTurns } from '../../electron/main/ai/assistant';
 import type { AiKeys } from '../../electron/main/ai/keys';
 import { tidy } from '../../electron/main/ai/page-text';
+import { pagePrompt } from '../../electron/main/ai/prompt';
 import { AiClient, chatModels, httpError } from '../../electron/main/ai/providers';
 import { sseData } from '../../electron/main/ai/sse';
 import type { AiChat, AiProvider } from '../../shared/ai';
@@ -107,4 +108,10 @@ describe('Trợ lý AI', () => {
     expect(tidy('a \t b\n\n\n\n c', 100)).toEqual({ text: 'a b\n\nc', cut: false });
     expect(tidy('abcdef', 3)).toEqual({ text: 'abc', cut: true });
   });
+});
+
+it('bản chép để dán vào trang AI có tiêu đề, địa chỉ và nói rõ khi trang bị cắt', () => {
+  const page = { title: 'Bài báo', url: 'https://bao.example/bai', text: 'Nội dung', cut: false };
+  expect(pagePrompt(page)).toBe('Hãy tóm tắt trang web này bằng tiếng Việt, ngắn gọn.\n\nTiêu đề: Bài báo\nĐịa chỉ: https://bao.example/bai\n\nNội dung');
+  expect(pagePrompt({ ...page, cut: true })).toContain('chỉ có phần đầu');
 });

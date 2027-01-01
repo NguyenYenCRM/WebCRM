@@ -10,6 +10,7 @@ import type { UpdateState } from '../../shared/update-api';
 import { belongsTo, parseSites, siteOf, type SafetyCategory } from '../../shared/safety';
 import { DEFAULT_PREFERENCES, PREFERENCE_KEYS, type PreferenceKey } from '../../shared/settings';
 import type { RequestAnswer } from '../../shared/tools';
+import type { PanelBounds } from '../../shared/ai-sites';
 import type { ContentInsets, Notice, WindowState } from '../../shared/types';
 import type { AiService } from './ai/service';
 import type { AdLists } from './adblock/ad-lists';
@@ -95,6 +96,8 @@ export class BrowserWindowController implements TabHost {
 
   private insets = DEFAULT_INSETS;
   private overlay = false;
+  /** Trang AI nằm trong bảng trợ lý. Không phải một tab: không có trên thanh tab, không được lưu cùng phiên. */
+  private side: { tab: Tab; bounds: PanelBounds | null } | null = null;
   private htmlFullscreenTab: Tab | null = null;
   /** F11: trang web phủ cả màn hình; khung hiện lại khi cần gõ hoặc trả lời. */
   private chromeHidden = false;
@@ -244,6 +247,36 @@ export class BrowserWindowController implements TabHost {
       tab.view.setBounds(split && this.isShown(tab) ? half(tab) : bounds);
       tab.view.setVisible(visible);
     }
+    if (!this.side || this.side.tab.destroyed) return;
+    const { tab, bounds: place } = this.side;
+    if (place) tab.view.setBounds(place);
+    tab.view.setVisible(place !== null && !this.htmlFullscreenTab && !this.chromeHidden && !tab.showsError);
+  }
+
+  get sideTab(): Tab | null {
+    return this.side && !this.side.tab.destroyed ? this.side.tab : null;
+  }
+
+  /** Không có `bounds`: giấu đi nhưng giữ nguyên trang. */
+  setSideTab(tab: Tab | null, bounds: PanelBounds | null): void {
+    if (this.window.isDestroyed()) return;
+    const old = this.sideTab;
+    if (old && old !== tab) this.window.contentView.removeChildView(old.view);
+    this.side = tab && { tab, bounds };
+    if (tab && old !== tab) {
+      this.window.contentView.addChildView(tab.view);
+      if (this.overlay) this.window.contentView.addChildView(this.ui);
+    }
+    this.layout();
+  }
+
+  /** Lời hỏi của tab đang mở được trả lời trước, rồi tới trang AI trong bảng. */
+  private prompted<T>(find: (contents: WebContents) => T | null): T | null {
+    for (const tab of [this.tabs.activeTab, this.sideTab]) {
+      const found = tab && !tab.destroyed ? find(tab.contents) : null;
+      if (found) return found;
+    }
+    return null;
   }
 
   // ---- Chia đôi màn hình ---------------------------------------------------
@@ -317,13 +350,13 @@ export class BrowserWindowController implements TabHost {
       activeTabId: this.tabs.activeTab?.id ?? null,
       groups: [...this.tabs.groups],
       split: this.isSplit ? this.pair : null,
-      request: this.tabs.activeTab ? this.services.requests.for(this.tabs.activeTab.contents) : null,
+      request: this.prompted((contents) => this.services.requests.for(contents)),
       canRestoreTab: this.profile.data.closedTabCount() > 0,
       maximized: this.window.isMaximized(),
       fullscreen: this.window.isFullScreen(),
       isPrivate: this.profile.isPrivate,
       profile: { id: this.profile.id, name: this.profile.name, avatar: this.profile.avatar },
-      permissionPrompt: this.tabs.activeTab ? this.services.permissions.promptFor(this.tabs.activeTab.contents) : null,
+      permissionPrompt: this.prompted((contents) => this.services.permissions.promptFor(contents)),
       passwords: this.passwordState(),
       notices: this.notices,
       bookmarkId: this.currentBookmarkId(),
@@ -466,15 +499,12 @@ export class BrowserWindowController implements TabHost {
   }
 
   answerPermission(id: string, answer: 'allow' | 'deny' | 'dismiss'): void {
-    const tab = this.tabs.activeTab;
-    if (!tab) return;
-    this.services.permissions.answer(tab.contents, id, answer);
+    for (const tab of [this.tabs.activeTab, this.sideTab]) if (tab) this.services.permissions.answer(tab.contents, id, answer);
     this.focusPage();
   }
 
   answerRequest(id: string, answer: RequestAnswer): void {
-    const tab = this.tabs.activeTab;
-    if (tab) this.services.requests.answer(tab.contents, id, answer);
+    for (const tab of [this.tabs.activeTab, this.sideTab]) if (tab) this.services.requests.answer(tab.contents, id, answer);
   }
 
   onPageLeft(contents: WebContents): void {
@@ -774,7 +804,7 @@ export class BrowserWindowController implements TabHost {
     }
   }
 
-  private bindShortcuts(contents: WebContents): void {
+  bindShortcuts(contents: WebContents): void {
     contents.on('before-input-event', (event, input) => {
       if (this.chromeHidden && input.type === 'keyDown' && input.key === 'Escape') {
         event.preventDefault();
