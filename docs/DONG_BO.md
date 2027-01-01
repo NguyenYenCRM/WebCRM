@@ -29,6 +29,21 @@ Không bao giờ đưa khóa `sb_secret_…` hoặc `service_role` vào mã ngu�
 
 Dự án Supabase miễn phí bị tạm dừng sau một tuần không hoạt động; bật lại ở trang quản lý.
 
+## Bật nút đăng nhập bằng Google, Microsoft
+
+Nút tự hiện trong mọi bản cài có phần này khi nhà cung cấp được bật ở Supabase, không cần phát hành lại. Trang đăng nhập mở trong trình duyệt mặc định của máy; mã trả về qua một cổng chỉ nghe trên 127.0.0.1 và chỉ dùng được với khóa PKCE nằm trong ứng dụng.
+
+Google:
+
+1. https://console.cloud.google.com/auth/overview : tạo dự án, đặt tên ứng dụng WebCRM, chọn **External**.
+2. **Audience**: bấm **Publish app**. Còn ở chế độ thử thì chỉ email được liệt kê mới vào được.
+3. **Clients → Create client**, loại **Web application**, ở **Authorized redirect URIs** thêm `https://<mã dự án>.supabase.co/auth/v1/callback`
+4. Chép Client ID và Client Secret vào Supabase, **Authentication → Sign In / Providers → Google**, bật lên và lưu. Client Secret chỉ nhập ở đó.
+
+Microsoft: đăng ký ứng dụng ở Microsoft Entra ID với cùng địa chỉ callback, điền vào nhà cung cấp **Azure**. Client secret có hạn dùng, hết hạn phải tạo lại. Nên thêm `xms_edov` theo tài liệu Supabase.
+
+Supabase gộp các cách đăng nhập có cùng email vào một tài khoản, và mật khẩu đặt trước đó vẫn dùng được. Khi **Confirm email** còn tắt, ai cũng đặt được mật khẩu cho email của người khác. Vì vậy, khi mọi người đã cập nhật lên bản có nút Google, hãy tắt nhà cung cấp **Email**: ô mật khẩu tự ẩn, tài khoản và dấu trang vẫn còn. Trước khi tắt, xem danh sách người dùng và xóa tài khoản lạ.
+
 ## Bật đăng nhập bằng mã gửi qua email (không bắt buộc)
 
 Nút "Gửi mã qua email, không cần mật khẩu" tự hiện trong mọi bản cài khi bước 4 xong, không cần phát hành lại. Cần một hộp thư Gmail để gửi; nên dùng hộp thư riêng cho WebCRM vì người nhận thấy địa chỉ này.

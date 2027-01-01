@@ -1,4 +1,5 @@
 /** Nói chuyện với Supabase bằng HTTP thuần, để dùng chung được giữa máy tính và điện thoại. */
+import type { Provider, SignInMethods } from './api';
 import type { SyncServer } from './engine';
 import { isRoot, type PushItem, type RemoteItem } from './merge';
 
@@ -108,11 +109,27 @@ export class SupabaseClient {
     return null;
   }
 
-  /** Máy chủ chỉ bật "Confirm email" sau khi đã gắn dịch vụ gửi thư (docs/DONG_BO.md), nên đó là dấu hiệu gửi được mã. */
-  async mailReady(): Promise<boolean> {
-    const { status, body } = await this.request('auth/v1/settings', { method: 'GET' });
-    const settings = object(body);
-    return status === 200 && settings['mailer_autoconfirm'] === false && object(settings['external'])['email'] === true;
+  /** Những cách đăng nhập máy chủ đang bật. Nhờ vậy bật thêm ở trang quản lý thì mọi bản cài tự có, không cần phát hành lại. */
+  async methods(): Promise<SignInMethods> {
+    const reply = await this.request('auth/v1/settings', { method: 'GET' });
+    if (reply.status !== 200) throw this.failure(reply);
+    const settings = object(reply.body);
+    const { email, google, azure } = object(settings['external']);
+    // Máy chủ chỉ bật "Confirm email" sau khi đã gắn dịch vụ gửi thư (docs/DONG_BO.md), nên đó là dấu hiệu gửi được mã.
+    return { password: email !== false, code: email === true && settings['mailer_autoconfirm'] === false, google: google === true, microsoft: azure === true };
+  }
+
+  /** Trang đăng nhập để mở trong trình duyệt của máy. */
+  providerAddress(provider: Provider, redirect: string, challenge: string): string {
+    const query = new URLSearchParams({
+      provider: provider === 'microsoft' ? 'azure' : provider, redirect_to: redirect, code_challenge: challenge, code_challenge_method: 's256',
+      ...(provider === 'microsoft' ? { scopes: 'email' } : {})
+    });
+    return `${this.config.url}/auth/v1/authorize?${query}`;
+  }
+
+  async signInWithProvider(code: string, verifier: string): Promise<AuthSession> {
+    return this.session(await this.auth('token?grant_type=pkce', { auth_code: code, code_verifier: verifier }));
   }
 
   async sendCode(email: string): Promise<void> {
