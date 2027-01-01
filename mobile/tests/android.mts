@@ -90,6 +90,7 @@ async function test(name: string, body: () => Promise<void>, ms = 100_000): Prom
     failed++;
     console.log(`HỎNG ${name}\n`, error);
     shot(`hong-${failed}`);
+    console.log('Chữ trên màn hình:', await Promise.resolve().then(() => [...screen().matchAll(/text="([^"]+)"/g)].slice(0, 25).map((m) => m[1]).join(' | ')).catch(String));
     const now = ui().then((page) => page.evaluate(() => `con trỏ ở ${document.activeElement?.outerHTML.slice(0, 120)}; chữ: ${document.body.innerText.slice(0, 400)}`));
     console.log('Giao diện lúc hỏng:', await Promise.race([now, sleep(20_000)]).catch(String));
   }
@@ -151,6 +152,8 @@ await test('hộp thoại của trang', async () => {
   await touch(await site('/a'), 'button');
   await until('Xin chào', () => screen().includes('Xin chào'));
   await tapText('OK');
+  // Hộp thoại đang đóng vẫn nhận chạm, nên bước nhấn giữ phía sau sẽ bị nuốt mất.
+  await until('hộp thoại đóng hẳn', () => !screen().includes('Xin chào'));
 });
 await test('nhấn giữ liên kết để mở tab mới', async () => {
   const before = await tabCount();
@@ -357,7 +360,8 @@ await test('tự cập nhật: tải bản mới, cài ngầm sau khi rời ứn
   const sha256 = createHash('sha256').update(apk).digest('hex');
   createServer((_req, res) => res.writeHead(200, { 'Content-Length': apk.length }).end(apk)).listen(8124, '127.0.0.1').unref();
   adb('reverse', 'tcp:8124', 'tcp:8124');
-  await open(`${SITE}/b`);
+  // Màn hình vừa đổi cỡ ở bước trước nên không chạm theo tọa độ; nhờ Android mở trang.
+  adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `http://${SITE}/b`, APP);
   await site('/b');
   const call = async (method: string, args: object): Promise<unknown> => (await ui()).evaluate(({ method, args }) => new Promise((done) => {
     const port = window.webcrmPort!;
