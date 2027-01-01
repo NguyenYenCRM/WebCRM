@@ -26,6 +26,8 @@ const agents = new Map<string, string>();
 const answer: RequestListener = (req, res) => {
   res.setHeader('cache-control', 'no-store');
   const { host } = req.headers;
+  // Cột tin ở tab mới hỏi danh sách video của các kênh, không phải yêu cầu của trang đang thử.
+  if (req.url!.startsWith('/feeds/')) return void res.writeHead(404).end();
   requests.push(`${host}${req.url}`);
   dnt.set(`${host}${req.url}`, req.headers['dnt']);
   agents.set(`${host}${req.url}`, req.headers['user-agent'] ?? '');
