@@ -86,7 +86,7 @@ describe('bộ lọc dùng chung cho các hồ sơ', () => {
     const lists = new AdLists(options);
     expect(lists.filters?.version).toBe('2027-01-01T00:00');
     const folder = lists.folder();
-    expect(readdirSync(folder).sort()).toEqual(['ads.json', 'hide.css', 'hide.js', 'manifest.json', 'signals.json', 'youtube.js']);
+    expect(readdirSync(folder).sort()).toEqual(['ads.json', 'hide.css', 'hide.js', 'manifest.json', 'passkeys.js', 'signals.json', 'youtube.js']);
 
     web.files = { 'adblock-version.txt': Buffer.from('2027-01-02T00:00\n'), 'adblock.json.gz': Buffer.from('hỏng') };
     expect(await lists.update()).toBe(false);

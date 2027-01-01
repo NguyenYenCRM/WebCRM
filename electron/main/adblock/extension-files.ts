@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { PASSKEY_FRAME_SCRIPT } from '../../../shared/passkeys';
 import type { AdFilters } from './filters';
 import hideScript from './hide.js?raw';
 import youtubeScript from './youtube.js?raw';
@@ -35,6 +36,7 @@ export function extensionFiles(filters: AdFilters): Record<string, string> {
     'hide.css': hideCss(filters),
     'hide.js': hideSpecific(filters),
     'youtube.js': youtubeScript,
+    'passkeys.js': PASSKEY_FRAME_SCRIPT,
     // Ghi sau cùng: có file này nghĩa là thư mục đã đủ.
     'manifest.json': JSON.stringify({
       manifest_version: 3, name: 'WebCRM chặn quảng cáo', version: '1.0', key: KEY,

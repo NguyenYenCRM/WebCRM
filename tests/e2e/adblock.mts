@@ -171,6 +171,35 @@ const checkNames = async (): Promise<void> => {
   assert.match(agents.get('accounts.google.com/thuong.js')!, / WebCRM\//);
 };
 await test('xưng tên WebCRM ở trang đăng nhập Google, không đổi gì ở website khác', checkNames);
+/** Passkey không mở được trên Mac và Linux: trang phải được trả lời ngay thay vì chờ mãi. Trên Windows máy tự lo. */
+const checkPasskeys = async (): Promise<void> => {
+  if (process.platform === 'win32') return;
+  const ask = (transports: string) => {
+    const publicKey: PublicKeyCredentialRequestOptions = { challenge: new Uint8Array(32), timeout: 60_000, userVerification: 'preferred' };
+    if (transports) publicKey.allowCredentials = [{ type: 'public-key', id: new Uint8Array(16), transports: transports.split(' ') as AuthenticatorTransport[] }];
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 1500);
+    return navigator.credentials.get({ publicKey, signal: stop.signal }).then(() => 'được', (e: Error) => e.name);
+  };
+  const google = await visit('https://accounts.google.com/');
+  assert.deepEqual([await google.evaluate(() => 'PublicKeyCredential' in window), await google.evaluate(ask, ''), await google.evaluate(ask, 'usb')], [false, 'NotAllowedError', 'NotAllowedError']);
+  const other = await visit('https://www.youtube.com/');
+  // AbortError: Chromium đang chờ người dùng chạm vào khóa USB, tới khi trang hủy.
+  assert.deepEqual([await other.evaluate(ask, ''), await other.evaluate(ask, 'internal hybrid'), await other.evaluate(ask, 'usb')], ['NotAllowedError', 'NotAllowedError', 'AbortError']);
+  assert.equal(await other.evaluate(() => navigator.credentials.create({ publicKey: {
+    challenge: new Uint8Array(32), rp: { name: 'a' }, user: { id: new Uint8Array(8), name: 'a', displayName: 'a' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }], authenticatorSelection: { residentKey: 'required' }
+  } }).then(() => 'được', (e: Error) => e.name)), 'NotAllowedError');
+  assert.equal(await other.evaluate(() => PublicKeyCredential.isConditionalMediationAvailable()), false);
+};
+await test('passkey: trang được trả lời ngay là không có, khóa USB vẫn được hỏi', checkPasskeys);
+await test('passkey trong khung nhúng của trang cũng được trả lời ngay', async () => {
+  if (process.platform === 'win32') return;
+  const page = await visit('https://www.youtube.com/');
+  await page.evaluate(() => { const f = document.createElement('iframe'); f.allow = 'publickey-credentials-get *'; f.src = 'https://www.google.com/'; document.body.append(f); });
+  const frame = await until('khung', () => page.frames().find((f) => f.url() === 'https://www.google.com/'));
+  await frame.waitForLoadState();
+  assert.equal(await frame.evaluate(() => { const stop = new AbortController(); setTimeout(() => stop.abort(), 1500); return navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32) }, signal: stop.signal }).catch((e: Error) => e.name); }), 'NotAllowedError');
+});
 await test('tắt chặn quảng cáo rồi vẫn xưng tên', async () => {
   await ui.evaluate(() => window.webcrm.settings.set('ads.block', false));
   await until('tắt', async () => (await look(await visit('http://bao.vn/'))).shown.length === 2);
@@ -215,6 +244,7 @@ await test('cửa sổ riêng tư cũng chặn, đếm và gửi tín hiệu', a
   await ui.evaluate(() => window.webcrm.adblock.setSite(true));
   await until('bật', async () => (await look(await opened('http://tot.vn/'))).shown.length === 1);
   await checkNames();
+  await checkPasskeys();
   await ui.evaluate(() => window.webcrm.command('close-window')).catch(() => undefined);
   ui = normal;
 });
