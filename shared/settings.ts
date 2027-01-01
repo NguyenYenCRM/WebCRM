@@ -99,9 +99,19 @@ export interface SiteLink {
 export interface ShortcutItem extends SiteLink {
   id: number;
 }
+export interface FavoriteItem extends SiteLink {
+  /** Mã của dấu trang. */
+  id: number;
+}
+/** Đủ để đưa một dấu trang vừa xóa về đúng chỗ cũ. */
+export interface RemovedFavorite extends SiteLink {
+  folderId: number;
+  index: number;
+  createdAt: number;
+}
 export interface NewTabData {
   shortcuts: ShortcutItem[];
-  favorites: SiteLink[];
+  favorites: FavoriteItem[];
   recent: SiteLink[];
 }
 export interface SiteData {

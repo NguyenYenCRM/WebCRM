@@ -285,6 +285,45 @@ await test('trang tab mới: website gần đây, yêu thích, thêm, sửa, xó
   await tiles.getByText('Máy tôi').click();
   await until('mở lối tắt', async () => (await active()).title === 'Trang khác');
 });
+await test('trang tab mới: rê chuột hiện nút xóa ở từng dòng, hoàn tác được', async () => {
+  const bar = () => ui.evaluate(async () => (await window.webcrm.bookmarks.tree())[0]!.children.map((n) => n.title).join());
+  const folder = await ui.evaluate(async () => (await window.webcrm.bookmarks.tree())[0]!.id);
+  await ui.evaluate((id) => window.webcrm.bookmarks.addPage({ url: 'https://sau.vn/', title: 'Dấu sau' }, id), folder);
+  const before = await bar();
+  const main = await newTab();
+  const undo = ui.getByRole('button', { name: 'Hoàn tác' });
+
+  const favorites = main.getByRole('region', { name: 'Yêu thích' });
+  const trash = favorites.getByRole('button', { name: 'Xóa dấu trang: Bài đọc' });
+  await ui.mouse.move(0, 0);
+  assert.equal(await trash.evaluate((b) => getComputedStyle(b).opacity), '0', 'chỉ hiện khi rê chuột');
+  await favorites.getByText('Bài đọc').hover();
+  await until('nút xóa hiện', () => trash.evaluate((b) => getComputedStyle(b).opacity === '1'));
+  await shot('29-xoa-o-tab-moi');
+  await trash.click();
+  await until('đã xóa', async () => !(await bar()).includes('Bài đọc'));
+  await undo.waitFor();
+  await shot('29-hoan-tac');
+  await undo.click();
+  await until('về đúng chỗ cũ', async () => (await bar()) === before);
+
+  const recent = main.getByRole('region', { name: 'Truy cập gần đây' });
+  const visits = () => ui.evaluate(async () => (await window.webcrm.history.list({ text: '', limit: 1000 })).length);
+  const count = await visits();
+  const hide = async (): Promise<void> => {
+    await recent.getByRole('listitem').first().hover();
+    await recent.getByRole('button', { name: /^Xóa khỏi danh sách/ }).click();
+    await recent.waitFor({ state: 'detached' });
+  };
+  await hide();
+  await undo.click();
+  await recent.waitFor();
+  await hide();
+  assert.equal(await visits(), count, 'lịch sử còn nguyên');
+  await visit('/khac');
+  await newTab();
+  await recent.waitFor();
+});
 await test('kéo thả đổi thứ tự lối tắt', async () => {
   await ui.evaluate(() => window.webcrm.newTab.saveShortcut(null, 'Hai', 'https://hai.vn/'));
   const main = await newTab();

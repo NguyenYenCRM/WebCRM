@@ -6,6 +6,7 @@
 - Trợ lý AI có danh sách ChatGPT, Claude, Copilot, Gemini: chọn một rồi đăng nhập bằng tài khoản của mình, không cần khóa. Trên máy tính, trang AI mở ngay trong bảng bên trái.
 - Nút Đồng bộ cạnh Trợ lý AI: chọn một trình duyệt trên máy là dấu trang của trình duyệt đó hiện trên thanh.
 - Nút dùng tài khoản Google để đăng nhập đồng bộ WebCRM, trên máy tính. Nút chỉ hiện khi máy chủ WebCRM đã bật chức năng này.
+- Trang tab mới: rê chuột vào một dòng ở Yêu thích hoặc Truy cập gần đây là hiện nút xóa, có Hoàn tác.
 - Không tự dịch các trang đăng nhập; đọc to trên Mac không còn đọc lặp câu.
 
 **Chọn đúng file cho máy của bạn**

@@ -200,6 +200,19 @@ describe('lịch sử', () => {
     }
   });
 
+  it('website đã ẩn: lịch sử còn nguyên, và dấu vết mất theo lịch sử', () => {
+    visit('https://an.vn/', 'An');
+    visit('https://con.vn/', 'Con');
+    me.history.hideSite('an.vn', true);
+    me.history.hideSite('con.vn', true);
+    expect(me.history.hiddenSites()).toEqual(new Map([['an.vn', clock], ['con.vn', clock]]));
+    expect(me.history.list()).toHaveLength(2);
+    me.history.hideSite('con.vn', false);
+    expect([...me.history.hiddenSites().keys()]).toEqual(['an.vn']);
+    me.history.deleteSite('an.vn');
+    expect(me.history.hiddenSites().size).toBe(0);
+  });
+
   it('bỏ qua trang nội bộ', () => {
     expect(me.history.record({ url: 'about:blank' })).toBeNull();
     expect(me.history.record({ url: 'webcrm://newtab' })).toBeNull();

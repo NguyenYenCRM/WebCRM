@@ -1,6 +1,6 @@
 import { BACKGROUND_IMAGE, BACKGROUND_IMAGE_MAX, PREFERENCE_KEYS } from '../../../shared/settings';
 import { SETTINGS_CHANNELS as C } from '../../../shared/settings-api';
-import { newTabData, saveShortcut } from '../new-tab-data';
+import { newTabData, removeFavorite, saveShortcut } from '../new-tab-data';
 import { listSites, removeSite } from '../site-data';
 import type { Handle } from './library';
 import { asBoolean, asInteger, asOneOf, asRecord, asString, InvalidPayload } from './validate';
@@ -35,6 +35,25 @@ export function registerSettingsIpc(handle: Handle): void {
   handle(C.shortcutReorder, (c, ids) => {
     if (!Array.isArray(ids) || ids.length > 1000) throw new InvalidPayload('Dữ liệu không hợp lệ');
     c.profile.store.shortcuts.reorder(ids.map(asId));
+    c.libraryChanged('newtab');
+  });
+
+  handle(C.favoriteRemove, (c, id) => {
+    const removed = removeFavorite(c.profile, asId(id));
+    c.libraryChanged('bookmarks');
+    return removed;
+  });
+  handle(C.favoriteRestore, (c, value) => {
+    const r = asRecord(value);
+    c.profile.store.bookmarks.add({
+      title: asString(r['title'], 1000), url: asString(r['url'], 100_000),
+      faviconUrl: r['icon'] === null ? null : asString(r['icon'], BACKGROUND_IMAGE_MAX),
+      folderId: asId(r['folderId']), index: asInteger(r['index'], 0, 1_000_000), createdAt: asInteger(r['createdAt'], 0, Number.MAX_SAFE_INTEGER)
+    });
+    c.libraryChanged('bookmarks');
+  });
+  handle(C.recentHide, (c, url, hidden) => {
+    c.profile.store.history.hideSite(new URL(asString(url, 100_000)).hostname, asBoolean(hidden));
     c.libraryChanged('newtab');
   });
 
