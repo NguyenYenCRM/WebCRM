@@ -110,7 +110,7 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - "Yêu cầu không theo dõi" giờ chạy được cùng lúc với tiện ích lọc nội dung.
 - Đã thử với trang chủ thật của VnExpress, Tuổi Trẻ, VietnamPlus. YouTube: đã thử phần sửa dữ liệu với nội dung trang thật, chưa xem được video nào vì YouTube đòi xác minh máy thử trên đám mây. YouTube hay đổi cách đưa quảng cáo nên phần này có lúc phải sửa lại.
 
-**Sau bản 0.11.0: điện thoại theo kịp máy tính**
+**Bản 0.12.0: điện thoại theo kịp máy tính**
 
 - Android, iPhone, iPad có thêm: đăng nhập và đồng bộ dấu trang, trợ lý AI (Gemini, ChatGPT, Claude), lưu và tự điền mật khẩu, chặn quảng cáo, mở trang bị mạng chặn tên, dịch trang ngay trên máy. Cách làm và phần còn khác bản máy tính: [mobile/README.md](../mobile/README.md).
 - Máy tính: trong Cài đặt có sao lưu, khôi phục và xuất lịch sử.
