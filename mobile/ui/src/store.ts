@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { Account, SIGNED_OUT, type AccountState } from './account';
 import { addBookmark, bookmarksOf, EMPTY, readLibrary, type Library, type Node } from './library';
 import { buildSearchUrl, resolveInput } from '../../../shared/address';
-import { isNewer, parseRelease } from '../../../shared/update';
+import { isNewer, parseRelease, type ReleaseFile } from '../../../shared/update';
 import {
   addVisit, BUILTIN_ENGINES, DEFAULT_SETTINGS, hostOf, isWeb, MAX_CLOSED, newId, readHistory, readSaved, renameVisit,
   type Bookmark, type Engine, type HistoryEntry, type Saved, type SavedTab, type Settings, type Shortcut, type Tab
@@ -25,7 +25,11 @@ export const VERSION = __VERSION__;
 export const AUTHOR = __AUTHOR__;
 
 export type Panel = 'tabs' | 'menu' | 'bookmarks' | 'history' | 'downloads' | 'settings' | 'clear' | 'account' | 'ai' | 'ai-settings' | 'passwords' | 'edit-bookmark' | 'edit-shortcut' | null;
-export interface UpdateInfo { status: 'idle' | 'checking' | 'current' | 'available' | 'error'; version: string; message: string; url: string | null }
+export interface UpdateInfo { 
+  /** `ready`: Android đã tải xong, chờ cài. */
+  status: 'idle' | 'checking' | 'current' | 'available' | 'ready' | 'error';
+  version: string; message: string; url: string | null;
+}
 
 interface State {
   ready: boolean;
@@ -442,9 +446,13 @@ function onEvent(event: NativeEvent): void {
     case 'lines': return pushLines(event.id, event.text);
     case 'received': return pushReceived(event.id, event.received, event.total);
     case 'page': return onPageMessage(event);
-    case 'resume': return account.refresh();
+    case 'resume':
+      if (Date.now() - checkedAt > CHECK_EVERY_MS && get().settings.checkUpdates) void checkUpdate(true);
+      return account.refresh();
     case 'toast': return notify(event.text);
-    case 'pause': return flush();
+    case 'pause':
+      flush();
+      return installQuietly();
     case 'back': return hardwareBack();
   }
 }
@@ -491,11 +499,17 @@ function flush(): void {
 }
 
 /* ---- Cập nhật ---- */
+const CHECK_EVERY_MS = 60 * 60 * 1000;
+let checkedAt = 0;
+/** File của bản mới trên Android. */
+let apk: ReleaseFile | null = null;
 export async function checkUpdate(quiet: boolean): Promise<void> {
   if (get().update.status === 'checking') return;
+  checkedAt = Date.now();
   const before = get().update;
   const result = (changes: Partial<UpdateInfo>): void => set({ update: { status: 'idle', version: '', message: '', url: null, ...changes } });
-  result({ status: 'checking' });
+  // Đang có bản chờ cài thì hỏi lại trong im lặng, nút cập nhật không biến mất.
+  if (!quiet || before.status !== 'ready') result({ status: 'checking' });
   try {
     const answer = await native('fetchText', { url: `https://api.github.com/repos/${__REPOSITORY__}/releases/latest`, limit: 1_000_000 });
     if (answer.status === 404) return quiet ? result(before) : result({ status: 'error', message: 'Kho GitHub chưa có bản phát hành nào.' });
@@ -505,12 +519,33 @@ export async function checkUpdate(quiet: boolean): Promise<void> {
     if (!release) throw new Error('release');
     if (!isNewer(release.version, VERSION)) return result({ status: 'current' });
     if (platform === 'android' && !release.file) return quiet ? result(before) : result({ status: 'error', message: `Đã có bản ${release.version} nhưng chưa có file cho Android.` });
-    result({ status: 'available', version: release.version, message: release.notes, url: release.file?.url ?? `https://github.com/${__REPOSITORY__}/releases/latest` });
+    if (before.status === 'ready' && before.version === release.version) return result(before);
+    const found = { version: release.version, message: release.notes, url: release.file?.url ?? `https://github.com/${__REPOSITORY__}/releases/latest` };
+    result({ status: 'available', ...found });
+    if (release.file && get().settings.checkUpdates) {
+      apk = release.file;
+      const { url, size, sha256 } = release.file;
+      await native('updateFetch', { url, size, sha256 }).then(() => result({ status: 'ready', ...found }), () => undefined);
+    }
     if (quiet) notify(`Đã có WebCRM ${release.version}. Mở Cài đặt để cập nhật.`);
   } catch {
     if (quiet) result(before);
     else result({ status: 'error', message: 'Không hỏi được GitHub. Hãy kiểm tra mạng rồi thử lại.' });
   }
+}
+
+/** Người dùng bấm nút. Lần đầu Android hỏi có cho WebCRM cài ứng dụng không. */
+export function installUpdate(): void {
+  if (!apk) return;
+  flush();
+  native('updateInstall', { sha256: apk.sha256, asked: true }).catch(() => set((s) => ({ update: { ...s.update, status: 'available' } })));
+}
+/** Người dùng vừa rời WebCRM: hẹn cài nếu không làm mất gì. Android đóng ứng dụng khi cài, lần mở sau các tab hiện lại. */
+function installQuietly(): void {
+  const { update, settings, tabs, downloads } = get();
+  if (!apk || update.status !== 'ready' || !settings.checkUpdates || !settings.restoreTabs) return;
+  if (tabs.some((t) => t.private) || downloads.some((d) => d.status === 'running')) return;
+  send('updateInstall', { sha256: apk.sha256, asked: false });
 }
 
 /* ---- Khởi động ---- */

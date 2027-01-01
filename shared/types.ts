@@ -60,8 +60,8 @@ export interface Notice {
   popupUrl?: string;
   /** Có khi thông báo dẫn tới một bảng bên cạnh. */
   panel?: Panel;
-  /** Thông báo có bản WebCRM mới. */
-  update?: true;
+  /** Bản WebCRM mới đã tải xong. `open`: cài ngay được. `view`: dẫn tới mục cập nhật. */
+  update?: 'open' | 'view';
 }
 
 export interface WindowState {

@@ -63,6 +63,8 @@ function fakeNative(options: { platform: string; state: string | null; launchUrl
           const reply = (w as unknown as { server(a: unknown): Promise<Reply> }).server(args);
           return void reply.then((r) => answer(r ? { id, result: r } : { id, error: 'Không có mạng' }));
         }
+        if (method === 'fetchText' && w['release'] && String(args['url']).startsWith('https://api.github.com/')) result = { ok: true, status: 200, text: JSON.stringify(w['release']) };
+        if (method === 'updateFetch') result = true;
         if (method === 'lookup') result = [];
         if (method === 'dns' || method === 'authenticate') result = true;
         if (method.startsWith('file')) {

@@ -51,13 +51,16 @@ jobs:
           mkdir -p dist-mobile
           cp mobile/android/app/build/outputs/apk/release/app-release.apk "dist-mobile/WebCRM-$version-Android.apk"
           cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app-debug.apk"
+          # Bản "mới hơn" cho bài thử tự cập nhật.
+          (cd mobile/android && ./gradlew --no-daemon :app:assembleDebug -PwebcrmVersion=99.0.0)
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app-debug-99.apk"
           signer=$(ls -d "$ANDROID_HOME"/build-tools/3* | sort -V | tail -1)/apksigner
           "$signer" verify --print-certs "dist-mobile/WebCRM-$version-Android.apk"
           ls -l dist-mobile
       - uses: actions/upload-artifact@v7
         with: { name: android, path: dist-mobile/*.apk, archive: false, retention-days: 30, if-no-files-found: error }
       - uses: actions/upload-artifact@v7
-        with: { name: android-thu, path: '${{ runner.temp }}/app-debug.apk', retention-days: 3, if-no-files-found: error }
+        with: { name: android-thu, path: '${{ runner.temp }}/app-debug*.apk', retention-days: 3, if-no-files-found: error }
 
   thu-android:
     needs: android
@@ -95,7 +98,7 @@ jobs:
         run: |
           adb shell dumpsys package com.google.android.webview | grep versionName | head -1
           node mobile/tests/site-server.mjs 8123 &
-          node mobile/tests/android.mts "$(find apk -name 'app-debug.apk')" "$(find apk -name 'WebCRM-*-Android.apk')" anh-chup
+          node mobile/tests/android.mts "$(find apk -name 'app-debug.apk')" "$(find apk -name 'WebCRM-*-Android.apk')" anh-chup "$(find apk -name 'app-debug-99.apk')"
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: anh-chup-android, path: anh-chup, if-no-files-found: ignore, retention-days: 7 }

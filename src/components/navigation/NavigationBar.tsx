@@ -1,9 +1,9 @@
-import { ArrowLeft, ArrowRight, EllipsisVertical, House, PanelLeft, RotateCw, Settings, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CircleArrowUp, EllipsisVertical, House, PanelLeft, RotateCw, Settings, Sparkles, X } from 'lucide-react';
 import { AdBlockButton } from '../adblock/AdBlockButton';
 import { DownloadButton } from '../downloads/DownloadButton';
 import { setPreference, usePreference } from '../../stores/preferences';
 import { togglePanel, usePanelStore } from '../../stores/panel-store';
-import { useActiveTab } from '../../stores/browser-store';
+import { useActiveTab, useBrowserStore } from '../../stores/browser-store';
 import { MediaButton } from '../media/MediaButton';
 import { ExtensionButtons } from '../extensions/ExtensionButtons';
 import { IconButton } from '../browser/IconButton';
@@ -16,6 +16,8 @@ export function NavigationBar() {
   const { command } = window.webcrm;
   const sidebar = usePreference('sidebar.show');
   const showAi = usePreference('ai.button');
+  /** Nhắc lâu dài cho người ít khi đóng WebCRM, sau khi thông báo đã được ẩn. */
+  const updateReady = useBrowserStore(({ update }) => update.status === 'ready' && update.way !== 'manual');
   const aiOpen = usePanelStore((s) => s.panel === 'ai');
   return (
     <nav aria-label="Điều hướng" className="flex h-12 items-center gap-1 px-2">
@@ -34,6 +36,7 @@ export function NavigationBar() {
       <ExtensionButtons />
       <DownloadButton />
       <ProfileButton />
+      {updateReady && <IconButton icon={CircleArrowUp} label="Cập nhật WebCRM ngay" onClick={() => void window.webcrm.updates.open()} />}
       <IconButton icon={Settings} label="Cài đặt" onClick={() => void command('open-settings')} />
       <IconButton icon={EllipsisVertical} label="Menu WebCRM" onClick={() => void command('show-main-menu')} />
     </nav>

@@ -7,7 +7,7 @@ import { ACCENTS, BUILTIN_ENGINES, formatSize, readEngine, type Settings } from 
 import { MAX_ALLOWED, readSite } from '../../../shared/safety';
 import { native } from './native';
 import { Screen, show } from './Panels';
-import { allEngines, changeSettings, checkUpdate, clearHistory, notify, openTab, useStore, AUTHOR, VERSION } from './store';
+import { allEngines, changeSettings, checkUpdate, clearHistory, installUpdate, notify, openTab, useStore, AUTHOR, VERSION } from './store';
 
 export function SettingsPanel() {
   const s = useStore();
@@ -60,14 +60,17 @@ export function SettingsPanel() {
       </Group>
       <Group title="Giới thiệu và cập nhật">
         <p className="setting"><span>WebCRM {VERSION}<small>Tác giả: {AUTHOR}</small></span></p>
-        <Toggle label="Tự kiểm tra bản mới" on={settings.checkUpdates} onChange={(checkUpdates) => changeSettings({ checkUpdates })} />
-        {update.status === 'available'
+        <Toggle label={s.platform === 'ios' ? 'Tự kiểm tra bản mới' : 'Tự cập nhật'} on={settings.checkUpdates} onChange={(checkUpdates) => changeSettings({ checkUpdates })} />
+        {update.status === 'available' || update.status === 'ready'
           ? (
             <div className="setting column">
               <b>Đã có bản {update.version}</b>
               {update.message && <p className="notes">{update.message}</p>}
               {s.platform === 'ios' && <p className="muted">Trên iPhone và iPad, bản mới được cài từ máy Mac như lần đầu.</p>}
-              <button type="button" className="primary" onClick={() => openTab(update.url!, { private: false })}>{s.platform === 'ios' ? 'Xem bản mới' : 'Tải bản mới'}</button>
+              {update.status === 'ready' && <p className="muted">Lần đầu, Android hỏi có cho WebCRM cài ứng dụng không, hãy cho phép. Sau đó, trên Android 12 trở lên, bản mới tự cài sau khi bạn rời WebCRM một lúc.</p>}
+              {update.status === 'ready'
+                ? <button type="button" className="primary" onClick={installUpdate}>Cập nhật ngay</button>
+                : <button type="button" className="primary" onClick={() => openTab(update.url!, { private: false })}>{s.platform === 'ios' ? 'Xem bản mới' : 'Tải bản mới'}</button>}
             </div>
           )
           : <button type="button" className="setting" disabled={update.status === 'checking'} onClick={() => void checkUpdate(false)}><span>{update.status === 'checking' ? 'Đang kiểm tra…' : 'Kiểm tra ngay'}<small role="status">{update.status === 'current' ? 'Bạn đang dùng bản mới nhất.' : update.message}</small></span></button>}

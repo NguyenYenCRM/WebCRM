@@ -123,6 +123,11 @@ export class ProfileManager {
     return context;
   }
 
+  /** Mọi hồ sơ và phiên riêng tư đang chạy, kể cả khi không còn cửa sổ. */
+  get active(): ProfileContext[] {
+    return [...this.opened.values(), ...[...this.privates.values()].map((p) => p.context)];
+  }
+
   touch(profile: ProfileContext): void {
     if (!profile.isPrivate) this.data.profiles.touch(profile.id);
   }
@@ -148,8 +153,7 @@ export class ProfileManager {
 
   update(id: string, name: string, avatar: Avatar): void {
     const info = toInfo(this.data.profiles.update(id, { name, avatar }));
-    const contexts = [...this.opened.values(), ...[...this.privates.values()].map((p) => p.context)];
-    for (const context of contexts) {
+    for (const context of this.active) {
       if (context.id === id) Object.assign(context, { name: info.name, avatar: info.avatar });
     }
   }

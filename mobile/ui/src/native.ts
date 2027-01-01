@@ -63,6 +63,10 @@ interface Methods {
   /** Hỏi lại các file đang tải dở từ lần chạy trước; câu trả lời là sự kiện `download`. */
   downloadCheck: [{ ids: string[] }, null];
   downloadCancel: [{ id: string }, null];
+  /** Android: tải bản WebCRM mới và so mã. */
+  updateFetch: [{ url: string; size: number; sha256: string }, boolean];
+  /** Android: cài bản đã tải. `asked`: người dùng vừa bấm nút, nên được hiện câu hỏi của Android; không thì hẹn cài sau khi người dùng đã rời đi một lúc, và chỉ khi Android không hỏi gì. */
+  updateInstall: [{ sha256: string; asked: boolean }, null];
   minimize: [Record<string, never>, null];
   /** Mã chạy lúc bắt đầu mỗi trang: `agent` ở chỗ trang không thấy (Android: tự giấu mình), `page` ngay trong trang. */
   pageScripts: [{ agent: string; page: string }, null];
