@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ const { chromeBookmarksToHtml, findBrowsers } = await import('../../electron/mai
 const { parsePeople } = await import('../../electron/main/tools/autofill');
 const { toReaderPage } = await import('../../electron/main/tools/reader');
 const { urlFromArguments } = await import('../../electron/main/tools/default-browser');
+const { openWithFirst, otherBrowsers } = await import('../../electron/main/tools/other-browser');
 
 describe('chuyển dấu trang từ trình duyệt khác', () => {
   const link = (name: string, url: string) => ({ type: 'url', name, url, date_added: '13350000000000000' });
@@ -69,4 +70,22 @@ describe('chế độ đọc', () => {
 it('chỉ nhận địa chỉ web từ dòng lệnh', () => {
   expect(urlFromArguments(['webcrm', '--flag', 'https://a.vn/x'])).toBe('https://a.vn/x');
   expect(urlFromArguments(['webcrm', 'file:///etc/passwd', 'javascript:1'])).toBeNull();
+});
+
+describe('mở trang đăng nhập khi WebCRM là trình duyệt mặc định', () => {
+  it('chọn trình duyệt khác, cái dùng gần nhất đứng trước, không bao giờ là WebCRM', () => {
+    const win = otherBrowsers(['Microsoft Edge'], 'win32', { ProgramFiles: 'C:\\P', 'ProgramFiles(x86)': 'C:\\P86', LOCALAPPDATA: 'C:\\L' });
+    expect(win.slice(0, 2).map((c) => c.program)).toEqual(['C:\\P\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\P86\\Microsoft\\Edge\\Application\\msedge.exe']);
+    const mac = otherBrowsers(['Cốc Cốc', 'Microsoft Edge'], 'darwin', {}).map((c) => c.args[1]);
+    expect([mac[0], mac[1], mac.at(-1)]).toEqual(['CocCoc', 'Microsoft Edge', 'Safari']);
+    expect(otherBrowsers([], 'linux', {}).map((c) => c.program)).toContain('firefox');
+  });
+  it('bỏ qua trình duyệt máy không có, báo rõ khi không có cái nào', async () => {
+    const out = join(mkdtempSync(join(tmpdir(), 'webcrm-mo-')), 'da-mo');
+    const missing = { program: join(tmpdir(), 'khong-co-trinh-duyet'), args: [] };
+    const real = { program: process.execPath, args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(out)}, process.argv[1])`] };
+    await openWithFirst([missing, real], 'https://a.vn/?x=1&y=2');
+    await vi.waitFor(() => expect(existsSync(out) && readFileSync(out, 'utf8')).toBe('https://a.vn/?x=1&y=2'), 5000);
+    await expect(openWithFirst([missing], 'https://a.vn/')).rejects.toThrow('chưa có trình duyệt nào khác');
+  });
 });

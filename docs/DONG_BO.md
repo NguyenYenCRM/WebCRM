@@ -31,7 +31,7 @@ Dự án Supabase miễn phí bị tạm dừng sau một tuần không hoạt �
 
 ## Bật nút đăng nhập bằng Google, Microsoft
 
-Nút tự hiện trong mọi bản cài có phần này khi nhà cung cấp được bật ở Supabase, không cần phát hành lại. Trang đăng nhập mở trong trình duyệt mặc định của máy; mã trả về qua một cổng chỉ nghe trên 127.0.0.1 và chỉ dùng được với khóa PKCE nằm trong ứng dụng.
+Nút tự hiện trong mọi bản cài có phần này khi nhà cung cấp được bật ở Supabase, không cần phát hành lại. Trang đăng nhập mở trong trình duyệt mặc định của máy, hoặc trong trình duyệt khác dùng gần nhất nếu WebCRM đang là mặc định, vì Google không cho đăng nhập bên trong WebCRM; mã trả về qua một cổng chỉ nghe trên 127.0.0.1 và chỉ dùng được với khóa PKCE nằm trong ứng dụng.
 
 Google:
 
