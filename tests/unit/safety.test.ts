@@ -48,6 +48,7 @@ it('nhận tên trang từ chữ người dùng gõ', () => {
   expect([siteOf('view-source:https://A.vn./x'), siteOf('webcrm://newtab/'), siteOf('file:///a')]).toEqual(['a.vn', '', '']);
   expect(parsePreference('safety.allowed', 'https://b.vn/x\nrác\nA.vn\nb.vn')).toBe('a.vn\nb.vn');
   expect(parsePreference('safety.allowed', 5)).toBeUndefined();
+  for (const [value, ok] of [['', true], ['520', true], ['100', false], ['9999', false], ['5e2', false], [520, false]] as const) expect(parsePreference('ai.width', value)).toBe(ok ? value : undefined);
 });
 
 it('tải danh sách mới và dùng ngay; file hỏng hoặc cũ hơn thì giữ danh sách đang có', async () => {

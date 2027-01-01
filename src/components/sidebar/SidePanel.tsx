@@ -1,6 +1,5 @@
 import { Bookmark, Clock, Download, X } from 'lucide-react';
 import type { Panel } from '../../../shared/types';
-import { AiPanel } from '../ai/AiPanel';
 import { showPanel } from '../../stores/panel-store';
 import { BookmarksPanel } from '../bookmarks/BookmarksPanel';
 import { PANEL_CLASS, PANEL_REM } from './PanelParts';
@@ -16,11 +15,7 @@ const PANELS = [
 ] as const;
 
 /** Nằm cạnh trang web, không đè lên: trang tự thu hẹp theo. */
-export function SidePanel({ panel }: { panel: Panel }) {
-  return panel === 'ai' ? <AiPanel /> : <LibraryPanel panel={panel} />;
-}
-
-function LibraryPanel({ panel }: { panel: Exclude<Panel, 'ai'> }) {
+export function LibraryPanel({ panel }: { panel: Exclude<Panel, 'ai'> }) {
   const { View } = PANELS.find((p) => p.id === panel)!;
   return (
     <aside

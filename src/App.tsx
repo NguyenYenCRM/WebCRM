@@ -14,8 +14,9 @@ import { AccountPicker } from './components/passwords/AccountPicker';
 import { PasswordBar } from './components/passwords/PasswordBar';
 import { ClearDataDialog } from './components/privacy/ClearDataDialog';
 import { PermissionBar } from './components/privacy/PermissionBar';
-import { PANEL_REM, WIDE_PANEL_REM } from './components/sidebar/PanelParts';
-import { SidePanel } from './components/sidebar/SidePanel';
+import { PANEL_REM } from './components/sidebar/PanelParts';
+import { AiPanel } from './components/ai/AiPanel';
+import { LibraryPanel } from './components/sidebar/SidePanel';
 import { TabStrip } from './components/tabs/TabStrip';
 import { Dialog } from './components/browser/Dialog';
 import { FindBar } from './components/navigation/FindBar';
@@ -28,6 +29,7 @@ import { showSettingsSection } from './pages/settings-section';
 import { SettingsPage } from './pages/SettingsPage';
 import { closeDialog, openDialog, useDialogStore, type DialogName } from './stores/dialog-store';
 import { usePreference } from './stores/preferences';
+import { useAiWidth } from './hooks/useAiWidth';
 import { useContentInsets } from './hooks/useContentInsets';
 import { connectPanelStore, usePanelStore } from './stores/panel-store';
 import { connectBrowserStore, useActiveTab, useBrowserStore } from './stores/browser-store';
@@ -36,7 +38,7 @@ export function App() {
   const chrome = useRef<HTMLElement>(null);
   const tab = useActiveTab();
   const panel = usePanelStore((s) => s.panel);
-  const wide = usePanelStore((s) => s.wide);
+  const ai = useAiWidth();
   const showBar = usePreference('bookmarks.showBar');
   const isPrivate = useBrowserStore((s) => s.isPrivate);
   const fullscreen = useBrowserStore((s) => s.fullscreen);
@@ -49,7 +51,7 @@ export function App() {
 
   useEffect(connectBrowserStore, []);
   useEffect(connectPanelStore, []);
-  useContentInsets(chrome, Math.round(16 * scale * ((sidebar ? SIDEBAR_REM : 0) + (panel ? (wide ? WIDE_PANEL_REM : PANEL_REM) : 0))));
+  useContentInsets(chrome, Math.round(16 * scale * ((sidebar ? SIDEBAR_REM : 0) + (panel && panel !== 'ai' ? PANEL_REM : 0))), panel === 'ai' ? ai.width : 0);
   useEffect(() => window.webcrm.onUiEvent((event) => {
     if (event === 'open-sync') showSettingsSection('sync');
     if (event === 'open-passwords') showSettingsSection('passwords');
@@ -93,10 +95,11 @@ export function App() {
       {/* Vùng này trong suốt; trang web nằm đè lên, trừ trang nội bộ và trang lỗi. */}
       <div className="flex min-h-0 flex-1">
         {sidebar && <Sidebar />}
-        {panel && <SidePanel panel={panel} />}
+        {panel && panel !== 'ai' && <LibraryPanel panel={panel} />}
         <div className="min-w-0 flex-1">
           {split ? <SplitView split={split}>{page}</SplitView> : page}
         </div>
+        {panel === 'ai' && <AiPanel />}
       </div>
       {dialog === 'open-profiles' && <Dialog title="Hồ sơ" onClose={closeDialog}><ProfileManager onDone={closeDialog} /></Dialog>}
       <AccountPicker />

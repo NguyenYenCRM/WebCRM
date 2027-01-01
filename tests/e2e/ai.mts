@@ -144,6 +144,8 @@ await test('chọn Claude: trang mở đúng trong bảng, đăng nhập qua c�
   const box = (await until('chỗ của trang', async () => { const b = await siteView('claude.ai'); return b && b.width > 380 ? b : null; }))!;
   const aside = (await panel().boundingBox())!;
   assert.ok(box.x >= aside.x - 1 && box.x + box.width <= aside.x + aside.width + 1 && box.y > aside.y && box.y + box.height < aside.y + aside.height, JSON.stringify({ box, aside }));
+  const wide = await ui.evaluate(() => window.innerWidth);
+  assert.ok(Math.abs(aside.x + aside.width - wide) <= 1, 'bảng nằm sát mép phải');
   assert.equal(await tabs(), before);
   assert.equal(await page.evaluate(() => typeof (window as { webcrm?: unknown }).webcrm), 'undefined');
   await shot('72-claude-trong-bang');
@@ -152,6 +154,39 @@ await test('chọn Claude: trang mở đúng trong bảng, đăng nhập qua c�
   await login.getByRole('button', { name: 'Xong' }).click().catch(() => undefined);
   await page.getByText('Đã đăng nhập').waitFor();
   await until('cửa sổ đăng nhập tự đóng', async () => (await tabs()) === before);
+});
+let kept = 0;
+await test('đổi độ rộng bảng: rộng ra, thu vào, chừa chỗ cho trang web; bấm đúp về mặc định; nhớ độ rộng', async () => {
+  const edge = panel().getByRole('separator');
+  const wide = await ui.evaluate(() => window.innerWidth);
+  const now = async () => (await panel().boundingBox())!.width;
+  // Chuột giả của Playwright lẫn với chuột thật của máy khi giao diện được đưa lên trên, nên ở đây dùng phím; kéo bằng chuột thật đã thử riêng.
+  const press = async (key: string, times = 1): Promise<number> => {
+    for (let i = 0; i < times; i++) await edge.press(key);
+    return now();
+  };
+  /** Trang web, mép kéo và trang AI nằm cạnh nhau, không đè lên nhau. */
+  const fits = (width: number) => until(`khớp ở ${width}px`, async () => {
+    const site = (await siteView('claude.ai'))!;
+    const web = await app.evaluate(({ BaseWindow }, url) => BaseWindow.getAllWindows()[0]!.contentView.children.find((v) =>
+      (v as Electron.WebContentsView).webContents?.getURL() === url && v.getBounds().width > 0)?.getBounds(), `${SITE}/`);
+    return web && Math.abs(web.x + web.width - (wide - width)) <= 1 && site.x >= wide - width && Math.abs(site.x + site.width - wide) <= 1;
+  });
+  const first = await now();
+  const big = await press('ArrowLeft', 10);
+  assert.equal(big, first + 240);
+  await fits(big);
+  await shot('74-keo-rong');
+  assert.equal(await press('End'), wide - 240);
+  assert.equal(await press('Home'), 300);
+  await fits(300);
+  await edge.dblclick();
+  await until('về mặc định', async () => (await now()) === first);
+  kept = await press('ArrowLeft', 4);
+  await until('đã lưu', async () => (await ui.evaluate(() => window.webcrm.getState())).prefs['ai.width'] === String(kept));
+  // Kéo xong thì trang web lại nằm trên giao diện và bấm được.
+  const top = await app.evaluate(({ BaseWindow }) => (BaseWindow.getAllWindows()[0]!.contentView.children.at(-1) as Electron.WebContentsView).webContents.getURL());
+  assert.ok(!top.startsWith('webcrm://ui'));
 });
 await test('chép trang và đoạn đã chọn để tự dán: trang AI không bị gõ hộ', async () => {
   const page = await sitePage('claude.ai');
@@ -195,6 +230,7 @@ await test('mở lại ứng dụng: nhớ AI đã chọn, còn đăng nhập, c
   assert.ok(!app.windows().some((w) => w.url().startsWith('https://')));
   await ui.getByRole('navigation', { name: 'Điều hướng' }).getByRole('button', { name: 'Trợ lý AI' }).click();
   await (await sitePage('claude.ai')).getByText('Đã đăng nhập').waitFor();
+  assert.equal((await panel().boundingBox())!.width, kept, 'nhớ độ rộng');
   await panel().getByRole('button', { name: 'Chọn AI khác' }).click();
   await panel().getByRole('button', { name: 'Mở Gemini' }).waitFor();
 });
