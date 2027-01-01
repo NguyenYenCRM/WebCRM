@@ -27,7 +27,7 @@ Nút "Gửi mã qua email, không cần mật khẩu" tự hiện trong mọi b�
 1. Trong tài khoản Google đó: bật Xác minh 2 bước, rồi tạo mật khẩu ứng dụng ở https://myaccount.google.com/apppasswords
 2. Supabase, **Authentication → SMTP**: bật **custom SMTP**, máy chủ `smtp.gmail.com`, cổng `465`, tên đăng nhập và địa chỉ gửi là email Gmail đó, mật khẩu là mật khẩu ứng dụng. Chỉ nhập ở trang Supabase, không đưa vào mã nguồn.
 3. **Authentication → Email Templates**: ở cả hai mẫu **Magic Link** và **Confirm signup**, thay nội dung bằng `<p>Mã đăng nhập WebCRM của bạn: <b>{{ .Token }}</b></p>`
-4. Sau cùng mới bật lại **Confirm email**. Ứng dụng coi đây là dấu hiệu máy chủ đã gửi được thư.
+4. Sau cùng, khi bản WebCRM có phần nhập mã đã phát hành, mới bật lại **Confirm email**: bản 0.10.0 trở về trước không có ô nhập mã nên không tạo tài khoản được nữa. Ứng dụng coi đây là dấu hiệu máy chủ đã gửi được thư.
 
 Sau đó ai đọc được email đều vào được tài khoản, kể cả khi quên mật khẩu. Supabase cho 30 thư mỗi giờ sau khi gắn SMTP, tăng được trong phần Rate Limits. Đổi mật khẩu Google thì mật khẩu ứng dụng mất hiệu lực, phải tạo lại.
 
