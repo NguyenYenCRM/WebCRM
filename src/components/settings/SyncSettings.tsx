@@ -1,6 +1,6 @@
 import { Eye, EyeOff } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import type { SignInResult, SyncState } from '../../../shared/sync/api';
+import type { Provider, SignInMethods, SignInResult, SyncState } from '../../../shared/sync/api';
 import { useLibrary } from '../../hooks/useLibrary';
 import { useBrowserStore } from '../../stores/browser-store';
 import { errorText } from '../../utils/errors';
@@ -58,14 +58,16 @@ function Account({ state }: { state: SyncState }) {
 }
 
 function SignIn({ expired }: { expired: string | null }) {
-  const [mailReady, setMailReady] = useState(false);
+  const [methods, setMethods] = useState<SignInMethods | null>(null);
+  /** Đang chờ người dùng đăng nhập trong trình duyệt của máy. */
+  const [outside, setOutside] = useState(false);
   /** Email vừa được gửi mã; null là đang ở bước nhập email và mật khẩu. */
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(expired);
   const [notice, setNotice] = useState('');
   const form = useRef<HTMLFormElement>(null);
-  useEffect(() => void window.webcrm.sync.mailReady().then(setMailReady), []);
+  useEffect(() => void window.webcrm.sync.methods().then(setMethods), []);
 
   const run = (email: string, action: () => Promise<SignInResult | 'confirm'>): void => {
     setBusy(true);
@@ -77,10 +79,17 @@ function SignIn({ expired }: { expired: string | null }) {
         if (result !== 'elsewhere') return;
         setSentTo(null);
         form.current?.reset();
-        setNotice(`Đã mở ${email} trong cửa sổ riêng. Dấu trang ở cửa sổ này không đổi.`);
+        setNotice(`Đã mở ${email || 'tài khoản'} trong cửa sổ riêng. Dấu trang ở cửa sổ này không đổi.`);
       })
       .catch((reason: unknown) => setError(errorText(reason)))
-      .finally(() => setBusy(false));
+      .finally(() => {
+        setBusy(false);
+        setOutside(false);
+      });
+  };
+  const signInWith = (provider: Provider): void => {
+    setOutside(true);
+    run('', () => window.webcrm.sync.signInWith(provider));
   };
   const sendCode = (email: string): void => run(email, () => window.webcrm.sync.sendCode(email).then(() => 'confirm'));
   const submit = (event: FormEvent<HTMLFormElement>): void => {
@@ -113,23 +122,36 @@ function SignIn({ expired }: { expired: string | null }) {
       </Card>
     );
   }
+  if (outside) {
+    return (
+      <Card title="Đăng nhập trong trình duyệt vừa mở" note="Chọn tài khoản của bạn ở đó, rồi quay lại đây. WebCRM không thấy mật khẩu của bạn.">
+        <div className="py-3"><button type="button" className={BUTTON} onClick={() => void window.webcrm.sync.cancelSignIn()}>Hủy</button></div>
+      </Card>
+    );
+  }
+  const providers = ([['google', 'Google'], ['microsoft', 'Microsoft']] as const).filter(([id]) => methods?.[id]);
   return (
-    <Card title="Đăng nhập" note="Dùng email nào cũng được. Lần đầu, mật khẩu bạn gõ sẽ là mật khẩu của WebCRM, và dấu trang của chính email đó trong Edge, Chrome, Cốc Cốc trên máy này được tự lấy vào.">
-      <form key="password" ref={form} onSubmit={submit} className="space-y-3 py-3">
+    <Card title="Đăng nhập" note="Dấu trang của chính email đó trong Edge, Chrome, Cốc Cốc trên máy này được tự lấy vào. Máy khác đăng nhập cũng thấy.">
+      {providers.length > 0 && (
+        <div className="flex flex-wrap gap-2 py-3">
+          {providers.map(([id, name]) => <button key={id} type="button" className={PRIMARY} disabled={busy} onClick={() => signInWith(id)}>Đăng nhập bằng {name}</button>)}
+        </div>
+      )}
+      {methods?.password === false ? <div className="py-3">{messages}</div> : <form key="password" ref={form} onSubmit={submit} className="space-y-3 py-3">
         <Field name="email" label="Email" type="email" autoComplete="username" maxLength={320} />
         <Field name="password" label="Mật khẩu WebCRM" type="password" autoComplete="current-password" maxLength={72}
-          note={`Lần đầu: tự đặt, ít nhất 8 ký tự, không dùng lại mật khẩu Gmail.${mailReady ? '' : ' Hãy ghi lại, vì WebCRM chưa có nút lấy lại mật khẩu.'}`} />
+          note={`Lần đầu: tự đặt, ít nhất 8 ký tự, không dùng lại mật khẩu Gmail.${methods?.code ? '' : ' Hãy ghi lại, vì WebCRM chưa có nút lấy lại mật khẩu.'}`} />
         {messages}
         <div className="flex flex-wrap gap-2">
           <button type="submit" className={PRIMARY} disabled={busy}>{busy ? 'Đang kết nối…' : 'Đăng nhập'}</button>
-          {mailReady && (
+          {methods?.code && (
             <button type="button" className={BUTTON} disabled={busy} onClick={() => {
               const input = form.current!.elements.namedItem('email') as HTMLInputElement;
               if (input.reportValidity()) sendCode(input.value.trim());
             }}>Gửi mã qua email, không cần mật khẩu</button>
           )}
         </div>
-      </form>
+      </form>}
     </Card>
   );
 }

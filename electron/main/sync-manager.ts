@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { app, safeStorage, session } from 'electron';
+import { app, safeStorage, session, shell } from 'electron';
 import type { LibraryTopic } from '../../shared/library';
-import type { SignInResult, SyncState } from '../../shared/sync/api';
+import type { Provider, SignInMethods, SignInResult, SyncState } from '../../shared/sync/api';
 import { SyncBusyError, syncOnce } from '../../shared/sync/engine';
 import { parseServer, SupabaseClient, SyncError, type AuthSession, type ServerConfig } from '../../shared/sync/supabase';
 import type { ProfileStore } from '../database';
+import { signInWithBrowser } from './browser-sign-in';
 import type { ProfileContext } from './data-port';
 
 const CHANGE_DELAY_MS = 2_000;
@@ -99,6 +100,8 @@ export class ProfileSync {
 
   /** Kết quả tìm dấu trang cho tài khoản mới; null là chưa tìm trong lần chạy này. */
   private filled: string[] | null = null;
+  /** Đang chờ người dùng đăng nhập trong trình duyệt của máy. */
+  private waiting: AbortController | null = null;
 
   constructor(
     private readonly profileId: string, private readonly store: ProfileStore, private readonly builtin: ServerConfig | null,
@@ -126,9 +129,26 @@ export class ProfileSync {
     return auth ? this.begin(client, auth, choose) : 'confirm';
   }
 
-  /** Lỗi mạng ở đây không đáng báo: người dùng vẫn đăng nhập bằng mật khẩu được. */
-  mailReady(): Promise<boolean> {
-    return this.server ? this.client().mailReady().catch(() => false) : Promise.resolve(false);
+  /** Lỗi mạng ở đây không đáng báo: người dùng sẽ thấy khi bấm đăng nhập. */
+  async methods(): Promise<SignInMethods> {
+    const only: SignInMethods = { password: true, code: false, google: false, microsoft: false };
+    return this.server ? this.client().methods().catch(() => only) : only;
+  }
+
+  async signInWith(provider: Provider, choose: ChoosePlace): Promise<SignInResult> {
+    this.cancelSignIn();
+    const waiting = new AbortController();
+    this.waiting = waiting;
+    const client = this.client();
+    const { code, verifier } = await signInWithBrowser(
+      (redirect, challenge) => client.providerAddress(provider, redirect, challenge), (url) => shell.openExternal(url), waiting.signal
+    );
+    return this.begin(client, await client.signInWithProvider(code, verifier), choose);
+  }
+
+  cancelSignIn(): void {
+    this.waiting?.abort();
+    this.waiting = null;
   }
 
   sendCode(email: string): Promise<void> {
@@ -188,6 +208,7 @@ export class ProfileSync {
 
   dispose(): void {
     this.disposed = true;
+    this.cancelSignIn();
     if (this.timer) clearTimeout(this.timer);
   }
 

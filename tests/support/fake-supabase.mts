@@ -2,7 +2,7 @@
  * Máy chủ đồng bộ giả, trả lời như Supabase với server/supabase.sql, dữ liệu nằm trong bộ nhớ.
  * Đã so với Supabase Auth và PostgREST thật ngày 31/12/2026 bằng chính tests/e2e/sync.mts (đặt WEBCRM_SYNC_URL và WEBCRM_SYNC_KEY).
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -36,6 +36,8 @@ export interface FakeSupabase {
   url: string;
   /** Gửi được thư: tài khoản mới phải nhập mã, và đăng nhập bằng mã được. */
   mail: boolean;
+  /** Email của người đang đăng nhập Google trong trình duyệt của máy; null là chưa bật Google. */
+  google: string | null;
   /** Mã mới nhất đã "gửi" cho từng email. */
   codes: Map<string, string>;
   requests: { method: string; path: string; headers: Record<string, unknown>; body: string }[];
@@ -48,7 +50,7 @@ export async function startFakeSupabase(): Promise<FakeSupabase> {
   const users = new Map<string, { id: string; password: string; account: FakeAccount }>();
   const access = new Map<string, string>();
   const refresh = new Map<string, string>();
-  const fake: FakeSupabase = { url: '', mail: false, codes: new Map(), requests: [], fail: 0, close: () => { server.closeAllConnections(); server.close(); } };
+  const fake: FakeSupabase = { url: '', mail: false, google: null, codes: new Map(), requests: [], fail: 0, close: () => { server.closeAllConnections(); server.close(); } };
   const issue = (email: string): object => {
     const [a, r] = [`a.${randomUUID()}`, randomUUID()];
     access.set(a, email);
@@ -57,9 +59,16 @@ export async function startFakeSupabase(): Promise<FakeSupabase> {
   };
   /** Tài khoản đang chờ nhập mã. */
   const waiting = new Map<string, string>();
+  const grants = new Map<string, { email: string; challenge: string }>();
   const send = (email: string): void => void fake.codes.set(email, String(Math.floor(100_000 + Math.random() * 900_000)));
   const create = (email: string, password: string): void => void users.set(email, { id: randomUUID(), password, account: new FakeAccount() });
   const answer = (path: URL, headers: Record<string, unknown>, body: Record<string, unknown>): [number, unknown] => {
+    // Trình duyệt của máy mở trang này nên không có khóa.
+    if (path.pathname === '/auth/v1/authorize') {
+      const code = randomUUID();
+      grants.set(code, { email: fake.google!, challenge: path.searchParams.get('code_challenge')! });
+      return [302, `${path.searchParams.get('redirect_to')}?code=${code}`];
+    }
     if (headers['apikey'] !== FAKE_KEY) return [401, { message: 'Invalid API key' }];
     const email = String(body['email'] ?? '').toLowerCase();
     if (path.pathname === '/auth/v1/signup') {
@@ -73,7 +82,7 @@ export async function startFakeSupabase(): Promise<FakeSupabase> {
       create(email, String(body['password']));
       return [200, issue(email)];
     }
-    if (path.pathname === '/auth/v1/settings') return [200, { external: { email: true }, mailer_autoconfirm: !fake.mail }];
+    if (path.pathname === '/auth/v1/settings') return [200, { external: { email: true, google: fake.google !== null }, mailer_autoconfirm: !fake.mail }];
     if (path.pathname === '/auth/v1/otp') return send(email), [200, {}];
     if (path.pathname === '/auth/v1/verify') {
       if (!fake.codes.has(email) || fake.codes.get(email) !== body['token']) return [403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' }];
@@ -82,6 +91,12 @@ export async function startFakeSupabase(): Promise<FakeSupabase> {
       return [200, issue(email)];
     }
     if (path.pathname === '/auth/v1/token') {
+      if (path.searchParams.get('grant_type') === 'pkce') {
+        const grant = grants.get(String(body['auth_code']));
+        if (!grant || createHash('sha256').update(String(body['code_verifier'])).digest('base64url') !== grant.challenge) return [400, { code: 400, error_code: 'bad_code_verifier' }];
+        if (!users.has(grant.email)) create(grant.email, randomUUID());
+        return [200, issue(grant.email)];
+      }
       if (path.searchParams.get('grant_type') === 'refresh_token') {
         const owner = refresh.get(String(body['refresh_token']));
         refresh.delete(String(body['refresh_token']));
@@ -109,6 +124,7 @@ export async function startFakeSupabase(): Promise<FakeSupabase> {
       fake.requests.push({ method: req.method!, path: req.url!, headers: req.headers, body });
       if (fake.fail < 0) return void req.socket.destroy();
       const [status, reply] = fake.fail ? [fake.fail, null] : answer(new URL(req.url!, 'http://x'), req.headers, body ? JSON.parse(body) as Record<string, unknown> : {});
+      if (status === 302) return void res.writeHead(302, { location: String(reply) }).end();
       res.writeHead(status, { 'content-type': 'application/json' }).end(reply === null ? '' : JSON.stringify(reply));
     });
   });

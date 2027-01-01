@@ -399,6 +399,31 @@ await test('tài khoản mới nhưng trình duyệt trên máy là của email 
   assert.deepEqual(await k.titles(), []);
   await k.app.close();
 });
+if (fake) {
+  await test('máy chủ bật Google: đăng nhập trong trình duyệt của máy, không cần mật khẩu, dấu trang tự có; hủy được', async () => {
+    fake.google = `google-${EMAIL}`;
+    const n = await new Machine('may-n', makeApp({ url: URL_, key: KEY })).start();
+    n.edge(fake.google, ['trang-edge-1']);
+    const opens = (follow: boolean) => n.app.evaluate(({ shell }, go) => {
+      shell.openExternal = async (url) => { if (go) await fetch(url).then((r) => r.text()); };
+    }, follow);
+    await n.open();
+    const button = n.ui.getByRole('button', { name: 'Đăng nhập bằng Google' });
+    await button.waitFor();
+    await n.ui.screenshot({ path: join(SHOTS, '49-nut-google.png') });
+    assert.equal(await n.ui.getByRole('button', { name: 'Đăng nhập bằng Microsoft' }).count(), 0);
+    await opens(false);
+    await button.click();
+    await n.ui.getByRole('button', { name: 'Hủy' }).click();
+    await n.says('Đã hủy đăng nhập.');
+    await opens(true);
+    await button.click();
+    await n.onBar('trang-edge-1');
+    assert.equal((await n.state()).email, fake.google);
+    await n.app.close();
+    fake.google = null;
+  });
+}
 if (fake || process.env['WEBCRM_SYNC_MAILBOX']) {
   const email = `ma-${EMAIL}`;
   const e = await new Machine('may-e', makeApp({ url: URL_, key: KEY })).start();

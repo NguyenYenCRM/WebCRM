@@ -1,18 +1,8 @@
 **Có gì mới**
 
-- Trợ lý AI cạnh thanh địa chỉ: hỏi đáp, tóm tắt trang đang mở. Bạn nhập khóa của mình trong Cài đặt, Trợ lý AI.
-- Dịch trang web sang tiếng Việt ngay trên máy, miễn phí. Lần đầu dùng mỗi ngôn ngữ, WebCRM tải bộ dịch của ngôn ngữ đó.
-- Chặn quảng cáo bật sẵn. Bấm hình khiên để tắt cho riêng một trang.
-- Lưu mật khẩu và tự điền, gợi ý mật khẩu mạnh, nhập và xuất file CSV.
-- Trang không mở được vì mạng chặn DNS thì tự mở lại bằng DNS bảo mật.
-- Nhóm tab, tìm tab, chia đôi màn hình, chế độ đọc và đọc to, chụp ảnh trang, video trong cửa sổ nổi, chia sẻ màn hình, lấy dấu trang từ Cốc Cốc, Chrome, Edge.
-- Tải video và âm thanh: danh sách chất lượng hiện ngay khi mở bảng, chia phần Video và Âm thanh, có ảnh xem trước. Bộ tải tự cài ở lần đầu.
-- Trang khiêu dâm và cờ bạc bị chặn thẳng, không còn nút "Chặn nhầm?".
-- Ô mật khẩu đăng nhập đồng bộ có con mắt để xem mật khẩu; khi đăng nhập hỏng, màn hình nói rõ lý do có thể là gì và cách tạo tài khoản.
-- Dấu trang tự lấy từ Edge, Chrome, Cốc Cốc trên máy. Đăng nhập không cần tạo tài khoản trước, và hình đại diện hiện trên thanh công cụ.
-- Biểu tượng ứng dụng vẽ lại theo đúng logo gốc trên mọi thiết bị.
-
-Trợ lý AI, dịch trang, chặn quảng cáo, lưu mật khẩu, DNS bảo mật và các chức năng tab, đọc trang chỉ có trên máy tính.
+- Android, iPhone, iPad có thêm: đăng nhập và đồng bộ dấu trang, trợ lý AI, lưu mật khẩu và tự điền, chặn quảng cáo, DNS bảo mật, dịch trang.
+- Sao lưu, khôi phục dữ liệu và xuất lịch sử trong Cài đặt, trên máy tính.
+- Đăng nhập bằng Google, trên máy tính. Nút hiện ra khi máy chủ WebCRM đã bật chức năng này.
 
 **Chọn đúng file cho máy của bạn**
 

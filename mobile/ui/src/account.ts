@@ -66,7 +66,7 @@ export class Account {
   }
   /** Máy chủ gửi được thư thì mới đăng nhập bằng mã được. */
   mailReady(): Promise<boolean> {
-    return this.client?.mailReady().catch(() => false) ?? Promise.resolve(false);
+    return this.client?.methods().then(({ code }) => code, () => false) ?? Promise.resolve(false);
   }
   sendCode(email: string): Promise<void> {
     return this.need().sendCode(email);

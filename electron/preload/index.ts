@@ -116,7 +116,9 @@ const api: WebCrmApi = {
   sync: {
     state: () => ipcRenderer.invoke(SYNC.state),
     signIn: (email, password) => ipcRenderer.invoke(SYNC.signIn, email, password),
-    mailReady: () => ipcRenderer.invoke(SYNC.mailReady),
+    methods: () => ipcRenderer.invoke(SYNC.methods),
+    signInWith: (provider) => ipcRenderer.invoke(SYNC.signInWith, provider),
+    cancelSignIn: () => ipcRenderer.invoke(SYNC.cancelSignIn),
     sendCode: (email) => ipcRenderer.invoke(SYNC.sendCode, email),
     signInWithCode: (email, code) => ipcRenderer.invoke(SYNC.signInWithCode, email, code),
     signOut: () => ipcRenderer.invoke(SYNC.signOut),
