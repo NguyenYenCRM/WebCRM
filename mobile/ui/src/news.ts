@@ -1,4 +1,4 @@
-import { arrange, COLUMNS } from '../../../electron/main/news-sources';
+import { arrange, COLUMNS, newer } from '../../../electron/main/news-sources';
 import { pageImage, parseRss, type FeedItem } from '../../../electron/main/news-parser';
 import type { NewsColumnId } from '../../../shared/news';
 import { native } from './native';
@@ -23,7 +23,7 @@ async function fetchSource(name: string, url: string): Promise<boolean> {
     ]);
     const items = answer.ok ? parseRss(answer.text, name, Date.now()) : [];
     if (items.length === 0) return false;
-    lastItems.set(url, items);
+    lastItems.set(url, newer(lastItems.get(url), items));
     return true;
   } catch {
     return false;

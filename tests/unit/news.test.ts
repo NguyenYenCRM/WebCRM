@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { imageLink, pageImage, parseNewsDate, parseRss } from '../../electron/main/news-parser';
-import { arrange } from '../../electron/main/news-sources';
+import { arrange, newer } from '../../electron/main/news-sources';
 
 const NOW = Date.UTC(2026, 11, 31);
 const item = (title: string, link = 'https://a.vn/1', date = 'Wed, 30 Dec 2026 12:40:00 +0100') => `<item><title>${title}</title><link>${link}</link><pubDate>${date}</pubDate></item>`;
@@ -19,6 +19,15 @@ describe('đọc RSS', () => {
     const xml = `<rss><channel><title>Kênh</title><item><description><![CDATA[<title>sai</title></item>]]></description><title><![CDATA[ Đức &amp; Tin\n &#8220;Mới&#8221; ]]></title><link><![CDATA[https://a.vn/x?a=1&b=2]]></link><pubDate>Wed, 30 Dec 2026 12:40:00 +0100</pubDate></item></channel></rss>`;
     expect(parseRss(xml, 'A', NOW)).toEqual([{ title: 'Đức & Tin “Mới”', url: 'https://a.vn/x?a=1&b=2', source: 'A', publishedAt: Date.UTC(2026, 11, 30, 11, 40), image: null }]);
   });
+  it('chữ có dấu và năm hai chữ số kiểu Thanh Niên', () => {
+    expect(titles(item('<![CDATA[&Ocirc;m ch&oacute; c&#432;ng m&#7895;i ng&agrave;y]]>') + item('<![CDATA[Gọi &amp;apos;cứu&amp;apos;]]>'))).toEqual(['Ôm chó cưng mỗi ngày', "Gọi 'cứu'"]);
+    expect(parseNewsDate('Fri, 01 Jan 27 17:03:37 +0700')).toBe(Date.UTC(2027, 0, 1, 10, 3, 37));
+  });
+  it('nguồn gửi nhiều bài không theo thứ tự: lấy các bài mới nhất', () => {
+    const xml = Array.from({ length: 100 }, (_, i) => item(`Tin ${i}`, `https://a.vn/${i}`, new Date(NOW - (100 - i) * 60_000).toUTCString())).join('');
+    expect(titles(xml)).toHaveLength(60);
+    expect(titles(xml).slice(0, 2)).toEqual(['Tin 99', 'Tin 98']);
+  });
   it('bỏ thẻ HTML và liên kết không phải http(s)', () => {
     expect(titles(item('&lt;img src=x onerror=alert(1)&gt;Tin') + item('<![CDATA[<script>x</script>Hai]]>'))).toEqual(['Tin', 'x Hai']);
     for (const link of ['javascript:alert(1)', 'file:///etc/passwd', 'webcrm://settings/', 'data:text/html,x', 'https://u:p@a.vn/', '']) expect(titles(item('Tin', link))).toEqual([]);
@@ -33,6 +42,7 @@ describe('đọc RSS', () => {
     expect(image('<enclosure type="image/jpeg" length="1200" url="https://b.vn/1.png?w=1200&amp;h=0&amp;s=x"/>')).toBe('https://b.vn/1.png?w=1200&h=0&s=x');
     expect(image('<description><![CDATA[<a href="https://c.vn"><img src="https://c.vn/1.jpg.avif"/></a>Chữ]]></description>')).toBe('https://c.vn/1.jpg.avif');
     expect(image("<description>&lt;img src='http://c.vn/1.jpg?a=1&amp;amp;b=2'&gt;</description>")).toBe('https://c.vn/1.jpg?a=1&b=2');
+    expect(image('<content:encoded><![CDATA[<p><img src="https://s.w.org/images/core/emoji/15/svg/1f3e1.svg"><img class="x" src="http://d.vn/2.jpg"></p>]]></content:encoded>')).toBe('https://d.vn/2.jpg');
     expect(image('<enclosure url="https://a.vn/nhac.mp3" type="audio/mpeg"/>')).toBeNull();
   });
   it('không nhận hình ở thiết bị trong mạng nhà hay giao thức lạ', () => {
@@ -49,9 +59,32 @@ describe('đọc RSS', () => {
   });
 });
 
-it('xếp tin mới nhất trước, bỏ bài trùng giữa cột Việt Nam và hai cột riêng', () => {
-  const n = (url: string, publishedAt: number) => ({ title: url, url, source: 'A', publishedAt, image: null });
-  const result = arrange({ church: [n('c1', 1), n('c2', 2), n('c1', 1)], vietnam: [n('v', 1), n('w', 5), n('h', 4)], world: [n('w', 5)], health: [n('h', 4)] });
-  expect(result.church.map((i) => i.url)).toEqual(['c2', 'c1']);
-  expect(result.vietnam.map((i) => i.url)).toEqual(['v']);
+describe('xếp tin vào cột', () => {
+  const HOUR = 3_600_000;
+  const n = (url: string, hoursAgo: number, source = 'A', title = url) => ({ title, url, source, publishedAt: NOW - hoursAgo * HOUR, image: null });
+  const empty = { church: [], vietnam: [], world: [], health: [] };
+  const urls = (items: { url: string }[]) => items.map((i) => i.url);
+
+  it('tin mới nhất trước, bỏ bài trùng giữa cột Việt Nam và hai cột riêng', () => {
+    const result = arrange({ church: [n('c1', 2), n('c2', 1), n('c1', 2)], vietnam: [n('v', 5), n('w', 1), n('h', 2)], world: [n('w', 1)], health: [n('h', 2)] }, NOW);
+    expect(urls(result.church)).toEqual(['c2', 'c1']);
+    expect(urls(result.vietnam)).toEqual(['v']);
+  });
+  it('nguồn đăng dày không chiếm hết cột', () => {
+    const many = Array.from({ length: 30 }, (_, i) => n(`a${i}`, i / 10));
+    const result = arrange({ ...empty, vietnam: [...many, n('b0', 4, 'B'), n('b1', 6, 'B'), n('c0', 5, 'C')] }, NOW).vietnam;
+    expect(urls(result).slice(0, 6)).toEqual(['a0', 'b0', 'c0', 'a1', 'b1', 'a2']);
+    expect(result).toHaveLength(20);
+  });
+  it('nguồn trả về bản cũ thì giữ tin đã có', () => {
+    expect(urls(newer([n('moi', 1)], [n('cu', 900)]))).toEqual(['moi']);
+    expect(urls(newer([n('moi', 2)], [n('moi hon', 1)]))).toEqual(['moi hon']);
+    expect(urls(newer(undefined, [n('dau', 900)]))).toEqual(['dau']);
+  });
+  it('tin quá cũ không được chia chỗ lên trên', () => {
+    expect(urls(arrange({ ...empty, world: [n('cu', 30, 'B'), n('a0', 1), n('a1', 2)] }, NOW).world)).toEqual(['a0', 'a1', 'cu']);
+  });
+  it('bài đăng lại thì giữ nguồn đăng trước', () => {
+    expect(urls(arrange({ ...empty, church: [n('lai', 1, 'B', 'Cùng tựa'), n('goc', 3, 'A', 'Cùng Tựa')] }, NOW).church)).toEqual(['goc']);
+  });
 });

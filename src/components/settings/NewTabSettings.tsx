@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent } from 'react';
+import { SOURCE_NAMES } from '../../../electron/main/news-sources';
 import { BACKGROUNDS } from '../../../shared/settings';
 import { setPreference, usePreference } from '../../stores/preferences';
 import { errorText } from '../../utils/errors';
@@ -24,7 +25,7 @@ export function NewTabSettings() {
     <>
       <Card title="Hiện trên trang tab mới">
         <Toggle name="newTab.clock" label="Ngày giờ" />
-        <Toggle name="newTab.news" label="Bốn cột tin mới" note="Lấy tin RSS từ Vatican News, Giáo phận Bà Rịa, Tuổi Trẻ, VietnamPlus và VnExpress. Tắt thì WebCRM không gọi tới các trang này." />
+        <Toggle name="newTab.news" label="Bốn cột tin mới" note={`Lấy tin RSS từ ${SOURCE_NAMES.join(', ')}. Tắt thì WebCRM không gọi tới các trang này.`} />
         <Toggle name="newTab.shortcuts" label="Lối tắt của bạn" />
         <Toggle name="newTab.favorites" label="Yêu thích" note="Các dấu trang đầu tiên trên thanh dấu trang." />
         <Toggle name="newTab.recent" label="Website truy cập gần đây" />
