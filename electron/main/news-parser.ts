@@ -96,6 +96,7 @@ function findImage(item: string): string | null {
     ...[html('description'), html('content:encoded')].flatMap((h) => tags(h, 'img')).map((t) => attribute(t, 'src')).filter((src) => !/\.svg(?:$|\?)|\/emoji\/|\/tracking\//i.test(src))
   ];
   for (const candidate of candidates) {
+    if (candidate.includes('vf-missing-image')) continue; // hình "chưa có ảnh" của RFI
     const link = imageLink(candidate);
     if (link) return link;
   }
@@ -137,6 +138,8 @@ export function parseRss(text: string, source: string, now: number): FeedItem[] 
     const title = plainText(field('title'));
     const url = webLink(field('link'));
     const date = parseNewsDate(decode(field('pubDate')));
+    // RFI xen vào các mục của đài như "NGHE ĐÀI", "TIN TỔNG HỢP": tên viết hoa hết và không có mô tả.
+    if (title === title.toUpperCase() && /\p{L}/u.test(title) && !plainText(field('description'))) continue;
     // Bài hẹn giờ đăng chưa tới lúc thì bỏ, để không chiếm mãi đầu cột; lệch đồng hồ vài phút thì chấp nhận.
     if (title && url && date !== null && date <= now + 10 * 60_000) items.push({ title, url, source, publishedAt: Math.min(date, now), image: findImage(item.body) });
   }

@@ -91,7 +91,7 @@ const reload = async (): Promise<void> => {
 await start();
 
 await test('không có mạng: báo rõ ở cả bốn cột', async () => {
-  await serve(['www.vaticannews.va', 'www.giaophanbaria.org', 'www.tonggiaophanhanoi.org', 'tonggiaophanhue.org', 'giaophanbacninh.org', 'tuoitre.vn', 'www.vietnamplus.vn', 'vnexpress.net', 'thanhnien.vn', 'dantri.com.vn', 'vietnamnet.vn', 'suckhoedoisong.vn', 'www.rfa.org', 'feeds.bbci.co.uk', 'rss.dw.com', 'feeds.npr.org', 'flipboard.com', 'www.snopes.com']);
+  await serve(['www.vaticannews.va', 'www.giaophanbaria.org', 'www.tonggiaophanhanoi.org', 'tonggiaophanhue.org', 'giaophanbacninh.org', 'tuoitre.vn', 'www.vietnamplus.vn', 'vnexpress.net', 'thanhnien.vn', 'dantri.com.vn', 'vietnamnet.vn', 'suckhoedoisong.vn', 'www.rfa.org', 'feeds.bbci.co.uk', 'www.rfi.fr', 'rss.dw.com', 'feeds.npr.org', 'flipboard.com', 'www.snopes.com']);
   await reload();
   for (const name of ['Giáo hội', 'Việt Nam', 'Quốc tế', 'Sức khỏe']) await column(name).getByText('Chưa lấy được tin').waitFor();
 });
