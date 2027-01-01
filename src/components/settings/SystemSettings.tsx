@@ -58,7 +58,7 @@ export function DefaultBrowser() {
   );
 }
 
-export function ImportBookmarks() {
+export function ImportBookmarks({ note }: { note?: string }) {
   const [sources, setSources] = useState<ImportSource[]>([]);
   const [chosen, setChosen] = useState('');
   const [result, setResult] = useState('');
@@ -68,7 +68,7 @@ export function ImportBookmarks() {
   }), []);
   const run = (work: Promise<string | null>): void => void work.then((text) => text && setResult(text), (reason: unknown) => setResult(errorText(reason)));
   return (
-    <Card title="Chuyển từ trình duyệt khác">
+    <Card title="Chuyển từ trình duyệt khác" {...(note ? { note } : {})}>
       {sources.length > 0 && (
         <Row label="Lấy dấu trang" note={result || 'Mục đã có sẵn không bị nhập trùng.'}>
           <span className="flex shrink-0 gap-2">

@@ -102,6 +102,16 @@ export class ProfileManager {
     return this.data.profiles.list().find(({ id }) => this.data.forProfile(id).sync.account() === account)?.id ?? null;
   }
 
+  /** Hồ sơ khác trên máy có dấu trang chưa thuộc tài khoản nào. Dấu trang của tài khoản khác không bao giờ có ở đây. */
+  unowned(except: string): { id: string; name: string; count: number }[] {
+    return this.data.profiles.list().flatMap(({ id, name }) => {
+      if (id === except) return [];
+      const { sync, bookmarks } = this.data.forProfile(id);
+      const count = bookmarks.count();
+      return sync.account() === null && count > 0 ? [{ id, name, count }] : [];
+    });
+  }
+
   create(name: string, avatar: Avatar): ProfileContext {
     return this.get(this.data.profiles.create({ name, avatar }).id);
   }

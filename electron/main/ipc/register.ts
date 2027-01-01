@@ -44,7 +44,7 @@ export function registerIpc(windows: WindowManager, updater: Updater, sync: Sync
   };
 
   registerLibraryIpc(handle);
-  registerPrivacyIpc(handle);
+  registerPrivacyIpc(handle, sync);
   registerPasswordsIpc(handle, passwords);
   registerSettingsIpc(handle);
   registerNewsIpc(handle);

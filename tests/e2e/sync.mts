@@ -28,8 +28,7 @@ function makeApp(syncServer: { url: string; key: string }): string {
   return root;
 }
 const EMAIL = `thu-${Date.now()}@example.com`;
-/** Ô mật khẩu, khi đăng nhập và khi tạo tài khoản. */
-const SECRET = /^(Mật khẩu WebCRM|Đặt mật khẩu cho WebCRM)$/;
+const SECRET = 'Mật khẩu WebCRM';
 const PASSWORD = 'mat-khau-de-thu-123';
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_proxy$/i.test(k))) as Record<string, string>;
 
@@ -56,7 +55,7 @@ class Machine {
   }
   get folder() { return join(work, this.name); }
   async start(): Promise<this> {
-    this.app = await _electron.launch({ args: [this.root, `--user-data-dir=${this.folder}`, '--no-proxy-server'], env, colorScheme: null });
+    this.app = await _electron.launch({ args: [this.root, `--user-data-dir=${this.folder}`, '--no-proxy-server'], env: { ...env, WEBCRM_BROWSER_DATA: this.home }, colorScheme: null });
     this.ui = await until('giao diện', async () => this.app.windows().find((w) => w.url().startsWith('webcrm://ui')));
     this.ui.setDefaultTimeout(6000);
     await until('sẵn sàng', async () => (await this.ui.evaluate(() => window.webcrm.getState())).tabs.length > 0);
@@ -70,6 +69,16 @@ class Machine {
     });
     await this.answer(0);
     return this;
+  }
+  get home() { return join(work, `nha-${this.name}`); }
+  /** Đặt dấu trang giả của Edge vào máy này. Không bài nào đọc dấu trang thật của người chạy thử. */
+  edge(email: string, titles: string[], folder = 'Default'): void {
+    const base = process.platform === 'win32' ? 'Microsoft/Edge/User Data' : process.platform === 'darwin' ? 'Microsoft Edge' : 'microsoft-edge';
+    const dir = join(this.home, base, folder);
+    mkdirSync(dir, { recursive: true });
+    const children = titles.map((t) => ({ type: 'url', name: t, url: `https://${t}.example/`, date_added: '13350000000000000' }));
+    writeFileSync(join(dir, 'Bookmarks'), JSON.stringify({ roots: { bookmark_bar: { type: 'folder', name: 'Favorites bar', children } } }));
+    writeFileSync(join(dir, 'Preferences'), JSON.stringify({ account_info: [{ email }] }));
   }
   /** Câu trả lời có sẵn cho hộp thoại; `asked` là những câu đã được hỏi. */
   answer = (response: number) => this.app.evaluate(({ dialog }, r) => {
@@ -94,7 +103,7 @@ class Machine {
   }
   async signIn(email = EMAIL, password = PASSWORD): Promise<void> {
     await this.ui.getByLabel('Email').fill(email);
-    await this.ui.getByLabel(SECRET).fill(password);
+    await this.ui.getByLabel(SECRET, { exact: true }).fill(password);
     await this.ui.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   }
   add = (title: string) => this.ui.evaluate(async (t) => {
@@ -136,14 +145,14 @@ const [a, b] = await Promise.all([new Machine('may-a').start(), new Machine('may
 await test('chưa có máy chủ: chỉ hỏi máy chủ, từ chối khóa bí mật', async () => {
   await a.open();
   await a.ui.getByLabel('Địa chỉ dự án').waitFor();
-  assert.equal(await a.ui.getByLabel(SECRET).count(), 0);
+  assert.equal(await a.ui.getByLabel(SECRET, { exact: true }).count(), 0);
   await a.setServer(URL_, 'sb_secret_abcdefghijklmnop');
   await a.says(/Đây là khóa bí mật/);
   await a.setServer();
-  await a.ui.getByLabel(SECRET).waitFor();
+  await a.ui.getByLabel(SECRET, { exact: true }).waitFor();
 });
 await test('bấm con mắt thì thấy mật khẩu, bấm lại thì ẩn', async () => {
-  const field = a.ui.getByLabel(SECRET);
+  const field = a.ui.getByLabel(SECRET, { exact: true });
   const eye = a.ui.getByRole('button', { name: 'Hiện mật khẩu' });
   await field.fill('Mật khẩu 1');
   assert.equal(await field.getAttribute('type'), 'password');
@@ -155,28 +164,27 @@ await test('bấm con mắt thì thấy mật khẩu, bấm lại thì ẩn', as
   await eye.click();
   assert.equal(await field.getAttribute('type'), 'password');
 });
-await test('sai mật khẩu thì báo rõ', async () => {
-  await a.signIn();
-  await a.says(/email này chưa có tài khoản WebCRM/);
-  await a.ui.screenshot({ path: join(SHOTS, '43-sai-mat-khau.png') });
-  if (fake) assert.equal(await a.ui.getByRole('button', { name: /Gửi mã qua email/ }).count(), 0, 'máy chủ chưa gửi được thư');
-});
-await test('tạo tài khoản trên máy A, dấu trang có sẵn được gửi đi', async () => {
+await test('đăng nhập lần đầu trên máy A: tài khoản tự có, dấu trang có sẵn được gửi đi', async () => {
   await a.add('tuoitre');
   await a.add('vaticannews');
-  await a.ui.getByRole('button', { name: 'Tạo tài khoản mới' }).click();
-  // Email và mật khẩu đã gõ ở lần đăng nhập hỏng vẫn còn.
-  assert.deepEqual([await a.ui.getByLabel('Email').inputValue(), await a.ui.getByLabel(SECRET).inputValue()], [EMAIL, PASSWORD]);
-  await a.ui.screenshot({ path: join(SHOTS, '40-tao-tai-khoan.png') });
-  await a.ui.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+  await a.signIn(EMAIL, 'ngan');
+  await a.says(/ít nhất 8 ký tự\.$/);
+  if (fake) assert.equal(await a.ui.getByRole('button', { name: /Gửi mã qua email/ }).count(), 0, 'máy chủ chưa gửi được thư');
+  await a.ui.screenshot({ path: join(SHOTS, '40-dang-nhap.png') });
+  await a.signIn();
   await enterCode(a.ui, EMAIL);
   await a.says(/Đã đồng bộ lúc/);
   await a.says(EMAIL);
 });
-await test('đăng nhập trên máy B: dấu trang hiện ngay trên thanh dấu trang', async () => {
-  await b.add('rieng-may-b');
+await test('sai mật khẩu của tài khoản đã có thì báo rõ', async () => {
   await b.open();
   await b.setServer();
+  await b.signIn(EMAIL, 'khong-dung-mat-khau');
+  await b.says(/đã có tài khoản WebCRM nhưng mật khẩu không đúng/);
+  await b.ui.screenshot({ path: join(SHOTS, '43-sai-mat-khau.png') });
+});
+await test('đăng nhập trên máy B: dấu trang hiện ngay trên thanh dấu trang', async () => {
+  await b.add('rieng-may-b');
   await b.signIn();
   await b.onBar('tuoitre');
   await b.onBar('vaticannews');
@@ -255,21 +263,21 @@ await test('mở lại khi không có mạng: dấu trang còn đủ; mật kh�
 const barOf = (w: Page) => w.evaluate(async () => (await window.webcrm.bookmarks.tree())[0]!.children.map((c) => c.title));
 await test('đăng xuất rồi người khác đăng nhập: có hồ sơ riêng, thanh dấu trang trống, không lẫn dữ liệu', async () => {
   await b.ui.getByRole('button', { name: 'Đăng xuất' }).click();
-  await b.ui.getByRole('button', { name: 'Tạo tài khoản mới' }).click();
+  await b.ui.getByLabel(SECRET, { exact: true }).waitFor();
   assert.equal((await b.state()).email, null);
   const mine = await b.titles();
   assert.ok(mine.length >= 3, 'dấu trang còn trên máy');
   await b.answer(0);
   await b.ui.getByLabel('Email').fill(`khac-${EMAIL}`);
-  await b.ui.getByLabel(SECRET).fill(PASSWORD);
-  await b.ui.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+  await b.ui.getByLabel(SECRET, { exact: true }).fill(PASSWORD);
+  await b.ui.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await enterCode(b.ui, `khac-${EMAIL}`);
   const other = await b.other();
   assert.deepEqual(await barOf(other), []);
   assert.deepEqual(await b.asked(), [], 'không hỏi gộp');
   assert.deepEqual([(await b.state()).email, await b.titles()], [null, mine]);
   await b.says(/trong cửa sổ riêng/);
-  assert.equal(await b.ui.getByLabel(SECRET).inputValue(), '', 'không để lại mật khẩu trong ô');
+  assert.equal(await b.ui.getByLabel(SECRET, { exact: true }).inputValue(), '', 'không để lại mật khẩu trong ô');
   await other.evaluate(async () => {
     const [bar] = await window.webcrm.bookmarks.tree();
     await window.webcrm.bookmarks.addPage({ url: 'https://nguoi-khac.example/', title: 'nguoi-khac' }, bar!.id);
@@ -310,7 +318,86 @@ await test('máy đang có dấu trang chưa thuộc ai: hỏi là của ai; c�
   const titles = await barOf(other);
   assert.ok(titles.includes('tuoitre') && !titles.includes('cua-chu-may'));
   assert.deepEqual([(await d.state()).email, await d.titles()], [null, ['cua-chu-may']]);
+  // Hồ sơ của tài khoản: avatar là chữ đầu của email; lấy được dấu trang còn nằm ở hồ sơ chưa thuộc ai.
+  await other.getByRole('button', { name: new RegExp(`Đã đăng nhập ${EMAIL}`) }).waitFor();
+  assert.equal(await d.ui.getByRole('button', { name: /Đã đăng nhập/ }).count(), 0);
+  other.setDefaultTimeout(6000);
+  await other.evaluate(() => window.webcrm.command('open-settings'));
+  await other.getByRole('button', { name: 'Đăng nhập, đồng bộ' }).click();
+  await other.getByLabel('Trình duyệt', { exact: true }).selectOption({ label: 'Hồ sơ "Cá nhân" trên máy này (1 trang)' });
+  await other.getByRole('button', { name: 'Nhập', exact: true }).click();
+  await other.getByText(/Đã nhập 1 dấu trang/).waitFor();
+  await other.getByRole('toolbar', { name: 'Thanh dấu trang' }).getByRole('button', { name: 'cua-chu-may' }).waitFor();
+  await other.screenshot({ path: join(SHOTS, '46-avatar-va-nhap.png') });
+  assert.deepEqual(await d.titles(), ['cua-chu-may'], 'chỉ chép, hồ sơ cũ giữ nguyên');
+  // Chiều ngược lại thì không: dấu trang của một tài khoản không hiện ra cho hồ sơ khác.
+  const offered = await d.ui.evaluate(() => window.webcrm.tools.importSources());
+  assert.ok(!offered.some((s) => s.id.startsWith('profile:')));
   await d.app.close();
+});
+await test('mở lần đầu, chưa đăng nhập: tự lấy dấu trang của Edge, đúng một lần; đăng nhập đúng email đó thì không hỏi gì', async () => {
+  const email = `mo-${EMAIL}`;
+  const m = new Machine('may-m', makeApp({ url: URL_, key: KEY }));
+  m.edge('nguoi-khac@example.com', ['cua-nguoi-khac'], 'Profile 1');
+  m.edge(email, ['trang-edge-1', 'trang-edge-2']);
+  await m.start();
+  await m.onBar('trang-edge-1');
+  await m.says(/Đã tự lấy dấu trang từ Microsoft Edge/);
+  await m.ui.screenshot({ path: join(SHOTS, '48-mo-lan-dau.png') });
+  assert.deepEqual(await m.titles(), ['trang-edge-1', 'trang-edge-2'], 'không lấy của hồ sơ Edge khác');
+  // Xóa hết rồi mở lại thì không lấy lại.
+  await m.ui.evaluate(async () => {
+    const [bar] = await window.webcrm.bookmarks.tree();
+    for (const { id } of bar!.children) await window.webcrm.bookmarks.remove({ type: 'bookmark', id });
+  });
+  await m.app.close();
+  await m.start();
+  assert.deepEqual(await m.titles(), []);
+  await m.add('tu-them');
+  await m.open();
+  await m.signIn(email);
+  await enterCode(m.ui, email);
+  await m.says(/Đã đồng bộ lúc/);
+  assert.deepEqual(await m.titles(), ['tu-them'], 'trang đã xóa không quay lại');
+  assert.deepEqual(await m.asked(), []);
+  await m.app.close();
+});
+await test('tài khoản mới: tự lấy dấu trang của Edge đang đăng nhập đúng email, không hỏi; Edge của người khác thì không lấy', async () => {
+  const email = `edge-${EMAIL}`;
+  const g = await new Machine('may-g', makeApp({ url: URL_, key: KEY })).start();
+  g.edge(email.toUpperCase(), ['trang-edge-1', 'trang-edge-2']);
+  g.edge('nguoi-khac@example.com', ['cua-nguoi-khac'], 'Profile 1');
+  await g.open();
+  await g.signIn(email);
+  await enterCode(g.ui, email);
+  await g.onBar('trang-edge-1');
+  await g.says(/Đã tự lấy dấu trang từ Microsoft Edge/);
+  await g.ui.screenshot({ path: join(SHOTS, '47-tu-lay-dau-trang.png') });
+  assert.deepEqual(await g.titles(), ['trang-edge-1', 'trang-edge-2']);
+  assert.deepEqual(await g.asked(), []);
+  // Máy thứ hai thấy ngay, và không lấy lại từ Edge của máy đó dù cùng email.
+  const h = await new Machine('may-h', makeApp({ url: URL_, key: KEY })).start();
+  h.edge(email, ['trang-edge-1', 'da-xoa-o-tai-khoan']);
+  await h.open();
+  await h.signIn(email);
+  await h.onBar('trang-edge-2');
+  assert.deepEqual(await h.titles(), ['trang-edge-1', 'trang-edge-2']);
+  await h.ui.getByRole('button', { name: 'Đăng xuất' }).click();
+  await h.app.close();
+  await g.app.close();
+});
+await test('tài khoản mới nhưng trình duyệt trên máy là của email khác: hỏi trước, chọn "Không lấy" thì để trống', async () => {
+  const email = `hoi-${EMAIL}`;
+  const k = await new Machine('may-k', makeApp({ url: URL_, key: KEY })).start();
+  k.edge('nguoi-khac@example.com', ['cua-nguoi-khac']);
+  await k.answer(1);
+  await k.open();
+  await k.signIn(email);
+  await enterCode(k.ui, email);
+  await until('hỏi', async () => (await k.asked()).length === 1);
+  await k.says(/Đã đồng bộ lúc/);
+  assert.deepEqual(await k.titles(), []);
+  await k.app.close();
 });
 if (fake || process.env['WEBCRM_SYNC_MAILBOX']) {
   const email = `ma-${EMAIL}`;
@@ -337,15 +424,14 @@ if (fake || process.env['WEBCRM_SYNC_MAILBOX']) {
     await e.says(/Đã đồng bộ lúc/);
     assert.equal((await e.state()).email, email);
   });
-  await test('đăng xuất rồi tạo lại cùng email: báo đã có tài khoản; tạo tài khoản mới thì nhập mã là xong', async () => {
+  await test('đăng xuất rồi dùng mật khẩu sai: báo đã có tài khoản; email mới thì nhập mã là xong', async () => {
     await e.ui.getByRole('button', { name: 'Đăng xuất' }).click();
-    await e.ui.getByRole('button', { name: 'Tạo tài khoản mới' }).click();
     await e.ui.getByLabel('Email').fill(email);
-    await e.ui.getByLabel(SECRET).fill(PASSWORD);
-    await e.ui.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+    await e.ui.getByLabel(SECRET, { exact: true }).fill(PASSWORD);
+    await e.ui.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await e.says(/đã có tài khoản WebCRM/);
     await e.ui.getByLabel('Email').fill(`moi-${email}`);
-    await e.ui.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+    await e.ui.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await code.fill(await codeFor(`moi-${email}`));
     await confirm.click();
     await e.says(/trong cửa sổ riêng/);

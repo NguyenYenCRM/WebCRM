@@ -19,7 +19,7 @@ export type Fetch = (url: string, init: { method: string; headers: Record<string
 
 /** Câu dành cho người dùng. `kind` cho biết phải làm gì tiếp. */
 export class SyncError extends Error {
-  constructor(message: string, readonly kind: 'input' | 'offline' | 'signed-out' | 'server' = 'server') {
+  constructor(message: string, readonly kind: 'input' | 'offline' | 'signed-out' | 'server' = 'server', readonly code = '') {
     super(message);
   }
 }
@@ -54,12 +54,12 @@ function roleOf(jwt: string): unknown {
   }
 }
 
-const TAKEN = 'Email này đã có tài khoản WebCRM. Hãy bấm "Tôi đã có tài khoản" và dùng mật khẩu đã đặt khi tạo.';
+const WRONG_PASSWORD = 'Email này đã có tài khoản WebCRM nhưng mật khẩu không đúng. Hãy dùng mật khẩu đã gõ ở lần đăng nhập đầu tiên.';
 const AUTH_MESSAGES: Record<string, string> = {
-  invalid_credentials: 'Email hoặc mật khẩu không đúng, hoặc email này chưa có tài khoản WebCRM. Mật khẩu Gmail không dùng được ở đây. Nếu chưa từng tạo tài khoản, hãy bấm "Tạo tài khoản mới".',
+  invalid_credentials: WRONG_PASSWORD,
   email_not_confirmed: 'Email này chưa được xác nhận. Hãy đăng nhập bằng mã gửi qua email.',
-  user_already_exists: TAKEN,
-  email_exists: TAKEN,
+  user_already_exists: WRONG_PASSWORD,
+  email_exists: WRONG_PASSWORD,
   otp_expired: 'Mã không đúng hoặc đã hết hạn. Hãy xem lại thư mới nhất, hoặc gửi mã khác.',
   weak_password: 'Mật khẩu quá yếu. Hãy dùng mật khẩu dài hơn, có cả chữ và số.',
   signup_disabled: 'Máy chủ không cho tự tạo tài khoản. Hãy nhờ người quản lý máy chủ tạo giúp.',
@@ -80,6 +80,20 @@ interface Reply {
 export class SupabaseClient {
   constructor(readonly config: ServerConfig, private readonly fetch: Fetch, private readonly now: () => number = Date.now) {}
 
+  /**
+   * Máy chủ không nói email đã có tài khoản hay chưa, chỉ nói không khớp. Thử tạo tài khoản thì biết:
+   * tạo được là lần đầu, còn bị từ chối vì đã có là sai mật khẩu. null như signUp.
+   */
+  async signInOrUp(email: string, password: string): Promise<AuthSession | null> {
+    try {
+      return await this.signIn(email, password);
+    } catch (error) {
+      if (!(error instanceof SyncError) || error.code !== 'invalid_credentials') throw error;
+      if (password.length < 8) throw new SyncError('Mật khẩu không đúng. Nếu đăng nhập lần đầu, hãy đặt mật khẩu ít nhất 8 ký tự.', 'input');
+      return this.signUp(email, password);
+    }
+  }
+
   async signIn(email: string, password: string): Promise<AuthSession> {
     return this.session(await this.auth('token?grant_type=password', { email, password }));
   }
@@ -90,7 +104,7 @@ export class SupabaseClient {
     const body = object(reply.body);
     if (body['access_token']) return this.session(reply);
     // Khi bật xác nhận email, máy chủ trả lời như đã tạo xong dù email đã có chủ, và không gửi thư nào.
-    if (Array.isArray(body['identities']) && body['identities'].length === 0) throw new SyncError(TAKEN, 'input');
+    if (Array.isArray(body['identities']) && body['identities'].length === 0) throw new SyncError(WRONG_PASSWORD, 'input');
     return null;
   }
 
@@ -146,7 +160,7 @@ export class SupabaseClient {
       throw new SyncError('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.', 'signed-out');
     }
     const message = AUTH_MESSAGES[code] ?? (reply.status === 429 ? AUTH_MESSAGES['over_request_rate_limit'] : undefined);
-    if (message) throw new SyncError(message, 'input');
+    if (message) throw new SyncError(message, 'input', code);
     throw this.failure(reply);
   }
 

@@ -5,6 +5,7 @@ import { useLibrary } from '../../hooks/useLibrary';
 import { useBrowserStore } from '../../stores/browser-store';
 import { errorText } from '../../utils/errors';
 import { BUTTON, Card, Row } from './Controls';
+import { ImportBookmarks } from './SystemSettings';
 
 const PRIMARY = 'shrink-0 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60';
 const FIELD = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900';
@@ -22,6 +23,9 @@ export function SyncSettings() {
     <>
       {state.email ? <Account state={state} /> : state.server && <SignIn key={state.server.url} expired={state.status === 'expired' ? state.error : null} />}
       {!state.server?.builtin && !state.email && <Server url={state.server?.url ?? null} />}
+      <ImportBookmarks note={state.email
+        ? 'Nhập một lần ở đây, rồi máy nào đăng nhập tài khoản này cũng thấy. WebCRM không tự lấy được dấu trang từ tài khoản Google hay Microsoft.'
+        : 'WebCRM không tự lấy được dấu trang từ tài khoản Google hay Microsoft, dù dùng cùng email. Hãy nhập một lần ở đây.'} />
       <Card title="Những gì được đồng bộ">
         <p className={`py-3 ${NOTE}`}>
           Dấu trang và thư mục, gồm cả thanh dấu trang. Lịch sử, mật khẩu, cookie, tab đang mở và mọi thứ trong cửa sổ riêng tư không được gửi đi.
@@ -46,6 +50,7 @@ function Account({ state }: { state: SyncState }) {
         <Row label={label} note="Tự đồng bộ khi bạn sửa dấu trang, khi quay lại cửa sổ và mỗi 5 phút.">
           <button type="button" className={BUTTON} disabled={status === 'syncing'} onClick={() => void window.webcrm.sync.now()}>Đồng bộ ngay</button>
         </Row>
+        {state.filledFrom.length > 0 && <p className="pb-3 text-sm">Đã tự lấy dấu trang từ {state.filledFrom.join(', ')}.</p>}
         {error && <p role="alert" className="pb-3 text-sm text-red-700 dark:text-red-400">{error}</p>}
       </div>
     </Card>
@@ -53,7 +58,6 @@ function Account({ state }: { state: SyncState }) {
 }
 
 function SignIn({ expired }: { expired: string | null }) {
-  const [creating, setCreating] = useState(false);
   const [mailReady, setMailReady] = useState(false);
   /** Email vừa được gửi mã; null là đang ở bước nhập email và mật khẩu. */
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -82,11 +86,11 @@ function SignIn({ expired }: { expired: string | null }) {
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const { signIn, signUp, signInWithCode } = window.webcrm.sync;
+    const { signIn, signInWithCode } = window.webcrm.sync;
     if (sentTo !== null) return run(sentTo, () => signInWithCode(sentTo, String(data.get('code'))));
     const email = String(data.get('email')).trim();
     const password = String(data.get('password'));
-    run(email, () => (creating ? signUp(email, password) : signIn(email, password)));
+    run(email, () => signIn(email, password));
   };
   const messages = (
     <>
@@ -110,17 +114,14 @@ function SignIn({ expired }: { expired: string | null }) {
     );
   }
   return (
-    <Card title={creating ? 'Tạo tài khoản WebCRM' : 'Đăng nhập tài khoản WebCRM'} note="Đây là tài khoản riêng của WebCRM, không phải tài khoản Gmail. Lần đầu dùng thì hãy tạo tài khoản. Mỗi tài khoản có hồ sơ riêng, không thấy dữ liệu của nhau.">
+    <Card title="Đăng nhập" note="Dùng email nào cũng được. Lần đầu, mật khẩu bạn gõ sẽ là mật khẩu của WebCRM, và dấu trang của chính email đó trong Edge, Chrome, Cốc Cốc trên máy này được tự lấy vào.">
       <form key="password" ref={form} onSubmit={submit} className="space-y-3 py-3">
         <Field name="email" label="Email" type="email" autoComplete="username" maxLength={320} />
-        <Field name="password" label={creating ? 'Đặt mật khẩu cho WebCRM' : 'Mật khẩu WebCRM'} type="password" autoComplete={creating ? 'new-password' : 'current-password'} minLength={creating ? 8 : 1} maxLength={72}
-          {...(creating ? { note: `Ít nhất 8 ký tự.${mailReady ? '' : ' Hãy ghi lại, vì WebCRM chưa có nút lấy lại mật khẩu.'}` } : {})} />
+        <Field name="password" label="Mật khẩu WebCRM" type="password" autoComplete="current-password" maxLength={72}
+          note={`Lần đầu: tự đặt, ít nhất 8 ký tự, không dùng lại mật khẩu Gmail.${mailReady ? '' : ' Hãy ghi lại, vì WebCRM chưa có nút lấy lại mật khẩu.'}`} />
         {messages}
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className={PRIMARY} disabled={busy}>{busy ? 'Đang kết nối…' : creating ? 'Tạo tài khoản' : 'Đăng nhập'}</button>
-          <button type="button" className={BUTTON} disabled={busy} onClick={() => { setCreating(!creating); setError(null); setNotice(''); }}>
-            {creating ? 'Tôi đã có tài khoản' : 'Tạo tài khoản mới'}
-          </button>
+          <button type="submit" className={PRIMARY} disabled={busy}>{busy ? 'Đang kết nối…' : 'Đăng nhập'}</button>
           {mailReady && (
             <button type="button" className={BUTTON} disabled={busy} onClick={() => {
               const input = form.current!.elements.namedItem('email') as HTMLInputElement;

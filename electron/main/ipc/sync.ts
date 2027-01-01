@@ -1,6 +1,7 @@
 import { SYNC_CHANNELS as C } from '../../../shared/sync/api';
 import type { BrowserWindowController } from '../browser-window';
 import { askOwner } from '../library-actions';
+import { filledFor } from '../tools/import-browsers';
 import type { ChoosePlace, ProfileSync, SyncManager } from '../sync-manager';
 import type { Handle } from './library';
 import { asString } from './validate';
@@ -18,7 +19,7 @@ export function registerSyncIpc(handle: Handle, manager: SyncManager): void {
   const choosePlace = (c: BrowserWindowController): ChoosePlace => async ({ email, account, taken }) => {
     if (!taken) {
       const count = c.profile.store.bookmarks.count();
-      const owner = count === 0 ? 'mine' : await askOwner(c.window, email, count);
+      const owner = count === 0 || filledFor(c.profile.store, email) ? 'mine' : await askOwner(c.window, email, count);
       if (owner === null) return null;
       if (owner === 'mine') return manager.of(c.profile.id);
     }
@@ -29,7 +30,6 @@ export function registerSyncIpc(handle: Handle, manager: SyncManager): void {
 
   handle(C.state, (c) => manager.of(c.profile.id).state());
   handle(C.signIn, (c, email, password) => editable(c).signIn(asString(email, EMAIL).trim(), asString(password, PASSWORD), choosePlace(c)));
-  handle(C.signUp, (c, email, password) => editable(c).signUp(asString(email, EMAIL).trim(), asString(password, PASSWORD), choosePlace(c)));
   handle(C.mailReady, (c) => editable(c).mailReady());
   handle(C.sendCode, (c, email) => editable(c).sendCode(asString(email, EMAIL).trim()));
   handle(C.signInWithCode, (c, email, code) => editable(c).signInWithCode(asString(email, EMAIL).trim(), asString(code, CODE).replace(/\s/g, ''), choosePlace(c)));

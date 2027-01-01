@@ -1,6 +1,7 @@
 import { ChevronsRight, Folder, Globe } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BookmarkNode, FolderItem } from '../../../shared/library';
+import { showSettingsSection } from '../../pages/settings-section';
 import { useLibrary } from '../../hooks/useLibrary';
 import { IconButton } from '../browser/IconButton';
 import { hasPage, markTarget, readPage, savePage, targetAt, useBarDrop } from './bar-drop';
@@ -53,7 +54,10 @@ export function BookmarksBar() {
       }}
       aria-label="Thanh dấu trang" role="toolbar" className={`flex h-8 items-center px-2 pb-1 ${target ? 'bg-blue-600/10 dark:bg-blue-400/15' : ''}`}>
       {bar.children.length === 0 && (
-        <span className="px-2 text-xs text-slate-600 dark:text-slate-400">Kéo tab hoặc biểu tượng ổ khóa vào đây, hoặc bấm ngôi sao, để lưu trang.</span>
+        <span className="px-2 text-xs text-slate-600 dark:text-slate-400">
+          Kéo tab hoặc biểu tượng ổ khóa vào đây, hoặc bấm ngôi sao, để lưu trang.
+          <button type="button" className="no-drag ml-2 font-medium text-blue-700 hover:underline dark:text-blue-300" onClick={() => showSettingsSection('sync')}>Lấy dấu trang từ trình duyệt khác</button>
+        </span>
       )}
       <div ref={list} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
         {bar.children.map((node, i) =>

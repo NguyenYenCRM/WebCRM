@@ -3,13 +3,14 @@ import { HISTORY_RANGES } from '../../../shared/library';
 import { clearBrowsingData, clearSite, confirm } from '../library-actions';
 import { popupProfileMenu } from '../menu';
 import { webOrigin } from '../permission-manager';
+import type { SyncManager } from '../sync-manager';
 import type { Handle } from './library';
 import { asOneOf, asString, InvalidPayload } from './validate';
 
 const ID = 64;
 const NAME = 100;
 
-export function registerPrivacyIpc(handle: Handle): void {
+export function registerPrivacyIpc(handle: Handle, sync: SyncManager): void {
   handle(C.profilesList, (c) => c.profiles.list());
   handle(C.profilesOpen, (c, id) => c.openProfile(asString(id, ID)));
   handle(C.profilesCreate, (c, name, avatar) => {
@@ -27,7 +28,7 @@ export function registerPrivacyIpc(handle: Handle): void {
     await c.removeProfile(profile.id);
     return true;
   });
-  handle(C.profilesMenu, (c) => popupProfileMenu(c));
+  handle(C.profilesMenu, (c) => popupProfileMenu(c, sync.of(c.profile.id).state().email));
 
   handle(C.permissionAnswer, (c, id, answer) => {
     c.answerPermission(asString(id, ID), asOneOf(answer, ['allow', 'deny', 'dismiss'] as const));

@@ -10,6 +10,8 @@ import { MediaService } from './media/media-service';
 import { installApplicationMenu } from './menu';
 import { PermissionManager } from './permission-manager';
 import { PasswordManager } from './passwords/password-manager';
+import { autoFill, importForEmail } from './tools/import-browsers';
+import { offerBookmarks } from './library-actions';
 import { ProfileManager } from './profile-manager';
 import { SafetyGuard } from './safety/safety-guard';
 import { SecureDns } from './secure-dns';
@@ -129,6 +131,9 @@ async function start(): Promise<void> {
   const sync = new SyncManager((topic) => {
     windows.libraryChanged(topic);
     if (topic === 'bookmarks') icons.schedule();
+  }, {
+    fill: importForEmail,
+    ask: (id, email) => void offerBookmarks(windows.of(profiles.get(id)).at(-1), email)
   });
   const updater = new Updater({
     onChanged: () => windows.pushAll(),
@@ -154,7 +159,9 @@ async function start(): Promise<void> {
   // Đợi tiện ích nạp xong để chúng kịp chặn quảng cáo ở các tab được mở lại, nhưng không để một tiện ích lỗi giữ cửa sổ quá lâu.
   const first = profiles.last();
   await Promise.race([Promise.all([first.adblock.ready, first.extensions?.ready]), new Promise((done) => setTimeout(done, 4000))]);
+  const filledFrom = autoFill(first.store, profiles.list().length);
   windows.openProfile(first);
+  if (filledFrom.length) windows.of(first).at(-1)?.notify(`Đã tự lấy dấu trang từ ${filledFrom.join(', ')}.`);
   openExternal = (url) => windows.openExternal(url);
   if (waitingUrl) openExternal(waitingUrl);
   updater.start();

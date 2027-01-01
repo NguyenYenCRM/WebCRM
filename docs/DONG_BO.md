@@ -2,6 +2,15 @@
 
 Mỗi hồ sơ thuộc về một tài khoản email. Dấu trang và thư mục được gộp với tài khoản rồi hiện ngay trên thanh dấu trang. Dấu trang luôn nằm trên máy, nên không có mạng hay máy chủ tạm dừng thì vẫn dùng bình thường; thay đổi được giữ lại và gửi sau.
 
+## Dấu trang tự có, không phải nhập tay
+
+Google đóng Chrome Sync với trình duyệt khác từ 15/3/2021, và Microsoft không có API công khai cho mục ưa thích của Edge, nên WebCRM không lấy được dấu trang từ hai tài khoản đó qua mạng. Thay vào đó nó đọc file dấu trang của Edge, Chrome, Cốc Cốc, Brave ngay trên máy, đúng một lần cho mỗi hồ sơ:
+
+- Mở WebCRM lần đầu mà chưa có dấu trang nào: lấy từ trình duyệt đang dùng. Nếu các trình duyệt đăng nhập email khác nhau thì chỉ lấy theo email dùng gần nhất.
+- Đăng nhập vào tài khoản còn trống: lấy từ trình duyệt đang đăng nhập đúng email đó. Chỉ có trình duyệt của email khác thì hỏi trước.
+
+Không có bước tạo tài khoản: email chưa có tài khoản thì được tạo với mật khẩu vừa gõ.
+
 ## Nhiều người dùng chung một máy
 
 - Hồ sơ đã gắn với một tài khoản thì giữ nguyên cho tài khoản đó, kể cả sau khi đăng xuất. Người khác đăng nhập thì WebCRM mở hồ sơ riêng của họ (tạo mới nếu chưa có) trong một cửa sổ khác: dấu trang, lịch sử, cookie, tab, tiện ích đều tách hẳn.
