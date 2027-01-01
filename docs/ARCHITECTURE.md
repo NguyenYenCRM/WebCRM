@@ -81,3 +81,14 @@ Electron bỏ macOS 10.15 từ bản 33, macOS 11 từ bản 38 và macOS 12 t�
 File tải thẳng được thì Chromium tải, có cookie của người dùng. Phần do yt-dlp tải không nhận cookie, không giả vùng địa lý và không mở khóa bản quyền.
 
 Giấy phép: các công cụ không nằm trong bộ cài hay kho mã. yt-dlp bản đóng gói và ffmpeg là GPL-3.0, QuickJS-NG và Deno là MIT. Nếu sau này đưa chúng vào bộ cài thì phải kèm giấy phép và mã nguồn tương ứng theo GPL.
+
+## Trợ lý AI
+
+`electron/main/ai/`:
+
+- `providers.ts` gọi Gemini, OpenAI và Ollama theo cùng một kiểu yêu cầu, và gọi Claude bằng thư viện của Anthropic. Mọi yêu cầu đi qua session riêng trong bộ nhớ, không cookie, không theo chuyển hướng. Kho mã công khai nên không có khóa nào đi kèm: mỗi người nhập khóa của mình.
+- `keys.ts` giữ khóa theo từng hồ sơ, mã hóa bằng `safeStorage`. Khóa không bao giờ được gửi tới giao diện và không được đồng bộ. Máy không có chuỗi khóa thì khóa chỉ nằm trong bộ nhớ.
+- `page-text.ts` đọc chữ nhìn thấy được của trang, chỉ khi người dùng bấm Tóm tắt hoặc đánh dấu gửi kèm trang. Giới hạn 60.000 ký tự, 8.000 với Ollama vì nó mặc định chỉ đọc khoảng 4.000 token.
+- `assistant.ts` giữ cuộc trò chuyện của mỗi cửa sổ trong bộ nhớ. Đổi dịch vụ thì bắt đầu lại, để nội dung đã gửi cho dịch vụ này không tự sang dịch vụ khác.
+
+Nội dung trang là lời của người lạ và có thể gài yêu cầu cho AI. Vì vậy trợ lý không có công cụ nào để hành động, và câu trả lời chỉ được vẽ thành chữ: không nạp hình, không có liên kết bấm được.

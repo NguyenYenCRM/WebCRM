@@ -1,3 +1,4 @@
+import type { AiApi } from './ai';
 import type { BookmarkNode, LibraryApi } from './library';
 import type { MediaApi } from './media';
 import type { ExtensionsApi } from './extensions';
@@ -24,7 +25,7 @@ export type TabCommand = (typeof TAB_COMMANDS)[number];
 export type UiEvent =
   | 'focus-address' | 'reset-address' | 'edit-bookmark' | 'open-find' | 'find-next' | 'find-previous'
   | 'open-profiles' | 'open-clear-data' | 'open-sync' | 'open-extensions'
-  | 'panel-bookmarks' | 'panel-history' | 'panel-downloads'
+  | 'panel-bookmarks' | 'panel-history' | 'panel-downloads' | 'panel-ai' | 'show-ai'
   | `edit-node:${BookmarkNode['type']}:${number}`;
 
 export const CHANNELS = {
@@ -54,7 +55,7 @@ export interface EngineInput {
 }
 
 /** API duy nhất mà giao diện điều khiển nhìn thấy. Trang web KHÔNG có API này. */
-export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi, SyncApi, MediaApi, ExtensionsApi {
+export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi, SyncApi, MediaApi, ExtensionsApi, AiApi {
   platform: Platform;
   getState(): Promise<WindowState>;
   command(name: Command): Promise<void>;

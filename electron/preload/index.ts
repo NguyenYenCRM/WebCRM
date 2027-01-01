@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { CHANNELS, type UiEvent, type WebCrmApi } from '../../shared/ipc';
+import { AI_CHANNELS as AI, type AiChat } from '../../shared/ai';
 import { LIBRARY_CHANNELS as LIB, type LibraryTopic } from '../../shared/library';
 import { MEDIA_CHANNELS as MEDIA } from '../../shared/media';
 import { EXTENSION_CHANNELS as EXT } from '../../shared/extensions';
@@ -134,6 +135,20 @@ const api: WebCrmApi = {
     activate: (id, anchor) => ipcRenderer.invoke(EXT.activate, id, anchor),
     showMenu: (id, anchor) => ipcRenderer.invoke(EXT.menu, id, anchor)
   },
+  ai: {
+    settings: () => ipcRenderer.invoke(AI.settings),
+    setProvider: (provider) => ipcRenderer.invoke(AI.setProvider, provider),
+    setModel: (model) => ipcRenderer.invoke(AI.setModel, model),
+    saveKey: (key) => ipcRenderer.invoke(AI.saveKey, key),
+    removeKey: () => ipcRenderer.invoke(AI.removeKey),
+    models: () => ipcRenderer.invoke(AI.models),
+    chat: () => ipcRenderer.invoke(AI.chat),
+    ask: (question, withPage) => ipcRenderer.invoke(AI.ask, question, withPage),
+    stop: () => ipcRenderer.invoke(AI.stop),
+    clear: () => ipcRenderer.invoke(AI.clear),
+    dropQuote: () => ipcRenderer.invoke(AI.dropQuote)
+  },
+  onAiChat: (listener) => subscribe<AiChat>(AI.changed, listener),
   onLibraryChanged: (listener) => subscribe<LibraryTopic>(LIB.changed, listener),
   onState: (listener) => subscribe<WindowState>(CHANNELS.stateChanged, listener),
   onUiEvent: (listener) => subscribe<UiEvent>(CHANNELS.uiEvent, listener)

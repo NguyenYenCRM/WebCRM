@@ -23,6 +23,8 @@ export function connectPanelStore(): () => void {
     if (event === 'panel-bookmarks') togglePanel('bookmarks');
     else if (event === 'panel-history') togglePanel('history');
     else if (event === 'panel-downloads') togglePanel('downloads');
+    else if (event === 'panel-ai') togglePanel('ai');
+    else if (event === 'show-ai') showPanel('ai');
     else if (event.startsWith('edit-node:')) {
       const [, type, id] = event.split(':');
       editNode({ type: type as NodeRef['type'], id: Number(id) });
