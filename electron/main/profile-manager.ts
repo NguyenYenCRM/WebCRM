@@ -165,7 +165,7 @@ export class ProfileManager {
   private applyTo({ partition, prefs, isPrivate, adblock }: ProfileContext): void {
     const session = this.sessions.getProfileSession(partition);
     this.sessions.applyPreferences(session, prefs.all());
-    if (isPrivate) this.sessions.sendDoNotTrack(session, prefs.get('privacy.doNotTrack'));
+    if (isPrivate) this.sessions.setPrivateHeaders(session, prefs.get('privacy.doNotTrack'));
     void adblock.apply(prefs.all());
   }
 
