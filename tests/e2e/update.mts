@@ -172,7 +172,8 @@ await test('Ubuntu: hỏi mật khẩu, bấm Hủy thì giữ nguyên, nhập �
     process.env['PATH'] = `${path}:${process.env['PATH']}`;
     Object.defineProperty(app, 'isPackaged', { value: true });
     app.relaunch = () => void ((globalThis as never as { relaunched: boolean }).relaunched = true);
-    app.quit = () => undefined;
+    const quit = app.quit.bind(app);
+    app.quit = () => void (app.quit = quit);
   }, bin);
   await button('Tải bản mới').click();
   await ui.getByText(/Ubuntu sẽ hỏi mật khẩu của máy/).waitFor();

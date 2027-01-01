@@ -1,5 +1,6 @@
 **Có gì mới**
 
+- WebCRM tự cập nhật: tự tải bản mới trong lúc bạn dùng và tự cài khi bạn đóng ứng dụng, các tab và dữ liệu vẫn còn. Ubuntu hỏi mật khẩu của máy; Android hỏi cho phép một lần; iPhone, iPad chỉ báo có bản mới. Lần lên bản này bạn còn phải tự cài.
 - Android, iPhone, iPad có thêm: đăng nhập và đồng bộ dấu trang, trợ lý AI, lưu mật khẩu và tự điền, chặn quảng cáo, DNS bảo mật, dịch trang.
 - Sao lưu, khôi phục dữ liệu và xuất lịch sử trong Cài đặt, trên máy tính.
 - Đăng nhập bằng Google, trên máy tính. Nút hiện ra khi máy chủ WebCRM đã bật chức năng này.
