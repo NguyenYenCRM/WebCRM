@@ -3,7 +3,7 @@ import { declaredLanguage, detectLanguage } from '../../electron/main/translate/
 import { knownLabel, polish } from '../../electron/main/translate/polish';
 import { parseRegistry } from '../../electron/main/translate/registry';
 import { parsePreference } from '../../shared/settings';
-import { pairsFor } from '../../shared/translate';
+import { isSignInPage, pairsFor } from '../../shared/translate';
 
 const hash = 'a'.repeat(64);
 const build = (status: string | null, name: string, extra = {}) => ({
@@ -69,4 +69,10 @@ it('cài đặt chỉ nhận mã ngôn ngữ có thật', () => {
   expect(parsePreference('translate.always', 'en,xx,fr,en')).toBe('en,fr');
   expect(parsePreference('translate.always', 5)).toBeUndefined();
   expect(parsePreference('translate.target', 'xx')).toBeUndefined();
+});
+
+it('nhận ra trang đăng nhập theo đúng tên miền', () => {
+  expect(isSignInPage('https://accounts.google.com/v3/signin/rejected?continue=x')).toBe(true);
+  expect(isSignInPage('https://accounts.google.com')).toBe(true);
+  for (const url of ['https://www.google.com/', 'https://accounts.google.com.la.vn/', 'https://la.vn/accounts.google.com', '']) expect(isSignInPage(url)).toBe(false);
 });

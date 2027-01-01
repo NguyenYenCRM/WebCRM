@@ -84,7 +84,7 @@ const state = () => ui.evaluate(() => window.webcrm.getState());
 const translation = async () => (await state()).translation;
 const status = (wanted: string) => until(`trạng thái ${wanted}`, async () => { const t = await translation(); return t.status === wanted ? t : null; });
 async function start(): Promise<void> {
-  app = await _electron.launch({ args: ['.', `--user-data-dir=${userData}`, `--host-resolver-rules=MAP *.vn:80 127.0.0.1:${port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, '--no-proxy-server'], env, colorScheme: null });
+  app = await _electron.launch({ args: ['.', `--user-data-dir=${userData}`, `--host-resolver-rules=MAP *.vn:80 127.0.0.1:${port}, MAP login.live.com:80 127.0.0.1:${port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, '--no-proxy-server'], env, colorScheme: null });
   // Bộ ngôn ngữ thật, nhưng lấy từ máy chủ của bài thử thay cho Internet.
   await app.evaluate(({ session }, { port, home }) => {
     const web = session.fromPartition('webcrm-translate');
@@ -105,8 +105,8 @@ const shot = async (name: string): Promise<void> => {
   await new Promise((r) => setTimeout(r, 400));
   if (process.platform === 'linux') execFileSync('import', ['-window', 'root', join(SHOTS, `${name}.png`)]);
 };
-async function go(path: string): Promise<Page> {
-  const url = `http://thu-vien.vn${path}`;
+async function go(path: string, host = 'thu-vien.vn'): Promise<Page> {
+  const url = `http://${host}${path}`;
   await ui.evaluate((u) => window.webcrm.navigate(u), url);
   return until(`trang ${url}`, async () => { const s = await state(); const t = s.tabs.find((x) => x.id === s.activeTabId)!; return t.url === url && !t.loading ? app.windows().find((w) => w.url() === url) : null; });
 }
@@ -238,6 +238,15 @@ await test('Luôn dịch tiếng Anh: lần sau tự dịch, kể cả sau khi m
   await start();
   page = await go('/anh');
   await translated(page, '#cau');
+});
+await test('trang đăng nhập: không tự dịch dù đã chọn Luôn dịch, nhưng bấm nút thì vẫn dịch', async () => {
+  page = await go('/tiep', 'login.live.com');
+  await status('offer');
+  assert.equal(await bar().count(), 0);
+  assert.match(await text(page, 'p'), /^The library is open/);
+  await ui.getByRole('button', { name: 'Dịch trang này' }).click();
+  await bar().getByRole('button', { name: 'Dịch sang tiếng Việt' }).click();
+  await translated(page, 'p');
 });
 await test('trang xin đừng tự dịch: không hỏi, không tự dịch, nhưng bấm nút thì vẫn dịch', async () => {
   page = await go('/xin-dung');

@@ -4,7 +4,7 @@ import { sha256 } from '@noble/hashes/sha256';
 import { detectLanguage } from '../../../electron/main/translate/detect';
 import { knownLabel, polish } from '../../../electron/main/translate/polish';
 import { MODELS_HOME, parseRegistry, REGISTRY_URL, type Registry } from '../../../electron/main/translate/registry';
-import { NO_TRANSLATION, pairsFor, type Source, type Target, type TranslationState } from '../../../shared/translate';
+import { isSignInPage, NO_TRANSLATION, pairsFor, type Source, type Target, type TranslationState } from '../../../shared/translate';
 import { nativeFetch } from './http';
 import { native, onReceived } from './native';
 import type { AgentCalls } from './page-messages';
@@ -229,7 +229,7 @@ export class PageTranslation {
     if (!found) return false;
     const { source, refuses } = found;
     if (source === target) return true;
-    const skip = never.includes(source) || refuses;
+    const skip = never.includes(source) || refuses || isSignInPage(origin);
     this.set({ ...NO_TRANSLATION, status: 'offer', source, target, bar: mode !== 'off' && !skip });
     const sticky = this.sticky?.source === source && this.sticky.origin === origin;
     if (sticky || (!skip && (mode === 'auto' || (mode === 'ask' && always.includes(source))))) void this.start(source, false);

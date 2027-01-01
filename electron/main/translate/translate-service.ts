@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron';
-import { NO_TRANSLATION, pairsFor, parseLanguages, type Source, type Target, type TranslationState } from '../../../shared/translate';
+import { isSignInPage, NO_TRANSLATION, pairsFor, parseLanguages, type Source, type Target, type TranslationState } from '../../../shared/translate';
 import type { ModelFiles } from '../../translate/engine';
 import type { Preferences } from '../../../shared/settings';
 import { isWebUrl } from '../navigation-manager';
@@ -187,7 +187,8 @@ export class TranslateService {
     const found = await this.detect(contents).catch(() => null);
     if (contents.isDestroyed() || contents.getURL() !== url || page.state.status !== 'none') return true;
     if (!found) return false;
-    const { source, refuses } = found;
+    const { source } = found;
+    const refuses = found.refuses || isSignInPage(url);
     const prefs = page.prefs();
     const target = prefs['translate.target'];
     if (source === target) return true;
