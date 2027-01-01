@@ -1,11 +1,9 @@
 **Có gì mới**
 
-- Cảnh báo và chặn trang lừa đảo, trang chứa mã độc.
-- Chặn trang khiêu dâm và cờ bạc. Bật sẵn, chỉnh trong Cài đặt, Chặn trang xấu.
-- Danh sách chặn tự cập nhật.
-- Dán địa chỉ bằng chuột phải.
-- Biểu tượng của các trang hiện đủ hơn trên thanh dấu trang.
-- Mỗi tài khoản có hồ sơ riêng, dấu trang của hai người không lẫn vào nhau.
+- Tải video và âm thanh: danh sách chất lượng hiện ngay khi mở bảng, chia phần Video và Âm thanh, có ảnh xem trước. Bộ tải tự cài ở lần đầu.
+- Trang khiêu dâm và cờ bạc bị chặn thẳng, không còn nút "Chặn nhầm?".
+- Ô mật khẩu đăng nhập đồng bộ có con mắt để xem mật khẩu.
+- Biểu tượng ứng dụng vẽ lại theo đúng logo gốc trên mọi thiết bị.
 
 **Chọn đúng file cho máy của bạn**
 

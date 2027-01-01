@@ -18,11 +18,15 @@ export interface MediaItem {
   title: string;
   /** Độ dài tính bằng giây, null khi chưa biết. */
   seconds: number | null;
+  /** Ảnh xem trước dạng data:, hoặc null. */
+  image: string | null;
   options: MediaOption[];
 }
 
 export interface MediaList {
   items: MediaItem[];
+  /** Danh sách đã đầy đủ, không cần hỏi thêm bộ công cụ. */
+  complete: boolean;
   /** Câu giải thích khi không tải được, hoặc null. */
   problem: string | null;
 }
@@ -59,7 +63,7 @@ export interface MediaApi {
     /** Hỏi bộ công cụ để biết mọi độ phân giải; có thể mất vài giây. */
     analyze(): Promise<MediaList>;
     install(): Promise<void>;
-    /** `optionId` lấy từ danh sách gần nhất của trang đang mở. */
+    /** `optionId` lấy từ danh sách gần nhất của trang đang mở. Bộ công cụ chưa cài xong thì chờ rồi mới tải. */
     download(optionId: string): Promise<void>;
   };
 }

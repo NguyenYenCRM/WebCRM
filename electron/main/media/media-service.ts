@@ -9,6 +9,7 @@ import { isWebUrl } from '../navigation-manager';
 import { MEDIA_EXTENSION } from './classify';
 import { isPlainFile, MediaDetector, type PageFindings } from './detector';
 import { allProtected, explain, isLive, MP3_RATES, planOptions, safeFileName, toItem, type Recipe, type ToolInfo } from './formats';
+import { previewYouTube } from './youtube';
 import { decodeRequest, MediaDownload, workFolder, type MediaRequest } from './media-download';
 import { MediaTools, stopProcess } from './tools';
 
@@ -22,6 +23,9 @@ const ASK_TIMEOUT_MS = 5000;
 const PROTECTED = 'Video này có khóa bản quyền nên không tải được.';
 const AUDIO = /\.(mp3|m4a|aac|ogg|oga|opus|flac|wav)$/i;
 const MAX_JSON = 60_000_000;
+/** Ảnh xem trước lớn hơn mức này thì bỏ. */
+const MAX_IMAGE = 500_000;
+const KEEP_MS = 10 * 60 * 1000;
 const STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Điều sẽ làm khi người dùng chọn một dòng. */
@@ -32,6 +36,8 @@ type Plan =
 interface Page {
   url: string;
   plans: Map<string, Plan>;
+  /** Danh sách đầy đủ gần nhất, để mở lại bảng là thấy ngay. */
+  full: { list: MediaList; at: number } | null;
 }
 
 interface Context {
@@ -60,10 +66,15 @@ export class MediaService {
 
   /** Những gì tải thẳng được, có ngay không cần chờ. */
   async list({ contents, profile }: Context): Promise<MediaList> {
+    const kept = this.pages.get(contents);
+    if (kept?.full && kept.url === contents.getURL() && Date.now() - kept.full.at < KEEP_MS) return kept.full.list;
     const page = this.reset(contents);
+    const web = sessions.fromPartition(profile.partition);
+    const preview = await previewYouTube(contents, page.url);
+    if (preview) return { items: await this.fromTool(page, page.url, '', contents.getTitle(), preview, web), complete: false, problem: null };
     const findings = await this.detector.probe(contents);
-    const items = await this.direct(contents, page, findings, sessions.fromPartition(profile.partition));
-    return { items, problem: items.length === 0 && findings.media.some((m) => m.isProtected) ? PROTECTED : null };
+    const items = await this.direct(contents, page, findings, web);
+    return { items, complete: false, problem: items.length === 0 && findings.media.some((m) => m.isProtected) ? PROTECTED : null };
   }
 
   /** Hỏi yt-dlp về trang, và về các danh sách phát mà trang đã nạp. */
@@ -71,7 +82,9 @@ export class MediaService {
     const { contents, profile } = context;
     if (!this.tools.ready) return this.list(context);
     await this.tools.refresh();
-    const page = this.reset(contents);
+    const current = this.pages.get(contents);
+    // Giữ các lựa chọn đang hiện: người dùng có thể bấm trong lúc chờ.
+    const page = current?.url === contents.getURL() ? current : this.reset(contents);
     const web = sessions.fromPartition(profile.partition);
     const title = contents.getTitle();
     const findings = await this.detector.probe(contents);
@@ -80,24 +93,27 @@ export class MediaService {
       isWebUrl(page.url) ? this.inspect(page.url, '', web) : { info: null, error: 'Unsupported URL' },
       ...manifests.map((m) => this.inspect(m.url, m.referrer || page.url, web))
     ]);
-    const fromPage = (): MediaItem[] => (main.info ? this.fromTool(page, page.url, '', title, main.info) : []);
+    const fromPage = async (): Promise<MediaItem[]> => (main.info ? this.fromTool(page, page.url, '', title, main.info, web) : []);
     // yt-dlp biết riêng trang này thì danh sách của nó là đầy đủ nhất.
-    let items = main.info && !/^(Generic|HTML5MediaEmbed)$/.test(main.info.extractor_key ?? '') ? fromPage() : [];
-    if (items.length === 0) {
-      items = await this.direct(contents, page, findings, web);
-      streams.forEach(({ info }, i) => {
-        const { url, referrer } = manifests[i]!;
-        if (info) items.push(...this.fromTool(page, url, referrer || page.url, title, info, true));
-      });
+    let items = main.info && !/^(Generic|HTML5MediaEmbed)$/.test(main.info.extractor_key ?? '') ? await fromPage() : [];
+    if (items.length > 0) {
+      const list: MediaList = { items, complete: true, problem: null };
+      page.full = { list, at: Date.now() };
+      return list;
     }
-    if (items.length === 0) items = fromPage();
-    if (items.length > 0) return { items, problem: null };
+    items = await this.direct(contents, page, findings, web);
+    for (const [i, { info }] of streams.entries()) {
+      const { url, referrer } = manifests[i]!;
+      if (info) items.push(...await this.fromTool(page, url, referrer || page.url, title, { ...info, thumbnail: info.thumbnail || findings.image }, web, true));
+    }
+    if (items.length === 0) items = await fromPage();
+    if (items.length > 0) return { items, complete: true, problem: null };
 
     const infos = [main, ...streams].flatMap((r) => (r.info ? entriesOf(r.info) : []));
     const problem = findings.media.some((m) => m.isProtected) || infos.some(allProtected) ? PROTECTED
       : infos.some(isLive) ? 'Video đang phát trực tiếp. Hãy tải sau khi buổi phát kết thúc.'
         : explain(main.error || 'no formats');
-    return { items, problem };
+    return { items, complete: true, problem };
   }
 
   async download({ contents, profile, window }: Context, optionId: string): Promise<void> {
@@ -106,8 +122,11 @@ export class MediaService {
     if (plan.kind === 'direct') {
       // Chromium luôn bỏ Referer khi tải file, nên máy chủ đòi đúng nơi nhúng phải tải bằng yt-dlp.
       if (await ask(sessions.fromPartition(profile.partition), plan.url, '')) return profile.downloads.downloadAs(plan.url, plan.fileName);
-      if (!this.tools.ready) throw new Error('Trang này chỉ cho tải bằng bộ tải video. Hãy cài bộ này ở phía trên rồi thử lại.');
       plan = { kind: 'tool', fileName: plan.fileName, request: { url: plan.url, format: 'b', mp3: null, entry: 1, referrer: plan.referrer, bytes: 0 } };
+    }
+    if (!this.tools.ready) {
+      await this.tools.install();
+      if (!this.tools.ready) throw new Error(this.tools.state.error ?? 'Chưa cài được bộ tải video. Hãy thử lại.');
     }
     let path = profile.downloads.destination(plan.fileName);
     if (profile.store.settings.get('downloads.askBeforeSave')) {
@@ -157,7 +176,7 @@ export class MediaService {
   }
 
   private reset(contents: WebContents): Page {
-    const page: Page = { url: contents.getURL(), plans: new Map() };
+    const page: Page = { url: contents.getURL(), plans: new Map(), full: null };
     this.pages.set(contents, page);
     return page;
   }
@@ -169,7 +188,7 @@ export class MediaService {
   }
 
   /** Mỗi thẻ video một mục; file trang đã nạp mà không thuộc thẻ nào thì thành mục riêng. */
-  private async direct(contents: WebContents, page: Page, { media, files }: PageFindings, web: Session): Promise<MediaItem[]> {
+  private async direct(contents: WebContents, page: Page, { media, files, image }: PageFindings, web: Session): Promise<MediaItem[]> {
     const loaded = new Set(files.map((f) => f.url));
     const used = new Set<string>();
     const claim = (url: string): boolean => !used.has(url) && Boolean(used.add(url));
@@ -181,6 +200,8 @@ export class MediaService {
     }
     const title = contents.isDestroyed() ? '' : contents.getTitle();
     const facts = new Map(await Promise.all(groups.slice(0, MAX_DIRECT).flatMap((g) => g.sources.map(async (s) => [s.url, await ask(web, s.url, g.referrer)] as const))));
+    // Một ảnh của trang không nói được gì khi trang có nhiều video.
+    const picture = groups.length === 1 ? await pictureOf(web, image) : null;
     return groups.slice(0, MAX_DIRECT).flatMap((g): MediaItem[] => {
       const sources = g.sources.flatMap((s) => { const fact = facts.get(s.url); return fact ? [{ ...s, ...fact, ext: extensionOf(s.url, fact.type, g.isAudio) }] : []; });
       const first = sources[0];
@@ -201,19 +222,19 @@ export class MediaService {
           }, { kind: 'audio', label: `MP3 ${rate} kbps`, detail: 'MP3', bytes: Math.round((rate * 1000 * g.seconds) / 8), approximate: true }));
         }
       }
-      return [{ id: randomUUID(), title: name, seconds: g.seconds ? Math.round(g.seconds) : null, options }];
+      return [{ id: randomUUID(), title: name, seconds: g.seconds ? Math.round(g.seconds) : null, image: picture, options }];
     });
   }
 
-  private fromTool(page: Page, url: string, referrer: string, title: string, info: ToolInfo, isStream = false): MediaItem[] {
-    return (info.entries ?? [info]).flatMap((entry, index) => {
+  private async fromTool(page: Page, url: string, referrer: string, title: string, info: ToolInfo, web: Session, isStream = false): Promise<MediaItem[]> {
+    return (await Promise.all((info.entries ?? [info]).map(async (entry, index): Promise<MediaItem[]> => {
       if (!entry || isLive(entry)) return [];
       // Tên của một luồng chỉ là tên file kiểu "master"; tên trang có ích hơn.
       const named = isStream ? { ...entry, title } : entry;
       const name = named.title || title;
       const options = planOptions(entry).map(({ option, recipe }) => this.option(page, this.plan(url, referrer, index + 1, name, option.label, recipe), option));
-      return options.length ? [toItem(randomUUID(), title, named, options)] : [];
-    });
+      return options.length ? [toItem(randomUUID(), title, named, await pictureOf(web, entry.thumbnail ?? ''), options)] : [];
+    }))).flat();
   }
 
   private plan(url: string, referrer: string, entry: number, title: string, label: string, recipe: Recipe): Plan {
@@ -286,6 +307,28 @@ async function ask(web: Session, url: string, referrer: string): Promise<{ bytes
     return null;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** Ảnh xem trước nhỏ, nhúng thẳng vào danh sách vì giao diện không được tải gì từ mạng. */
+async function pictureOf(web: Session, url: string): Promise<string | null> {
+  if (!isWebUrl(url)) return null;
+  try {
+    const response = await web.fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(ASK_TIMEOUT_MS) });
+    const type = response.headers.get('content-type')?.split(';')[0]!.trim().toLowerCase() ?? '';
+    if (!response.ok || !response.body || !/^image\/(jpeg|png|webp)$/.test(type)) return null;
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if ((size += value.byteLength) > MAX_IMAGE) return void reader.cancel().catch(() => undefined), null;
+      chunks.push(value);
+    }
+    return `data:${type};base64,${Buffer.concat(chunks).toString('base64')}`;
+  } catch {
+    return null;
   }
 }
 

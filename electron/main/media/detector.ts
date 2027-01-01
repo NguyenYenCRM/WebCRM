@@ -22,6 +22,8 @@ export interface PageFindings {
   media: PageMedia[];
   files: FoundFile[];
   manifests: FoundFile[];
+  /** Ảnh đại diện của video hoặc của trang; rỗng khi không có. */
+  image: string;
 }
 
 interface Watched {
@@ -36,6 +38,8 @@ const MIN_SECONDS = 3;
 const PROBE_TIMEOUT_MS = 1500;
 
 const PROBE = `(() => ({
+  image: (() => { const v = document.querySelector('video[poster]'); const m = document.querySelector('meta[property="og:image"]');
+    try { return v && v.poster || (m && m.content ? new URL(m.content, document.baseURI).href : ''); } catch { return ''; } })(),
   media: Array.from(document.querySelectorAll('video,audio')).slice(0, 20).map((m) => ({
     sources: [{ url: m.currentSrc || m.src || '', label: '' }].concat(Array.from(m.querySelectorAll('source')).slice(0, 12).map((s) => ({
       url: s.src, label: s.getAttribute('size') || s.getAttribute('res') || s.getAttribute('label') || '' }))),
@@ -101,7 +105,8 @@ export class MediaDetector {
     return {
       media: answers.flatMap((a) => a.media),
       files: unique(answers.flatMap((a) => a.files)),
-      manifests: unique(answers.flatMap((a) => a.manifests))
+      manifests: unique(answers.flatMap((a) => a.manifests)),
+      image: answers.find((a) => a.image)?.image ?? ''
     };
   }
 }
@@ -117,7 +122,9 @@ async function probeFrame(frame: WebFrameMain): Promise<PageFindings> {
   const timeout = new Promise<null>((done) => setTimeout(done, PROBE_TIMEOUT_MS, null));
   const raw: unknown = await Promise.race([frame.executeJavaScript(PROBE).catch(() => null), timeout]);
   const answer = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
-  const result: PageFindings = { media: [], files: [], manifests: [] };
+  const result: PageFindings = { media: [], files: [], manifests: [], image: '' };
+  const image = asText(answer['image'], 20_000);
+  if (isWeb(image)) result.image = image;
   for (const m of asList(answer['media'], 20)) {
     const sources = asList(m['sources'], 13).map((s) => ({ url: asText(s['url'], 20_000), label: asText(s['label'], 30) })).filter((s) => isWeb(s.url));
     const seconds = typeof m['seconds'] === 'number' && m['seconds'] > 0 && m['seconds'] < 1e7 ? m['seconds'] : 0;

@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import type { SyncState } from '../../../shared/sync/api';
 import { useLibrary } from '../../hooks/useLibrary';
@@ -6,7 +7,7 @@ import { errorText } from '../../utils/errors';
 import { BUTTON, Card, Row } from './Controls';
 
 const PRIMARY = 'shrink-0 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60';
-const FIELD = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900';
+const FIELD = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900';
 const NOTE = 'text-sm text-slate-600 dark:text-slate-300';
 const load = (): Promise<SyncState> => window.webcrm.sync.state();
 
@@ -128,12 +129,23 @@ function Server({ url }: { url: string | null }) {
   );
 }
 
-function Field({ label, note, ...input }: { label: string; note?: string; name: string; type: string; autoComplete?: string; placeholder?: string; minLength?: number; maxLength: number }) {
+function Field({ label, note, type, ...input }: { label: string; note?: string; name: string; type: string; autoComplete?: string; placeholder?: string; minLength?: number; maxLength: number }) {
   const id = useId();
+  const [visible, setVisible] = useState(false);
+  const secret = type === 'password';
+  const Icon = visible ? EyeOff : Eye;
   return (
     <div>
       <label htmlFor={id} className="text-sm">{label}</label>
-      <input id={id} required spellCheck={false} className={FIELD} {...input} />
+      <div className="relative mt-1">
+        <input id={id} required spellCheck={false} type={secret && visible ? 'text' : type} className={`${FIELD} ${secret ? 'pr-11' : ''}`} {...input} />
+        {secret && (
+          <button type="button" aria-label="Hiện mật khẩu" title={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={visible} onClick={() => setVisible(!visible)}
+            className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-r-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100">
+            <Icon className="size-4.5" aria-hidden />
+          </button>
+        )}
+      </div>
       {note && <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{note}</p>}
     </div>
   );

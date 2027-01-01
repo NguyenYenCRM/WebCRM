@@ -1,13 +1,11 @@
 import { ArrowLeft, Ban, ShieldAlert } from 'lucide-react';
 import { BLOCK_TEXT, siteOf, type SafetyCategory } from '../../../shared/safety';
-import { showSettingsSection } from '../../pages/settings-section';
 
 /** Trang cảnh báo thay cho website bị chặn. Website chưa hề được tải. */
 export function BlockedPanel({ url, category }: { url: string; category: SafetyCategory }) {
   const danger = category === 'danger';
   const Icon = danger ? ShieldAlert : Ban;
   const { title, text } = BLOCK_TEXT[category];
-  const quiet = danger ? 'text-red-50 hover:bg-white/10' : 'text-slate-600 hover:bg-slate-500/10 dark:text-slate-300';
   return (
     <section role="alert" className={`grid h-full place-items-center overflow-y-auto p-8 ${danger ? 'bg-red-700 text-white' : 'bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100'}`}>
       <div className="max-w-lg select-text">
@@ -23,9 +21,7 @@ export function BlockedPanel({ url, category }: { url: string; category: SafetyC
           >
             <ArrowLeft className="size-4" aria-hidden /> Quay lại
           </button>
-          {danger
-            ? <button type="button" onClick={() => void window.webcrm.command('open-anyway')} className={`rounded-lg px-4 py-2 text-sm underline ${quiet}`}>Tôi hiểu rủi ro, vẫn mở</button>
-            : <button type="button" onClick={() => showSettingsSection('safety')} className={`rounded-lg px-4 py-2 text-sm ${quiet}`}>Chặn nhầm? Mở Cài đặt</button>}
+          {danger && <button type="button" onClick={() => void window.webcrm.command('open-anyway')} className="rounded-lg px-4 py-2 text-sm text-red-50 underline hover:bg-white/10">Tôi hiểu rủi ro, vẫn mở</button>}
         </div>
       </div>
     </section>
