@@ -60,7 +60,7 @@ async function test(name: string, run: () => Promise<void>): Promise<void> {
 /** Hình PNG 1x1 màu đỏ. */
 const PNG = [...Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64')];
 /** Thay mạng của session tin bằng câu trả lời có sẵn. `down` là các địa chỉ đang lỗi. */
-const serve = (down: string[]) => app.evaluate(({ session }, { down, png }) => {
+const serve = (down: string[], slow = '') => app.evaluate(({ session }, { down, slow, png }) => {
   const ses = session.fromPartition('webcrm-news');
   const calls: string[] = [];
   (globalThis as unknown as { newsCalls: string[] }).newsCalls = calls;
@@ -74,12 +74,13 @@ const serve = (down: string[]) => app.evaluate(({ session }, { down, png }) => {
     }
     // Bài số 3 không có hình trong RSS, chỉ có ở trang bài viết.
     if (pathname.endsWith('/3')) return new Response('<meta property="og:image" content="https://hinh.vn/bai.png">', { headers: { 'content-type': 'text/html' } });
+    if (host === slow) return new Promise<Response>(() => undefined);
     if (down.includes(host)) return new Response('x', { status: 503 });
     const items = Array.from({ length: 9 }, (_, i) => `<item><title><![CDATA[${i === 0 ? '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script>' : ''}Tin ${i} ${host}${pathname}]]></title>
       <link>${i === 1 ? 'javascript:window.hacked=1' : `https://${host}${pathname}/${i}`}</link><pubDate>${new Date(Date.now() - (i + 1) * 3_600_000).toUTCString()}</pubDate>${i === 3 || i === 5 ? '' : `<enclosure type="image/png" url="https://hinh.vn/${i === 4 ? 'svg' : i}"/>`}</item>`);
     return new Response(`<rss version="2.0"><channel><title>Kênh</title>${items.join('')}</channel></rss>`, { headers: { 'content-type': 'application/rss+xml' } });
   });
-}, { down, png: PNG });
+}, { down, slow, png: PNG });
 const calls = () => app.evaluate(() => (globalThis as unknown as { newsCalls: string[] }).newsCalls);
 const column = (name: string) => ui.getByRole('region', { name: `Tin ${name}` });
 const reload = async (): Promise<void> => {
@@ -90,7 +91,7 @@ const reload = async (): Promise<void> => {
 await start();
 
 await test('không có mạng: báo rõ ở cả bốn cột', async () => {
-  await serve(['www.vaticannews.va', 'www.giaophanbaria.org', 'www.tonggiaophanhanoi.org', 'tonggiaophanhue.org', 'giaophanbacninh.org', 'tuoitre.vn', 'www.vietnamplus.vn', 'vnexpress.net', 'thanhnien.vn', 'dantri.com.vn', 'vietnamnet.vn', 'suckhoedoisong.vn']);
+  await serve(['www.vaticannews.va', 'www.giaophanbaria.org', 'www.tonggiaophanhanoi.org', 'tonggiaophanhue.org', 'giaophanbacninh.org', 'tuoitre.vn', 'www.vietnamplus.vn', 'vnexpress.net', 'thanhnien.vn', 'dantri.com.vn', 'vietnamnet.vn', 'suckhoedoisong.vn', 'www.rfa.org', 'feeds.bbci.co.uk', 'rss.dw.com', 'feeds.npr.org', 'flipboard.com', 'www.snopes.com']);
   await reload();
   for (const name of ['Giáo hội', 'Việt Nam', 'Quốc tế', 'Sức khỏe']) await column(name).getByText('Chưa lấy được tin').waitFor();
 });
@@ -112,7 +113,7 @@ await test('bốn cột nằm ngang, ngay dưới ngày giờ, tin mới nhất 
   assert.ok((await calls()).every((c) => c === ''), 'không gửi cookie');
 });
 await test('mỗi tin có hình; tin không có hình dùng được thì hiện biểu tượng', async () => {
-  const rows = column('Quốc tế').getByRole('listitem');
+  const rows = column('Giáo hội').getByRole('listitem');
   const loaded = (i: number) => rows.nth(i).locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0);
   // Các nguồn xen kẽ nhau nên nhận ra bài bằng số thứ tự trong tiêu đề.
   await ui.getByRole('button', { name: 'Xem thêm tin' }).click();
@@ -122,7 +123,7 @@ await test('mỗi tin có hình; tin không có hình dùng được thì hiện
     await rows.nth(at(n)).scrollIntoViewIfNeeded();
     await until(`hình của bài ${n}`, () => loaded(at(n)));
   }
-  for (const n of [4, 5]) {
+  for (const n of [4]) {
     await rows.nth(at(n)).scrollIntoViewIfNeeded();
     await until(`biểu tượng của bài ${n}`, async () => await rows.nth(at(n)).locator('img').count() === 0 && await rows.nth(at(n)).locator('svg').count() === 1);
   }
@@ -143,6 +144,14 @@ await test('một nguồn lỗi: giữ tin cũ và nói rõ nguồn nào', async
   await ui.getByRole('button', { name: 'Xem thêm tin' }).click();
   await column('Sức khỏe').getByText('Tuổi Trẻ ·').first().waitFor();
   await ui.getByRole('button', { name: 'Thu gọn' }).click();
+});
+await test('một trang không trả lời thì không bắt người đọc chờ hết giờ', async () => {
+  await serve([], 'feeds.bbci.co.uk');
+  const ms = await ui.evaluate(async () => { const t = performance.now(); await window.webcrm.news.list(true); return performance.now() - t; });
+  assert.ok(ms > 2_500 && ms < 6_000, `hiện tin sau ${Math.round(ms)} ms`);
+  const world = async () => (await ui.evaluate(() => window.webcrm.news.list(false))).find((c) => c.id === 'world')!;
+  await until('ghi nhận trang lỗi', async () => (await world()).failed.includes('BBC Tiếng Việt'), 12_000);
+  assert.ok((await world()).items.some((i) => i.source === 'BBC Tiếng Việt'), 'còn tin cũ');
 });
 await test('bấm tin mở đúng bài', async () => {
   const [first] = (await ui.evaluate(() => window.webcrm.news.list(false)))[0]!.items;

@@ -1,4 +1,4 @@
-import { arrange, COLUMNS, newer } from '../../../electron/main/news-sources';
+import { arrange, COLUMNS, newer, retrySoon } from '../../../electron/main/news-sources';
 import { pageImage, parseRss, type FeedItem } from '../../../electron/main/news-parser';
 import type { NewsColumnId } from '../../../shared/news';
 import { native } from './native';
@@ -45,7 +45,7 @@ async function refresh(onPart: (columns: MobileColumn[]) => void): Promise<Mobil
     else if (first) onPart(build(failed));
   })));
   const columns = build(failed);
-  cache = { columns, until: Date.now() + (failed.size > 0 ? RETRY_MS : KEEP_MS) };
+  cache = { columns, until: Date.now() + (retrySoon(failed.size) ? RETRY_MS : KEEP_MS) };
   return columns;
 }
 

@@ -45,6 +45,10 @@ describe('đọc RSS', () => {
     expect(image('<content:encoded><![CDATA[<p><img src="https://s.w.org/images/core/emoji/15/svg/1f3e1.svg"><img class="x" src="http://d.vn/2.jpg"></p>]]></content:encoded>')).toBe('https://d.vn/2.jpg');
     expect(image('<enclosure url="https://a.vn/nhac.mp3" type="audio/mpeg"/>')).toBeNull();
   });
+  it('bỏ ảnh đếm lượt xem của NPR', () => {
+    const body = "<content:encoded><![CDATA[<img src='undefined'/><img src='https://media.npr.org/include/images/tracking/npr-rss-pixel.png?story=1'/>]]></content:encoded>";
+    expect(parseRss(`<item><title>a</title><link>https://a.vn/1</link><pubDate>${new Date(NOW).toUTCString()}</pubDate>${body}</item>`, 'NPR', NOW)[0]!.image).toBeNull();
+  });
   it('không nhận hình ở thiết bị trong mạng nhà hay giao thức lạ', () => {
     for (const bad of ['https://192.168.1.1/x.jpg', 'https://2130706433/x', 'https://[::1]/x', 'https://localhost/x', 'https://may-in.local/x', 'https://router/x', 'https://a.vn:8443/x', 'data:image/png;base64,AA', 'javascript:1', 'file:///x', '']) expect(imageLink(bad)).toBeNull();
   });
@@ -76,13 +80,17 @@ describe('xếp tin vào cột', () => {
     expect(urls(result).slice(0, 6)).toEqual(['a0', 'b0', 'c0', 'a1', 'b1', 'a2']);
     expect(result).toHaveLength(20);
   });
+  it('hãng tin quốc tế xen kẽ với báo trong nước', () => {
+    const world = [n('a', 1, 'A'), n('b', 2, 'B'), n('c', 3, 'C'), n('dw', 20, 'DW'), n('ap', 9, 'AP')];
+    expect(urls(arrange({ ...empty, world }, NOW).world)).toEqual(['a', 'ap', 'b', 'dw', 'c']);
+  });
   it('nguồn trả về bản cũ thì giữ tin đã có', () => {
     expect(urls(newer([n('moi', 1)], [n('cu', 900)]))).toEqual(['moi']);
     expect(urls(newer([n('moi', 2)], [n('moi hon', 1)]))).toEqual(['moi hon']);
     expect(urls(newer(undefined, [n('dau', 900)]))).toEqual(['dau']);
   });
   it('tin quá cũ không được chia chỗ lên trên', () => {
-    expect(urls(arrange({ ...empty, world: [n('cu', 30, 'B'), n('a0', 1), n('a1', 2)] }, NOW).world)).toEqual(['a0', 'a1', 'cu']);
+    expect(urls(arrange({ ...empty, world: [n('cu', 50, 'B'), n('a0', 1), n('a1', 2)] }, NOW).world)).toEqual(['a0', 'a1', 'cu']);
   });
   it('bài đăng lại thì giữ nguồn đăng trước', () => {
     expect(urls(arrange({ ...empty, church: [n('lai', 1, 'B', 'Cùng tựa'), n('goc', 3, 'A', 'Cùng Tựa')] }, NOW).church)).toEqual(['goc']);

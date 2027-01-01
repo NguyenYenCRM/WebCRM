@@ -86,14 +86,14 @@ export function imageLink(raw: string): string | null {
   return url.href;
 }
 
-/** Mỗi nguồn ghi hình một kiểu: media:content (Vatican News), enclosure (Tuổi Trẻ, VnExpress), thẻ img trong mô tả (VietnamPlus) hay trong toàn văn (TGP Huế). Bỏ biểu tượng cảm xúc của WordPress. */
+/** Mỗi nguồn ghi hình một kiểu: media:content (Vatican News), enclosure (Tuổi Trẻ, VnExpress), thẻ img trong mô tả (VietnamPlus) hay trong toàn văn (TGP Huế). Bỏ biểu tượng cảm xúc của WordPress và ảnh đếm lượt xem của NPR. */
 function findImage(item: string): string | null {
   const html = (name: string): string => decode((element(item, name)?.body ?? '').slice(0, 5 * MAX_FIELD));
   const candidates = [
     ...tags(item, 'media:content').filter((t) => /image/i.test(attribute(t, 'medium') + attribute(t, 'type'))).map((t) => attribute(t, 'url')),
     ...tags(item, 'media:thumbnail').map((t) => attribute(t, 'url')),
     ...tags(item, 'enclosure').filter((t) => /^image\//i.test(attribute(t, 'type'))).map((t) => attribute(t, 'url')),
-    ...[html('description'), html('content:encoded')].flatMap((h) => tags(h, 'img')).map((t) => attribute(t, 'src')).filter((src) => !/\.svg(?:$|\?)|\/emoji\//i.test(src))
+    ...[html('description'), html('content:encoded')].flatMap((h) => tags(h, 'img')).map((t) => attribute(t, 'src')).filter((src) => !/\.svg(?:$|\?)|\/emoji\/|\/tracking\//i.test(src))
   ];
   for (const candidate of candidates) {
     const link = imageLink(candidate);

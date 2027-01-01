@@ -19,7 +19,9 @@ export const COLUMNS: readonly { id: NewsColumnId; title: string; sources: reado
     ['VnExpress', 'https://vnexpress.net/rss/thoi-su.rss'],
     ['Thanh Niên', 'https://thanhnien.vn/rss/thoi-su.rss'],
     ['Dân trí', 'https://dantri.com.vn/rss/home.rss'],
-    ['VietNamNet', 'https://vietnamnet.vn/rss/thoi-su.rss']
+    ['VietNamNet', 'https://vietnamnet.vn/rss/thoi-su.rss'],
+    // RSS này chỉ có mục Trong nước nên không đặt ở cột Quốc tế.
+    ['RFA Tiếng Việt', 'https://www.rfa.org/arc/outboundfeeds/vietnamese/rss/']
   ] },
   { id: 'world', title: 'Quốc tế', sources: [
     ['Tuổi Trẻ', 'https://tuoitre.vn/rss/the-gioi.rss'],
@@ -27,7 +29,13 @@ export const COLUMNS: readonly { id: NewsColumnId; title: string; sources: reado
     ['VnExpress', 'https://vnexpress.net/rss/the-gioi.rss'],
     ['Thanh Niên', 'https://thanhnien.vn/rss/the-gioi.rss'],
     ['Dân trí', 'https://dantri.com.vn/rss/the-gioi.rss'],
-    ['VietNamNet', 'https://vietnamnet.vn/rss/the-gioi.rss']
+    ['VietNamNet', 'https://vietnamnet.vn/rss/the-gioi.rss'],
+    ['BBC Tiếng Việt', 'https://feeds.bbci.co.uk/vietnamese/rss.xml'],
+    // Các nguồn dưới đây bằng tiếng Anh. AP không mở RSS trên trang của họ, nên lấy từ tài khoản chính thức của AP ở Flipboard; liên kết vẫn mở apnews.com.
+    ['DW', 'https://rss.dw.com/xml/rss-en-world'],
+    ['NPR', 'https://feeds.npr.org/1004/rss.xml'],
+    ['AP', 'https://flipboard.com/@AssociatedPress.rss'],
+    ['Snopes', 'https://www.snopes.com/feed/']
   ] },
   { id: 'health', title: 'Sức khỏe', sources: [
     ['Tuổi Trẻ', 'https://tuoitre.vn/rss/suc-khoe.rss'],
@@ -43,10 +51,21 @@ export const COLUMNS: readonly { id: NewsColumnId; title: string; sources: reado
 /** Tên các nguồn, mỗi tên một lần, để ghi trong Cài đặt. */
 export const SOURCE_NAMES = [...new Set(COLUMNS.flatMap(({ sources }) => sources.map(([name]) => name)))];
 
+/** Hãng tin quốc tế đăng thưa hơn báo trong nước, nên được xếp xen kẽ để luôn có mặt ở đầu cột. */
+const WORLD_PRESS = new Set(['BBC Tiếng Việt', 'DW', 'NPR', 'AP', 'Snopes']);
+
 const COLUMN_LIMIT = 20;
 const DAY = 24 * 3_600_000;
 /** Tin cũ hơn mức này không được chia chỗ, chỉ xếp sau cùng. Trang Giáo hội đăng thưa hơn báo nên được lâu hơn. */
-const SHARE_FOR: Record<NewsColumnId, number> = { church: 7 * DAY, vietnam: DAY, world: DAY, health: 3 * DAY };
+const SHARE_FOR: Record<NewsColumnId, number> = { church: 7 * DAY, vietnam: 2 * DAY, world: 2 * DAY, health: 3 * DAY };
+
+/** Xen kẽ báo trong nước với hãng tin quốc tế; cột chỉ có một loại thì giữ nguyên thứ tự. */
+function alternate(round: FeedItem[]): FeedItem[] {
+  const isPress = (i: FeedItem): boolean => WORLD_PRESS.has(i.source);
+  const lead = round.filter((i) => isPress(i) === isPress(round[0]!));
+  const other = round.filter((i) => isPress(i) !== isPress(round[0]!));
+  return Array.from({ length: Math.max(lead.length, other.length) }, (_, i) => [lead[i], other[i]]).flat().filter((i) => i !== undefined);
+}
 
 /** Chia thành từng lượt, mỗi lượt mỗi nguồn một tin và tin mới đứng trước, để nguồn đăng dày không chiếm hết cột. */
 function mix(newestFirst: FeedItem[], oldest: number): FeedItem[] {
@@ -62,8 +81,11 @@ function mix(newestFirst: FeedItem[], oldest: number): FeedItem[] {
     taken.set(item.source, round + 1);
     (rounds[round] ??= []).push(item);
   }
-  return [...rounds.flat(), ...late];
+  return [...rounds.flatMap(alternate), ...late];
 }
+
+/** Chỉ thử lại sớm khi hơn nửa số nguồn lỗi (mất mạng). Một trang bị nhà mạng chặn thì không bắt tải lại mọi nguồn mỗi phút. */
+export const retrySoon = (failed: number): boolean => failed * 2 > COLUMNS.reduce((sum, { sources }) => sum + sources.length, 0);
 
 /** VietNamNet thỉnh thoảng trả về bản cũ cả tháng; khi đó giữ tin đã có. Hai danh sách đều xếp mới nhất trước. */
 export const newer = (had: FeedItem[] | undefined, got: FeedItem[]): FeedItem[] => (had?.[0] && had[0].publishedAt > (got[0]?.publishedAt ?? 0) ? had : got);
