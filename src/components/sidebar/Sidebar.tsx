@@ -1,4 +1,4 @@
-import { Bookmark, Clock, Download, House, Settings, User, type LucideIcon } from 'lucide-react';
+import { Bookmark, Clock, Download, House, Settings, Sparkles, User, type LucideIcon } from 'lucide-react';
 import { useActiveTab } from '../../stores/browser-store';
 import { openDialog } from '../../stores/dialog-store';
 import { togglePanel, usePanelStore } from '../../stores/panel-store';
@@ -16,6 +16,7 @@ export function Sidebar() {
       <Item icon={Bookmark} label="Dấu trang" active={panel === 'bookmarks'} onClick={() => togglePanel('bookmarks')} />
       <Item icon={Clock} label="Lịch sử" active={panel === 'history'} onClick={() => togglePanel('history')} />
       <Item icon={Download} label="Tải xuống" active={panel === 'downloads'} onClick={() => togglePanel('downloads')} />
+      <Item icon={Sparkles} label="Trợ lý AI" active={panel === 'ai'} onClick={() => togglePanel('ai')} />
       <span className="flex-1" />
       <Item icon={User} label="Hồ sơ" onClick={() => openDialog('open-profiles')} />
       <Item icon={Settings} label="Cài đặt" active={page === 'settings'} onClick={() => void command('open-settings')} />

@@ -1,13 +1,13 @@
 import { Bookmark, Clock, Download, X } from 'lucide-react';
 import type { Panel } from '../../../shared/types';
+import { AiPanel } from '../ai/AiPanel';
 import { showPanel } from '../../stores/panel-store';
 import { BookmarksPanel } from '../bookmarks/BookmarksPanel';
+import { PANEL_CLASS, PANEL_REM } from './PanelParts';
 import { IconButton } from '../browser/IconButton';
 import { DownloadsPanel } from '../downloads/DownloadsPanel';
 import { HistoryPanel } from '../history/HistoryPanel';
 
-/** 340 px ở cỡ giao diện 100%. */
-export const PANEL_REM = 21.25;
 
 const PANELS = [
   { id: 'bookmarks', label: 'Dấu trang', icon: Bookmark, View: BookmarksPanel },
@@ -17,12 +17,16 @@ const PANELS = [
 
 /** Nằm cạnh trang web, không đè lên: trang tự thu hẹp theo. */
 export function SidePanel({ panel }: { panel: Panel }) {
+  return panel === 'ai' ? <AiPanel /> : <LibraryPanel panel={panel} />;
+}
+
+function LibraryPanel({ panel }: { panel: Exclude<Panel, 'ai'> }) {
   const { View } = PANELS.find((p) => p.id === panel)!;
   return (
     <aside
       aria-label="Bảng bên"
       style={{ width: `${PANEL_REM}rem` }}
-      className="flex h-full shrink-0 flex-col border-r border-slate-200 bg-slate-50 text-slate-800 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
+      className={PANEL_CLASS}
     >
       <div className="flex items-center gap-1 border-b border-slate-200 p-2 dark:border-white/10">
         <div role="tablist" aria-label="Chọn bảng" className="flex min-w-0 flex-1 gap-1">

@@ -41,7 +41,7 @@ export interface TabState {
   find: { matches: number; active: number } | null;
 }
 
-export type Panel = 'bookmarks' | 'history' | 'downloads';
+export type Panel = 'bookmarks' | 'history' | 'downloads' | 'ai';
 export type InternalPage = 'newtab' | 'settings';
 
 export interface Notice {

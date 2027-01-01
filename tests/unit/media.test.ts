@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { classify, videoPage } from '../../electron/main/media/classify';
 import { explain, planOptions, safeFileName } from '../../electron/main/media/formats';
 import { decodeRequest, encodeRequest, workFolder } from '../../electron/main/media/media-download';
+import { readYouTube, youTubeId } from '../../electron/main/media/youtube';
 import { checksumOf, toolFiles } from '../../electron/main/media/tool-list';
 
 const seen = (url: string, initiator: string, contentType = '') => classify({ url: `https://a.vn/${url}`, initiator, contentType });
@@ -38,11 +39,11 @@ const FORMATS = [
 describe('danh sách độ phân giải', () => {
   it('mỗi độ phân giải một dòng, ưu tiên H.264 và tiếng gốc', () => {
     const plan = planOptions({ duration: 80, formats: FORMATS });
-    expect(plan.map((p) => `${p.option.label} ${p.option.detail}`)).toEqual(['2160p WEBM', '1080p MP4', '720p MP4', 'MP3 192 kbps MP3', 'MP3 128 kbps MP3']);
+    expect(plan.map((p) => `${p.option.label} ${p.option.detail}`)).toEqual(['2160p WEBM', '1080p MP4', '720p MP4', 'Bản gốc M4A', 'MP3 192 kbps MP3', 'MP3 128 kbps MP3']);
     expect(plan[0]!.recipe.format).toMatch(/^313\+251\//);
     expect(plan[1]!.recipe.format).toMatch(/^137\+140\//);
     expect(plan[1]!.option).toMatchObject({ bytes: 4_001_000, approximate: false });
-    expect(plan[4]!.option.bytes).toBe(1_280_000);
+    expect(plan[5]!.option.bytes).toBe(1_280_000);
   });
   it('video dọc gọi theo cạnh ngắn; luồng HLS có sẵn tiếng', () => {
     const plan = planOptions({ duration: 10, formats: [{ format_id: 'hls-1', ext: 'mp4', protocol: 'm3u8_native', vcodec: 'avc1', acodec: 'mp4a', width: 1080, height: 1920, tbr: 800 }] });
@@ -60,6 +61,31 @@ describe('danh sách độ phân giải', () => {
   it('không đưa ra định dạng có khóa bản quyền, không hứa MP3 khi video không tiếng', () => {
     expect(planOptions({ formats: FORMATS.map((f) => ({ ...f, has_drm: true })) })).toEqual([]);
     expect(planOptions({ formats: [v('1', 480, 'avc1', 500)] }).map((p) => p.option.label)).toEqual(['480p']);
+  });
+});
+
+describe('danh sách có ngay từ trang YouTube', () => {
+  const f = (itag: number, mime: string, more = {}) => ({ itag, mime, width: 1280, height: 720, rate: 1_000_000, bytes: 5000, skip: false, ...more });
+  const page = (more = {}) => [{ id: 'abcdefghijk', title: 'Thánh ca', seconds: 60, live: false, formats: [
+    f(18, 'video/mp4; codecs="avc1.42001E, mp4a.40.2"', { width: 640, height: 360 }), f(136, 'video/mp4; codecs="avc1.4d401f"'), f(247, 'video/webm; codecs="vp9"'),
+    f(140, 'audio/mp4; codecs="mp4a.40.2"', { channels: 2 }), f(141, 'audio/mp4; codecs="mp4a.40.2"', { skip: true }), 'rác', f(1, 'text/html')], ...more }];
+  it('dùng chung cách gộp với yt-dlp', () => {
+    const info = readYouTube(page(), 'abcdefghijk')!;
+    expect(info).toMatchObject({ title: 'Thánh ca', duration: 60 });
+    expect(planOptions(info).map((p) => `${p.option.label} ${p.recipe.format}`)).toEqual([
+      '720p 136+140/bv*[height<=720]+ba/b[height<=720]', '360p 18/bv*[height<=360]+ba/b[height<=360]', 'Bản gốc 140/ba[ext=m4a]/ba', 'MP3 192 kbps 140/ba/b', 'MP3 128 kbps 140/ba/b'
+    ]);
+  });
+  it('bỏ qua video khác, buổi phát trực tiếp và câu trả lời hỏng', () => {
+    expect(readYouTube(page(), 'khac0000000')).toBeNull();
+    expect(readYouTube(page({ live: true }), 'abcdefghijk')).toBeNull();
+    for (const raw of [null, 'x', [null], [{ id: 'abcdefghijk' }], page({ formats: [] })]) expect(readYouTube(raw, 'abcdefghijk')).toBeNull();
+  });
+  it('lấy mã video từ địa chỉ', () => {
+    expect(youTubeId('https://www.youtube.com/watch?list=x&v=abcdefghijk&t=3')).toBe('abcdefghijk');
+    expect(youTubeId('https://m.youtube.com/shorts/abcdefghijk')).toBe('abcdefghijk');
+    expect(youTubeId('https://youtube.com.xau.vn/watch?v=abcdefghijk')).toBeNull();
+    expect(youTubeId('https://www.youtube.com/')).toBeNull();
   });
 });
 

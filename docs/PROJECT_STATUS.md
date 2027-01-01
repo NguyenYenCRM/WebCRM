@@ -66,7 +66,7 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Trang tab mới: bỏ ô tìm kiếm ở giữa, logo lên gần thanh dấu trang. Tìm bằng thanh địa chỉ, có gợi ý từ dấu trang, lịch sử và công cụ tìm kiếm.
 - Đọc PDF trong tab, mở file PDF trên máy (Ctrl/Cmd+O). Mã ở `electron/main/pdf-viewer.ts`.
 - Đăng nhập email và đồng bộ dấu trang qua Supabase: `shared/sync/`, `electron/main/sync-manager.ts`, `server/supabase.sql`, hướng dẫn ở `docs/DONG_BO.md`. Máy chủ và khóa công khai nằm ở `syncServer` trong `package.json`.
-- Tải video theo độ phân giải và MP3: `electron/main/media/`. yt-dlp và ffmpeg được tải và kiểm tra mã SHA-256 khi người dùng bấm cài, không nằm trong bộ cài. Video có khóa bản quyền thì không tải.
+- Tải video theo độ phân giải và MP3: `electron/main/media/`. yt-dlp và ffmpeg được tải và kiểm tra mã SHA-256 khi người dùng mở bảng tải video lần đầu, không nằm trong bộ cài. Video có khóa bản quyền thì không tải.
 - Tiện ích mở rộng kiểu Chrome: `electron/main/extensions/`, thư viện `electron-chrome-extensions` 4.10.0 (MIT) được sửa lúc build trong `electron.vite.config.mts`. Không gắn bộ nghe `session.webRequest` nào lên session của hồ sơ, vì nó làm tắt mọi tiện ích chặn quảng cáo.
 
 **Bản 0.10.0**
@@ -77,6 +77,11 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Chuột phải trong giao diện: thanh địa chỉ và mọi ô nhập có menu Cắt, Sao chép, Dán. "Dán và mở địa chỉ" có ở thanh địa chỉ, chỗ trống của trang tab mới và menu của trang web. Mã ở `popupUiMenu` trong `electron/main/menu.ts`.
 - Biểu tượng trên thanh dấu trang: biểu tượng lớn (trên 24 KB) trước đây bị bỏ, giờ được thu nhỏ (`electron/main/{site-icon,icon-parser}.ts`). Dấu trang chưa có biểu tượng thì WebCRM hỏi trang chủ của chính website đó, qua session riêng không cookie, tối đa 300 website mỗi lần mở, bỏ qua trang trong danh sách chặn (`electron/main/bookmark-icons.ts`).
 - Mỗi tài khoản đồng bộ có hồ sơ riêng trên máy, không gộp dấu trang của hai tài khoản: xem `docs/DONG_BO.md`.
+
+**Chưa phát hành: trợ lý AI** (máy tính; bản điện thoại chưa có)
+
+- Nút Trợ lý AI cạnh thanh địa chỉ, Ctrl/Cmd+Shift+A, hoặc menu: hỏi đáp, tóm tắt trang đang mở, hỏi về đoạn đã bôi đen (chuột phải). Chọn Gemini, ChatGPT, Claude hoặc Ollama và nhập khóa trong Cài đặt, Trợ lý AI. Cách làm ở `docs/ARCHITECTURE.md`; bài thử ở `tests/e2e/ai.mts`.
+- Mới thử với dịch vụ AI giả. Chưa có câu trả lời thật nào từ Gemini, OpenAI, Claude hay Ollama, vì môi trường thử không có khóa. Chưa đọc được file PDF và khung nhúng.
 
 ## Kết quả kiểm thử (Linux, Electron 45.8.3)
 

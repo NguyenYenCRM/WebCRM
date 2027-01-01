@@ -43,6 +43,7 @@ export function popupMainMenu(controller: BrowserWindowController): void {
     },
     { label: 'Lịch sử', ...hint(process.platform === 'darwin' ? 'Cmd+Y' : 'Ctrl+H'), click: () => controller.sendUiEvent('panel-history') },
     { label: 'Tải xuống', ...hint('CmdOrCtrl+J'), click: () => controller.sendUiEvent('panel-downloads') },
+    { label: 'Trợ lý AI', ...hint('CmdOrCtrl+Shift+A'), click: () => controller.sendUiEvent('panel-ai') },
     { label: 'Tiện ích mở rộng', click: () => controller.sendUiEvent('open-extensions') },
     SEPARATOR,
     {
@@ -186,7 +187,7 @@ export async function popupPageMenu(controller: BrowserWindowController, tab: Ta
         click: () => controller.openUrl(buildSearchUrl(engine.searchUrl, query), 'foreground', tab)
       });
     }
-    items.push(SEPARATOR);
+    items.push({ label: 'Hỏi AI về đoạn đã chọn', click: () => controller.askAiAbout(selectionText) }, SEPARATOR);
   }
   const extensionItems = controller.profile.extensions?.menuItems(tab.contents, params) ?? [];
   const { canGoBack, canGoForward } = tab.state();
@@ -319,6 +320,7 @@ export function installApplicationMenu(run: (action: ShortcutAction) => void): v
         submenu: [
           item('Tải lại', 'Cmd+R', 'reload'),
           item('Tìm trong trang…', 'Cmd+F', 'open-find'),
+          item('Trợ lý AI', 'Cmd+Shift+A', 'panel-ai'),
           item('Phóng to', 'Cmd+Plus', 'zoom-in'),
           item('Thu nhỏ', 'Cmd+-', 'zoom-out'),
           item('Về 100%', 'Cmd+0', 'zoom-reset'),

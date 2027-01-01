@@ -90,7 +90,8 @@ await test('gõ địa chỉ trang người lớn, cờ bạc: bị chặn, khô
     await blocked(category, site);
   }
   await ui.getByRole('heading', { name: 'Trang này đã bị chặn' }).waitFor();
-  assert.equal(await ui.getByRole('button', { name: /vẫn mở/ }).count(), 0);
+  // Chặn thẳng: không có lối mở trang hay nút báo nhầm.
+  assert.deepEqual(await ui.getByRole('alert').getByRole('button').allTextContents().then((t) => t.map((x) => x.trim())), ['Quay lại']);
   await shot('50-chan-nguoi-lon');
   assert.deepEqual(requests, []);
 });
@@ -165,7 +166,8 @@ await test('lệnh vẫn mở không có tác dụng với trang người lớn'
   assert.deepEqual(sent('nguoi-lon.vn'), []);
 });
 await test('Cài đặt: cho phép một trang bị chặn nhầm, tắt rồi bật lại từng loại', async () => {
-  await ui.getByRole('button', { name: /Mở Cài đặt/ }).click();
+  await ui.evaluate(() => window.webcrm.command('open-settings'));
+  await ui.getByRole('navigation', { name: 'Nhóm cài đặt' }).getByRole('button', { name: 'Chặn trang xấu' }).click();
   await ui.getByRole('heading', { name: 'Chặn trang xấu' }).waitFor();
   const input = ui.getByLabel('Tên trang luôn được mở');
   await input.fill('khong');

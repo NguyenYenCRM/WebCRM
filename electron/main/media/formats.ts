@@ -22,6 +22,7 @@ export interface ToolInfo {
   _type?: string;
   extractor_key?: string;
   title?: string;
+  thumbnail?: string | null;
   duration?: number | null;
   is_live?: boolean | null;
   live_status?: string | null;
@@ -114,6 +115,10 @@ export function planOptions(info: ToolInfo): PlannedOption[] {
 
   // acodec thiếu nghĩa là chưa biết, vẫn cho thử.
   const sound = audios.length ? bestAudio(audios, true) : lightest(videos.filter((f) => !none(f.acodec)));
+  if (sound && audios.includes(sound) && isMp4Audio(sound)) {
+    const { bytes, exact } = sizeOf(sound, seconds);
+    planned.push({ option: { kind: 'audio', label: 'Bản gốc', detail: 'M4A', bytes, approximate: !exact }, recipe: { format: `${sound.format_id}/ba[ext=m4a]/ba`, mp3: null, ext: 'm4a', bytes } });
+  }
   if (sound) {
     for (const rate of MP3_RATES) {
       const bytes = Math.round((rate * 1000 * seconds) / 8);
@@ -127,8 +132,8 @@ export function planOptions(info: ToolInfo): PlannedOption[] {
 export const isLive = (info: ToolInfo): boolean => info.is_live === true || info.live_status === 'is_live' || info.live_status === 'is_upcoming';
 export const allProtected = (info: ToolInfo): boolean => Boolean(info.formats?.length) && info.formats!.every((f) => Boolean(f.has_drm));
 
-export function toItem(id: string, title: string, info: ToolInfo, options: MediaItem['options']): MediaItem {
-  return { id, title: info.title || title, seconds: info.duration ? Math.round(info.duration) : null, options };
+export function toItem(id: string, title: string, info: ToolInfo, image: string | null, options: MediaItem['options']): MediaItem {
+  return { id, title: info.title || title, seconds: info.duration ? Math.round(info.duration) : null, image, options };
 }
 
 /** Tên file an toàn trên Windows, macOS và Linux. */

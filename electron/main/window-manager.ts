@@ -1,6 +1,7 @@
 import { app, BaseWindow, nativeTheme, type WebContents } from 'electron';
 import type { LibraryTopic } from '../../shared/library';
 import type { UpdateState } from '../../shared/update-api';
+import type { AiService } from './ai/service';
 import { BrowserWindowController } from './browser-window';
 import type { ProfileContext, SavedWindow } from './data-port';
 import type { MediaService } from './media/media-service';
@@ -34,6 +35,7 @@ export class WindowManager {
     private onBookmarksChanged: (profileId: string) => void,
     private media: MediaService,
     private safety: SafetyGuard,
+    private ai: AiService,
     private dns: SecureDns
   ) {
     app.on('before-quit', () => {
@@ -62,6 +64,7 @@ export class WindowManager {
         update: this.update,
         media: this.media,
         safety: this.safety,
+        ai: this.ai,
         dns: this.dns,
         openWindow: (p, url) => void this.open(p, url ? { url } : {}),
         openProfile: (id) => this.openProfile(this.profiles.get(id)),

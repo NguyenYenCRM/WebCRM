@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { app, dialog } from 'electron';
+import { AiService } from './ai/service';
 import { BookmarkIcons } from './bookmark-icons';
 import { extensionBrowser } from './extensions/browser';
 import { registerIpc } from './ipc/register';
@@ -38,6 +39,7 @@ async function start(): Promise<void> {
     downloaded: join(app.getPath('userData'), 'blocklist.bin'),
     repository: configuredRepository() ?? ''
   });
+  const ai = new AiService();
   const sessions = new SessionManager();
   const permissions = new PermissionManager({
     onPromptsChanged: (contents) => windows.byTab(contents)?.onPromptsChanged(),
@@ -87,7 +89,7 @@ async function start(): Promise<void> {
   windows = new WindowManager(sessions, profiles, permissions, join(app.getAppPath(), 'build/icon.png'), () => updater.state, (id) => {
     sync.changed(id);
     icons.schedule();
-  }, media, safety, new SecureDns());
+  }, media, safety, ai, new SecureDns());
   app.on('will-quit', () => {
     sync.closeAll();
     icons.closeAll();
@@ -98,7 +100,7 @@ async function start(): Promise<void> {
     icons.schedule();
   });
 
-  registerIpc(windows, updater, sync, media);
+  registerIpc(windows, updater, sync, media, ai);
   installApplicationMenu((action) => windows.runShortcut(action));
   // Đợi tiện ích nạp xong để chúng kịp chặn quảng cáo ở các tab được mở lại, nhưng không để một tiện ích lỗi giữ cửa sổ quá lâu.
   await Promise.race([profiles.last().extensions?.ready, new Promise((done) => setTimeout(done, 4000))]);

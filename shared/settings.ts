@@ -23,6 +23,7 @@ const SPEC = {
   'appearance.scale': oneOf('100', ['90', '100', '110', '125'] as const),
   'bookmarks.showBar': flag(YES),
   'sidebar.show': flag(NO),
+  'ai.button': flag(YES),
   'newTab.background': oneOf('default', BACKGROUNDS),
   'newTab.clock': flag(YES),
   'newTab.news': flag(YES),

@@ -1,5 +1,9 @@
 import { Search, type LucideIcon } from 'lucide-react';
 
+/** 340 px ở cỡ giao diện 100%. */
+export const PANEL_REM = 21.25;
+export const PANEL_CLASS =
+  'flex h-full shrink-0 flex-col border-r border-slate-200 bg-slate-50 text-slate-800 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100';
 export const FIELD =
   'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm select-text dark:border-slate-600 dark:bg-slate-900';
 export const PRIMARY = 'rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700';

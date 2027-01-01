@@ -9,6 +9,7 @@ import type { UpdateState } from '../../shared/update-api';
 import type { SafetyCategory } from '../../shared/safety';
 import type { PreferenceKey } from '../../shared/settings';
 import type { ContentInsets, Notice, WindowState } from '../../shared/types';
+import type { AiService } from './ai/service';
 import { applyIcon } from './bookmark-icons';
 import type { ProfileContext, SavedWindow } from './data-port';
 import { SETTINGS_URL } from './internal-pages';
@@ -37,6 +38,7 @@ export interface WindowServices {
   media: MediaService;
   safety: SafetyGuard;
   dns: SecureDns;
+  ai: AiService;
   permissions: PermissionManager;
   profiles: ProfileManager;
   openProfile(id: string): void;
@@ -296,6 +298,17 @@ export class BrowserWindowController implements TabHost {
     else this.ui.webContents.send(CHANNELS.uiEvent, event);
   }
 
+  sendToUi(channel: string, payload: unknown): void {
+    if (this.window.isDestroyed() || !this.ui.webContents || this.ui.webContents.isDestroyed()) return;
+    this.ui.webContents.send(channel, payload);
+  }
+
+  /** Mở trợ lý AI với đoạn đang được bôi đen. Chưa gửi gì cho tới khi người dùng hỏi. */
+  askAiAbout(text: string): void {
+    this.services.ai.chatOf(this).quote(text);
+    this.sendUiEvent('show-ai');
+  }
+
   // ---- Dấu trang, lịch sử, tải xuống ---------------------------------------
 
   private currentBookmarkId(): number | null {
@@ -523,6 +536,10 @@ export class BrowserWindowController implements TabHost {
     return tab && !tab.destroyed && !tab.page && !tab.showsError ? tab : null;
   }
 
+  get websiteContents(): WebContents | null {
+    return this.websiteTab?.contents ?? null;
+  }
+
   get hasWebsite(): boolean {
     return this.websiteTab !== null;
   }
@@ -614,6 +631,7 @@ export class BrowserWindowController implements TabHost {
       case 'find-previous':
       case 'panel-bookmarks':
       case 'panel-history':
+      case 'panel-ai':
       case 'panel-downloads': this.sendUiEvent(action.type); break;
       case 'hard-reload': tab?.reload(true); break;
       case 'next-tab': this.tabs.activateOffset(1); break;
