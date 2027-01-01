@@ -202,7 +202,10 @@ export class PrivateAdBlocker implements AdBlocker {
       writeFileSync(this.script, code);
       if (modern) this.registered = this.session.registerPreloadScript({ type: 'frame', filePath: this.script });
     }
-    if (!modern) (this.session as unknown as { setPreloads(paths: string[]): void }).setPreloads(code ? [this.script] : []);
+    if (modern) return;
+    // setPreloads thay cả danh sách, nên phải giữ lại preload của các phần khác.
+    const old = this.session as unknown as { getPreloads(): string[]; setPreloads(paths: string[]): void };
+    old.setPreloads([...old.getPreloads().filter((p) => p !== this.script), ...(code ? [this.script] : [])]);
   }
 
   async count(contents: WebContents): Promise<number> {
