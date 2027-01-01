@@ -17,7 +17,7 @@ describe('đọc RSS', () => {
   });
   it('CDATA, ký tự mã hóa; thẻ trong mô tả không bị lấy nhầm', () => {
     const xml = `<rss><channel><title>Kênh</title><item><description><![CDATA[<title>sai</title></item>]]></description><title><![CDATA[ Đức &amp; Tin\n &#8220;Mới&#8221; ]]></title><link><![CDATA[https://a.vn/x?a=1&b=2]]></link><pubDate>Wed, 30 Dec 2026 12:40:00 +0100</pubDate></item></channel></rss>`;
-    expect(parseRss(xml, 'A', NOW)).toEqual([{ title: 'Đức & Tin “Mới”', url: 'https://a.vn/x?a=1&b=2', source: 'A', publishedAt: Date.UTC(2026, 11, 30, 11, 40), image: null }]);
+    expect(parseRss(xml, 'A', NOW)).toEqual([{ title: 'Đức & Tin “Mới”', url: 'https://a.vn/x?a=1&b=2', source: 'A', publishedAt: Date.UTC(2026, 11, 30, 11, 40), image: null, video: null }]);
   });
   it('chữ có dấu và năm hai chữ số kiểu Thanh Niên', () => {
     expect(titles(item('<![CDATA[&Ocirc;m ch&oacute; c&#432;ng m&#7895;i ng&agrave;y]]>') + item('<![CDATA[Gọi &amp;apos;cứu&amp;apos;]]>'))).toEqual(['Ôm chó cưng mỗi ngày', "Gọi 'cứu'"]);
@@ -50,6 +50,17 @@ describe('đọc RSS', () => {
     const items = parseRss(item('NGHE ĐÀI', '', 'dai.jpg') + item('TIN TỔNG HỢP', '', 'a.png') + item('Thế giới bước sang năm 2027', '\nĐể lại một năm 2026.\n', 'nam-moi.jpg') + item('Bài chưa có ảnh', 'Mô tả', 'vf-missing-image-1.png') + item('COP31', 'Hội nghị khí hậu', 'cop.jpg'), 'RFI Tiếng Việt', NOW);
     expect(items.map((i) => [i.title, i.image])).toEqual([['Thế giới bước sang năm 2027', 'https://s.rfi.fr/w:1024/nam-moi.jpg'], ['Bài chưa có ảnh', null], ['COP31', 'https://s.rfi.fr/w:1024/cop.jpg']]);
   });
+  it('kênh YouTube: lấy video, bỏ Shorts và mã lạ', () => {
+    const entry = (id: string, kind = 'watch?v=') => `<entry><id>yt:video:${id}</id><yt:videoId>${id}</yt:videoId><title>Video &quot;${id}&quot;</title><link rel="alternate" href="https://www.youtube.com/${kind}${id}"/><published>2026-12-30T05:00:00+00:00</published></entry>`;
+    const xml = `<?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"><title>Kênh</title><published>2015-01-01T00:00:00+00:00</published>${entry('abcdefghij1')}${entry('abcdefghij2', 'shorts/')}${entry('../../evil?')}</feed>`;
+    expect(parseRss(xml, 'AP', NOW)).toEqual([{ title: 'Video "abcdefghij1"', url: 'https://www.youtube.com/watch?v=abcdefghij1', source: 'AP', publishedAt: Date.UTC(2026, 11, 30, 5), image: 'https://i.ytimg.com/vi/abcdefghij1/hqdefault.jpg', video: 'abcdefghij1' }]);
+  });
+  it('video nhúng trong bài: lấy mã và hình của video', () => {
+    const item = (src: string) => parseRss(`<item><title>a</title><link>https://a.vn/1</link><pubDate>${new Date(NOW).toUTCString()}</pubDate><content:encoded><![CDATA[<p>x</p><iframe width="1" src="${src}"></iframe>]]></content:encoded></item>`, 'x', NOW)[0]!;
+    expect(item('https://www.youtube.com/embed/abcdefghij1?feature=oembed&#038;rel=0')).toMatchObject({ video: 'abcdefghij1', image: 'https://i.ytimg.com/vi/abcdefghij1/hqdefault.jpg' });
+    expect(item('https://www.youtube.com.evil.vn/embed/abcdefghij1').video).toBeNull();
+    expect(item('https://www.youtube.com/embed/videoseries?list=abc').video).toBeNull();
+  });
   it('bỏ ảnh đếm lượt xem của NPR', () => {
     const body = "<content:encoded><![CDATA[<img src='undefined'/><img src='https://media.npr.org/include/images/tracking/npr-rss-pixel.png?story=1'/>]]></content:encoded>";
     expect(parseRss(`<item><title>a</title><link>https://a.vn/1</link><pubDate>${new Date(NOW).toUTCString()}</pubDate>${body}</item>`, 'NPR', NOW)[0]!.image).toBeNull();
@@ -70,7 +81,7 @@ describe('đọc RSS', () => {
 
 describe('xếp tin vào cột', () => {
   const HOUR = 3_600_000;
-  const n = (url: string, hoursAgo: number, source = 'A', title = url) => ({ title, url, source, publishedAt: NOW - hoursAgo * HOUR, image: null });
+  const n = (url: string, hoursAgo: number, source = 'A', title = url) => ({ title, url, source, publishedAt: NOW - hoursAgo * HOUR, image: null, video: null });
   const empty = { church: [], vietnam: [], world: [], health: [] };
   const urls = (items: { url: string }[]) => items.map((i) => i.url);
 
@@ -88,6 +99,15 @@ describe('xếp tin vào cột', () => {
   it('hãng tin quốc tế xen kẽ với báo trong nước', () => {
     const world = [n('a', 1, 'A'), n('b', 2, 'B'), n('c', 3, 'C'), n('dw', 20, 'DW'), n('ap', 9, 'AP')];
     expect(urls(arrange({ ...empty, world }, NOW).world)).toEqual(['a', 'ap', 'b', 'dw', 'c']);
+  });
+  it('cứ bốn chỗ có một video, bắt đầu từ đầu cột; video quá cũ thì bỏ', () => {
+    const clip = (id: string, hoursAgo: number, source: string) => ({ ...n(`https://www.youtube.com/watch?v=${id}`, hoursAgo, source, id), video: id });
+    const world = [n('a', 1), n('b', 2), n('c', 3), n('d', 4), clip('v1', 5, 'AP'), clip('v2', 6, 'AP'), clip('v3', 20, 'DW'), clip('cu', 60, 'DW')];
+    expect(arrange({ ...empty, world }, NOW).world.map((i) => i.title)).toEqual(['v1', 'a', 'b', 'c', 'v3', 'd', 'v2']);
+  });
+  it('một video vừa ở kênh vừa nhúng trong bài thì chỉ hiện một lần', () => {
+    const church = [{ ...n('bai', 1), video: 'abc' }, { ...n('https://www.youtube.com/watch?v=abc', 2), video: 'abc' }, n('khac', 3)];
+    expect(urls(arrange({ ...empty, church }, NOW).church)).toEqual(['https://www.youtube.com/watch?v=abc', 'khac']);
   });
   it('nguồn trả về bản cũ thì giữ tin đã có', () => {
     expect(urls(newer([n('moi', 1)], [n('cu', 900)]))).toEqual(['moi']);

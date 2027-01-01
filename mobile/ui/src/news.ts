@@ -33,7 +33,7 @@ async function fetchSource(name: string, url: string): Promise<boolean> {
 function build(failed: Set<string>): MobileColumn[] {
   const pools = Object.fromEntries(COLUMNS.map(({ id, sources }) => [id, sources.flatMap(([, url]) => lastItems.get(url) ?? [])]));
   const items = arrange(pools as Record<NewsColumnId, FeedItem[]>);
-  return COLUMNS.map(({ id, title, sources }) => ({ id, title, items: items[id], failed: sources.filter(([, url]) => failed.has(url)).map(([name]) => name) }));
+  return COLUMNS.map(({ id, title, sources }) => ({ id, title, items: items[id], failed: [...new Set(sources.filter(([, url]) => failed.has(url)).map(([name]) => name))] }));
 }
 
 async function refresh(onPart: (columns: MobileColumn[]) => void): Promise<MobileColumn[]> {

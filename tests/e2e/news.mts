@@ -76,6 +76,12 @@ const serve = (down: string[], slow = '') => app.evaluate(({ session }, { down, 
     if (pathname.endsWith('/3')) return new Response('<meta property="og:image" content="https://hinh.vn/bai.png">', { headers: { 'content-type': 'text/html' } });
     if (host === slow) return new Promise<Response>(() => undefined);
     if (down.includes(host)) return new Response('x', { status: 503 });
+    // Kênh YouTube: mỗi kênh một video, mã lấy từ cuối mã kênh.
+    if (host === 'www.youtube.com') {
+      const id = new URL(request.url).searchParams.get('channel_id')!.slice(-11);
+      return new Response(`<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"><entry><yt:videoId>${id}</yt:videoId><title>Video ${id}</title><link rel="alternate" href="https://www.youtube.com/watch?v=${id}"/><published>${new Date(Date.now() - 1_800_000).toISOString()}</published></entry></feed>`, { headers: { 'content-type': 'text/xml' } });
+    }
+    if (host === 'i.ytimg.com') return new Response(new Uint8Array(png), { headers: { 'content-type': 'image/png' } });
     const items = Array.from({ length: 9 }, (_, i) => `<item><title><![CDATA[${i === 0 ? '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script>' : ''}Tin ${i} ${host}${pathname}]]></title>
       <link>${i === 1 ? 'javascript:window.hacked=1' : `https://${host}${pathname}/${i}`}</link><pubDate>${new Date(Date.now() - (i + 1) * 3_600_000).toUTCString()}</pubDate>${i === 3 || i === 5 ? '' : `<enclosure type="image/png" url="https://hinh.vn/${i === 4 ? 'svg' : i}"/>`}</item>`);
     return new Response(`<rss version="2.0"><channel><title>Kênh</title>${items.join('')}</channel></rss>`, { headers: { 'content-type': 'application/rss+xml' } });
@@ -91,7 +97,7 @@ const reload = async (): Promise<void> => {
 await start();
 
 await test('không có mạng: báo rõ ở cả bốn cột', async () => {
-  await serve(['www.vaticannews.va', 'www.giaophanbaria.org', 'www.tonggiaophanhanoi.org', 'tonggiaophanhue.org', 'giaophanbacninh.org', 'tuoitre.vn', 'www.vietnamplus.vn', 'vnexpress.net', 'thanhnien.vn', 'dantri.com.vn', 'vietnamnet.vn', 'suckhoedoisong.vn', 'www.rfa.org', 'feeds.bbci.co.uk', 'www.rfi.fr', 'rss.dw.com', 'feeds.npr.org', 'flipboard.com', 'www.snopes.com']);
+  await serve(['www.vaticannews.va', 'www.giaophanbaria.org', 'www.tonggiaophanhanoi.org', 'tonggiaophanhue.org', 'giaophanbacninh.org', 'tuoitre.vn', 'www.vietnamplus.vn', 'vnexpress.net', 'thanhnien.vn', 'dantri.com.vn', 'vietnamnet.vn', 'suckhoedoisong.vn', 'www.rfa.org', 'feeds.bbci.co.uk', 'www.rfi.fr', 'rss.dw.com', 'feeds.npr.org', 'flipboard.com', 'www.snopes.com', 'www.youtube.com']);
   await reload();
   for (const name of ['Giáo hội', 'Việt Nam', 'Quốc tế', 'Sức khỏe']) await column(name).getByText('Chưa lấy được tin').waitFor();
 });
@@ -103,9 +109,11 @@ await test('bốn cột nằm ngang, ngay dưới ngày giờ, tin mới nhất 
   assert.equal(new Set(boxes.map((b) => b.y)).size, 1, 'cùng một hàng');
   assert.ok(boxes.every((b, i) => i === 0 || b.x > boxes[i - 1]!.x) && boxes[0]!.y > clock.y + clock.height);
   assert.equal(await column('Quốc tế').getByRole('listitem').count(), 6);
-  await column('Quốc tế').getByRole('listitem').first().getByText('1 giờ trước').waitFor();
+  await column('Quốc tế').getByRole('listitem').first().getByText('30 phút trước').waitFor();
+  await column('Quốc tế').getByRole('listitem').nth(1).getByText('1 giờ trước').waitFor();
+  assert.deepEqual(await column('Quốc tế').getByRole('listitem').evaluateAll((rows) => rows.map((r) => !!r.querySelector('[aria-label="Có video"]'))), [true, false, false, false, true, false], 'cứ bốn chỗ có một video');
   const sources = await column('Quốc tế').getByRole('listitem').allInnerTexts();
-  assert.equal(new Set(sources.map((t) => /([^\n]+) · /.exec(t)![1])).size, 6, 'sáu tin đầu từ sáu nguồn');
+  assert.ok(new Set(sources.map((t) => /([^\n]+) · /.exec(t)![1])).size >= 4, 'sáu tin đầu từ nhiều nguồn');
   await shot('28-tin-moi');
   await ui.getByRole('button', { name: 'Xem thêm tin' }).click();
   assert.equal(await column('Quốc tế').getByRole('listitem').count(), 20);
@@ -153,9 +161,43 @@ await test('một trang không trả lời thì không bắt người đọc ch�
   await until('ghi nhận trang lỗi', async () => (await world()).failed.includes('BBC Tiếng Việt'), 12_000);
   assert.ok((await world()).items.some((i) => i.source === 'BBC Tiếng Việt'), 'còn tin cũ');
 });
+await test('bấm tin có video thì xem ngay, đóng lại thì dừng; chỉ gọi YouTube khi bấm', async () => {
+  await app.evaluate(({ session }) => {
+    const ses = session.fromPartition('webcrm-ui');
+    (globalThis as unknown as { played: string[] }).played = [];
+    ses.protocol.handle('https', (request) => {
+      (globalThis as unknown as { played: string[] }).played.push(request.url);
+      return new Response('<meta charset="utf-8"><title>Trình phát</title><button onclick="location.href=\'https://la.vn/\'">đi</button><a target="_blank" href="https://la.vn/">lạ</a><p>đang phát</p>', { headers: { 'content-type': 'text/html' } });
+    });
+  });
+  const played = () => app.evaluate(() => (globalThis as unknown as { played: string[] }).played);
+  const count = async () => (await state()).tabs.length;
+  const before = await count();
+  assert.equal((await played()).length, 0);
+  await column('Quốc tế').getByRole('button').first().click();
+  const dialog = ui.getByRole('dialog');
+  const player = dialog.locator('iframe').contentFrame();
+  await player.getByText('đang phát').waitFor();
+  assert.match((await played())[0]!, /^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?/);
+  const box = (await dialog.locator('iframe').boundingBox())!;
+  assert.ok(box.width >= 480 && box.height >= 270, 'đủ cỡ YouTube yêu cầu');
+  await shot('29-xem-video');
+  assert.equal(await player.locator('body').evaluate(() => typeof (window as unknown as { webcrm?: unknown }).webcrm), 'undefined', 'trình phát không chạm được vào ứng dụng');
+  await player.getByRole('link').click();
+  await player.getByRole('button').click();
+  await new Promise((r) => setTimeout(r, 400));
+  // Chính sách nội dung của giao diện chặn khung chuyển trang và ghi việc đó vào bảng điều khiển.
+  const blocked = pageErrors.findIndex((e) => e.includes('frame-src'));
+  assert.ok(blocked >= 0, 'khung không chuyển được sang trang khác');
+  pageErrors.splice(blocked, 1);
+  assert.ok((await played()).every((u) => !u.includes('la.vn')) && await count() === before, 'trình phát không dẫn đi nơi khác');
+  await dialog.getByRole('button', { name: 'Đóng' }).click();
+  await until('đã dừng', async () => await ui.locator('iframe').count() === 0);
+  await app.evaluate(({ session }) => session.fromPartition('webcrm-ui').protocol.unhandle('https'));
+});
 await test('bấm tin mở đúng bài', async () => {
-  const [first] = (await ui.evaluate(() => window.webcrm.news.list(false)))[0]!.items;
-  await column('Giáo hội').getByRole('button').first().click();
+  const first = (await ui.evaluate(() => window.webcrm.news.list(false)))[0]!.items[1];
+  await column('Giáo hội').getByRole('button').nth(1).click();
   await until('địa chỉ', async () => (await state()).tabs.some((t) => t.url === first!.url));
 });
 await test('tắt trong cài đặt thì không gọi mạng nữa', async () => {

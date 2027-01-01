@@ -80,7 +80,7 @@ function build(failed: Set<string>, known: typeof pictures): NewsColumn[] {
   const pools = Object.fromEntries(COLUMNS.map(({ id, sources }) => [id, sources.flatMap(([, url]) => lastItems.get(url) ?? [])]));
   const items = arrange(pools as Record<NewsColumnId, FeedItem[]>);
   const columns = COLUMNS.map(({ id, title, sources }) => ({
-    id, title, items: items[id].map((item) => withPicture(item, known)), failed: sources.filter(([, url]) => failed.has(url)).map(([name]) => name)
+    id, title, items: items[id].map((item) => withPicture(item, known)), failed: [...new Set(sources.filter(([, url]) => failed.has(url)).map(([name]) => name))]
   }));
   pictures = known;
   cache = { columns, until: Date.now() + (retrySoon(failed.size) ? RETRY_MS : KEEP_MS) };

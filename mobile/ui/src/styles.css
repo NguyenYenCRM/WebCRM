@@ -126,7 +126,10 @@ small { display: block; font-size: 13px; }
 .article { width: 100%; display: flex; gap: 12px; padding: 8px; border-radius: 12px; }
 .article.big { display: block; }
 .picture { flex: none; width: 92px; height: 66px; border-radius: 10px; overflow: hidden; display: grid; place-items: center; background: var(--press); color: var(--muted); }
-.picture img { width: 100%; height: 100%; object-fit: cover; min-height: 0; }
+.picture { position: relative; }
+.play { position: absolute; inset: 0; margin: auto; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: rgb(15 23 42 / .7); color: #fff; }
+.play svg { fill: currentColor; }
+.picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; min-height: 0; }
 .big .picture { width: 100%; height: auto; aspect-ratio: 16 / 9; margin-bottom: 8px; }
 .article-text { min-width: 0; }
 .article b { font-weight: 500; font-size: 15px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

@@ -1,3 +1,4 @@
+import { isVideoPage, VIDEO_PLAYER } from '../../shared/news';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -139,8 +140,14 @@ export class BrowserWindowController implements TabHost {
     });
     this.ui.setBackgroundColor('#00000000');
     this.window.contentView.addChildView(this.ui);
-    this.ui.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    this.ui.webContents.on('will-frame-navigate', (event) => event.preventDefault());
+    // Nút "Xem trên YouTube" trong trình phát mở thành tab; ngoài ra giao diện không mở được cửa sổ nào.
+    this.ui.webContents.setWindowOpenHandler(({ url }) => {
+      if (isVideoPage(url)) this.tabs.create({ target: { url, upgraded: false } });
+      return { action: 'deny' };
+    });
+    this.ui.webContents.on('will-frame-navigate', (event) => {
+      if (event.isMainFrame || !event.url.startsWith(VIDEO_PLAYER)) event.preventDefault();
+    });
     this.ui.webContents.on('render-process-gone', () => {
       this.waitingEvents = [];
       if (!this.window.isDestroyed()) this.ui.webContents.reload();

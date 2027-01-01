@@ -1,4 +1,4 @@
-import { Church, Earth, HeartPulse, MapPin, Pencil, Plus, RefreshCw, Search, VenetianMask, type LucideIcon } from 'lucide-react';
+import { Church, Earth, HeartPulse, MapPin, Pencil, Play, Plus, RefreshCw, Search, VenetianMask, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { FeedItem } from '../../../electron/main/news-parser';
 import type { NewsColumnId } from '../../../shared/news';
@@ -150,7 +150,7 @@ function Article({ item, Icon, big }: { item: FeedItem; Icon: LucideIcon; big: b
   }, [item]);
   return (
     <button type="button" className={`article ${big ? 'big' : ''}`} onClick={() => openHere(item.url)}>
-      <span className="picture">{image && !missing ? <img src={image} alt="" loading="lazy" decoding="async" onError={() => setMissing(true)} /> : <Icon size={20} aria-hidden />}</span>
+      <span className="picture">{image && !missing ? <img src={image} alt="" loading="lazy" decoding="async" onError={() => setMissing(true)} /> : <Icon size={20} aria-hidden />}{item.video && <i className="play" role="img" aria-label="Có video"><Play size={15} aria-hidden /></i>}</span>
       <span className="article-text"><b>{item.title}</b><small>{item.source} · {ago(item.publishedAt)}</small></span>
     </button>
   );

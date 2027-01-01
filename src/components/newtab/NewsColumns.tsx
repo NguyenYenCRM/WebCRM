@@ -1,6 +1,7 @@
-import { Church, Globe, HeartPulse, Newspaper, RefreshCw, type LucideIcon } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import type { NewsColumn, NewsColumnId, NewsItem } from '../../../shared/news';
+import { Church, ExternalLink, Globe, HeartPulse, Newspaper, Play, RefreshCw, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { isVideoPage, VIDEO_PLAYER, type NewsColumn, type NewsColumnId, type NewsItem } from '../../../shared/news';
+import { Dialog } from '../browser/Dialog';
 import { openSite } from './SiteTile';
 
 const COLUMNS: readonly [NewsColumnId, string, LucideIcon][] = [
@@ -24,6 +25,7 @@ export function NewsColumns() {
   const [columns, setColumns] = useState<NewsColumn[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
+  const [watching, setWatching] = useState<NewsItem | null>(null);
 
   const load = useCallback(async (fresh: boolean): Promise<void> => {
     setLoading(true);
@@ -49,7 +51,7 @@ export function NewsColumns() {
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {COLUMNS.map(([id, title, Icon]) => (
-          <Column key={id} title={title} Icon={Icon} column={columns?.find((c) => c.id === id) ?? null} loading={loading} limit={expanded ? Infinity : SHORT} />
+          <Column key={id} title={title} Icon={Icon} column={columns?.find((c) => c.id === id) ?? null} loading={loading} limit={expanded ? Infinity : SHORT} onWatch={setWatching} />
         ))}
       </div>
       {columns?.some((c) => c.items.length > SHORT) && (
@@ -57,11 +59,12 @@ export function NewsColumns() {
           {expanded ? 'Thu gọn' : 'Xem thêm tin'}
         </button>
       )}
+      {watching && <Player item={watching} onClose={() => setWatching(null)} />}
     </section>
   );
 }
 
-function Column({ title, Icon, column, loading, limit }: { title: string; Icon: LucideIcon; column: NewsColumn | null; loading: boolean; limit: number }) {
+function Column({ title, Icon, column, loading, limit, onWatch }: { title: string; Icon: LucideIcon; column: NewsColumn | null; loading: boolean; limit: number; onWatch: (item: NewsItem) => void }) {
   const items = column?.items ?? [];
   return (
     <section aria-label={`Tin ${title}`} className="glass min-w-0 rounded-2xl border border-white/60 p-3 dark:border-white/10">
@@ -74,7 +77,7 @@ function Column({ title, Icon, column, loading, limit }: { title: string; Icon: 
         <ul>
           {items.slice(0, limit).map((item, i) => (
             <li key={item.url}>
-              <button type="button" title={`${item.title}\n${FULL.format(item.publishedAt)}`} {...openSite(item.url)} className={`w-full rounded-lg px-2 py-1.5 text-left hover:bg-slate-500/15 ${i === 0 ? 'block' : 'flex items-start gap-3'}`}>
+              <button type="button" title={`${item.title}\n${FULL.format(item.publishedAt)}`} {...openItem(item, onWatch)} className={`w-full rounded-lg px-2 py-1.5 text-left hover:bg-slate-500/15 ${i === 0 ? 'block' : 'flex items-start gap-3'}`}>
                 <Picture key={item.image} item={item} Icon={Icon} className={i === 0 ? 'mb-2 aspect-video w-full' : 'mt-0.5 h-14 w-20'} />
                 <span className="block min-w-0">
                   <span className={`line-clamp-3 leading-snug ${i === 0 ? 'text-base font-medium' : 'text-sm'}`}>{item.title}</span>
@@ -92,14 +95,36 @@ function Column({ title, Icon, column, loading, limit }: { title: string; Icon: 
   );
 }
 
+/** Tin có video thì bấm là xem ngay; bấm chuột giữa hay kèm Ctrl vẫn mở trang trong tab mới như các tin khác. */
+function openItem(item: NewsItem, onWatch: (item: NewsItem) => void) {
+  const open = openSite(item.url);
+  return item.video ? { ...open, onClick: (e: MouseEvent) => (e.ctrlKey || e.metaKey ? open.onClick(e) : onWatch(item)) } : open;
+}
+
+/** YouTube chỉ được gọi khi người dùng bấm xem. Không có gì được vẽ đè lên trình phát, theo quy định của YouTube. */
+function Player({ item, onClose }: { item: NewsItem; onClose: () => void }) {
+  return (
+    <Dialog wide title={item.title} onClose={onClose}>
+      <iframe src={`${VIDEO_PLAYER}${item.video}?autoplay=1&hl=vi&playsinline=1&rel=0&fs=0`} title={item.title} allow="autoplay; encrypted-media" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" referrerPolicy="strict-origin-when-cross-origin" className="mt-3 aspect-video w-full rounded-lg bg-black" />
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <span className="text-sm text-slate-600 dark:text-slate-300">{item.source} · {ago(item.publishedAt)}</span>
+        <button type="button" onClick={() => { onClose(); void window.webcrm.navigate(item.url, true); }} className="flex h-9 items-center gap-2 rounded-lg px-3 text-sm hover:bg-slate-500/15">
+          <ExternalLink className="size-4" aria-hidden /> {isVideoPage(item.url) ? 'Mở trên YouTube' : 'Đọc bài'}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
 /** Tin không có hình, hoặc hình không tải được, thì hiện biểu tượng của cột để các dòng vẫn thẳng hàng. */
 function Picture({ item, Icon, className }: { item: NewsItem; Icon: LucideIcon; className: string }) {
   const [missing, setMissing] = useState(false);
   return (
-    <span className={`grid shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-500/15 ${className}`}>
+    <span className={`relative grid shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-500/15 ${className}`}>
       {missing
         ? <Icon className="size-5 text-slate-500 dark:text-slate-400" aria-hidden />
-        : <img src={item.image} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setMissing(true)} className="size-full object-cover" />}
+        : <img src={item.image} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setMissing(true)} className="absolute inset-0 size-full object-cover" />}
+      {item.video && <span role="img" aria-label="Có video" className="absolute inset-0 grid place-items-center"><span className="grid size-8 place-items-center rounded-full bg-slate-900/70 text-white"><Play className="size-4 fill-current" aria-hidden /></span></span>}
     </span>
   );
 }
