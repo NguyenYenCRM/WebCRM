@@ -3,6 +3,10 @@ import type { Params } from '../db';
 import { escapeLike, likePatterns, searchTextFor } from '../search-text';
 import { DataError } from '../errors';
 import * as check from '../validate';
+import { SettingsRepository } from './settings';
+
+/** Website bị bỏ khỏi "Truy cập gần đây": tên miền và lúc bỏ. */
+const HIDDEN = 'newTab.hiddenSites';
 
 export interface HistoryEntry {
   id: number;
@@ -164,6 +168,19 @@ export class HistoryRepository {
     return this.#sites([], 'last_visited DESC', count);
   }
 
+  hiddenSites(): Map<string, number> {
+    return new Map(Object.entries(new SettingsRepository(this.#ctx).get<Record<string, number>>(HIDDEN, {})));
+  }
+
+  /** Ẩn tới lần truy cập sau. Các lượt xem trong lịch sử giữ nguyên. */
+  hideSite(host: string, hidden: boolean): void {
+    this.#assertWritable();
+    const sites = this.hiddenSites();
+    if (hidden) sites.set(host, this.#ctx.now());
+    else sites.delete(host);
+    this.#saveHidden(sites);
+  }
+
   delete(ids: number | readonly number[]): number {
     this.#assertWritable();
     const list = (Array.isArray(ids) ? ids : [ids]).map((id) => check.integer(id, 'Mã lịch sử'));
@@ -240,8 +257,21 @@ export class HistoryRepository {
        AND host NOT IN (SELECT host FROM history WHERE profile_id = $profile)`,
       { profile: this.#ctx.profileId },
     );
+    // Danh sách website đã ẩn cũng vậy.
+    const hidden = this.hiddenSites();
+    if (hidden.size > 0) this.#saveHidden(hidden);
     if (removed > 0) this.#ctx.db.flushDeleted();
     return removed;
+  }
+
+  /** Chỉ giữ website còn trong lịch sử. */
+  #saveHidden(sites: Map<string, number>): void {
+    const kept = [...sites].filter(([host]) =>
+      this.#ctx.db.get('SELECT 1 FROM history WHERE profile_id = $profile AND host = $host LIMIT 1', { profile: this.#ctx.profileId, host }),
+    );
+    const settings = new SettingsRepository(this.#ctx);
+    if (kept.length > 0) settings.set(HIDDEN, Object.fromEntries(kept));
+    else settings.reset(HIDDEN);
   }
 
   #assertWritable(): void {
