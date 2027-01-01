@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { app, safeStorage, session, shell } from 'electron';
+import { app, safeStorage, session } from 'electron';
 import type { LibraryTopic } from '../../shared/library';
 import type { Provider, SignInMethods, SignInResult, SyncState } from '../../shared/sync/api';
 import { SyncBusyError, syncOnce } from '../../shared/sync/engine';
 import { parseServer, SupabaseClient, SyncError, type AuthSession, type ServerConfig } from '../../shared/sync/supabase';
 import type { ProfileStore } from '../database';
 import { signInWithBrowser } from './browser-sign-in';
+import { openOutside } from './tools/other-browser';
 import type { ProfileContext } from './data-port';
 
 const CHANGE_DELAY_MS = 2_000;
@@ -141,7 +142,7 @@ export class ProfileSync {
     this.waiting = waiting;
     const client = this.client();
     const { code, verifier } = await signInWithBrowser(
-      (redirect, challenge) => client.providerAddress(provider, redirect, challenge), (url) => shell.openExternal(url), waiting.signal
+      (redirect, challenge) => client.providerAddress(provider, redirect, challenge), openOutside, waiting.signal
     );
     return this.begin(client, await client.signInWithProvider(code, verifier), choose);
   }

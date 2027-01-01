@@ -117,7 +117,7 @@ export function AddressBar() {
   const StatusIcon = tab?.error ? TriangleAlert : url.startsWith('https://') ? Lock : insecure ? TriangleAlert : Search;
 
   return (
-    <div className="no-drag relative min-w-0 flex-1">
+    <div className="no-drag relative mx-auto max-w-2xl min-w-0 flex-1">
       <div className={`glass flex h-9 items-center gap-2 rounded-full border px-3.5 ${focused ? 'border-blue-500 ring-2 ring-blue-500/25' : 'border-white/70 dark:border-white/10'}`}>
         <button
           type="button"

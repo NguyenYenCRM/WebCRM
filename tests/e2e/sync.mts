@@ -403,6 +403,27 @@ await test('tài khoản mới nhưng trình duyệt trên máy là của email 
   assert.deepEqual(await k.titles(), []);
   await k.app.close();
 });
+await test('nút Đồng bộ cạnh trợ lý AI: chọn Edge là dấu trang hiện trên thanh, thanh đang ẩn thì tự hiện', async () => {
+  const p = await new Machine('may-p', makeApp({ url: URL_, key: KEY })).start();
+  await p.add('trang-co-san');
+  await p.ui.evaluate(() => window.webcrm.settings.set('bookmarks.showBar', false));
+  p.edge('toi@example.com', ['trang-edge-p']);
+  const button = p.ui.getByRole('button', { name: 'Đồng bộ dấu trang' });
+  const [address, ai, own] = await Promise.all([p.ui.getByLabel('Thanh địa chỉ'), p.ui.getByRole('button', { name: 'Trợ lý AI' }), button].map((l) => l.boundingBox()));
+  assert.ok(address!.width < 672 && ai!.x > address!.x + address!.width && own!.x > ai!.x && own!.x - ai!.x < 60);
+  await button.click();
+  const edge = p.ui.getByRole('button', { name: /Edge.*toi@example.com/ });
+  await edge.waitFor();
+  await p.ui.screenshot({ path: join(SHOTS, '50-nut-dong-bo.png') });
+  await edge.click();
+  await p.onBar('trang-edge-p');
+  await p.onBar('trang-co-san');
+  await p.says(/Đã nhập 1 dấu trang/);
+  await p.ui.screenshot({ path: join(SHOTS, '51-da-hien-dau-trang.png') });
+  await edge.click();
+  await p.says(/Không có gì mới/);
+  await p.app.close();
+});
 if (fake) {
   await test('máy chủ bật Google: đăng nhập trong trình duyệt của máy, không cần mật khẩu, dấu trang tự có; hủy được', async () => {
     fake.google = `google-${EMAIL}`;

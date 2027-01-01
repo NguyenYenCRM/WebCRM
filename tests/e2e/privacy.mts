@@ -172,6 +172,7 @@ await test('Ctrl+Shift+N mở cửa sổ riêng tư với giao diện riêng', a
   hidden.setDefaultTimeout(20_000);
   await until('giao diện riêng tư', () => hidden.evaluate(() => document.documentElement.hasAttribute('data-private')));
   await hidden.getByText('Riêng tư', { exact: true }).waitFor();
+  assert.equal(await hidden.getByRole('button', { name: 'Đồng bộ dấu trang' }).count(), 0);
   await hidden.getByRole('heading', { name: 'Cửa sổ riêng tư', exact: true }).waitFor();
   await shot('16-rieng-tu');
 });

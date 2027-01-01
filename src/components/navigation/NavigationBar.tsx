@@ -6,6 +6,7 @@ import { togglePanel, usePanelStore } from '../../stores/panel-store';
 import { useActiveTab, useBrowserStore } from '../../stores/browser-store';
 import { MediaButton } from '../media/MediaButton';
 import { ExtensionButtons } from '../extensions/ExtensionButtons';
+import { BookmarkSourcesButton } from '../bookmarks/BookmarkSourcesButton';
 import { IconButton } from '../browser/IconButton';
 import { PasswordButton } from '../passwords/PasswordButton';
 import { ProfileButton } from '../profiles/ProfileButton';
@@ -30,6 +31,7 @@ export function NavigationBar() {
       <IconButton icon={House} label="Trang chủ" onClick={() => void command('home')} />
       <AddressBar />
       {showAi && <IconButton icon={Sparkles} label={aiOpen ? 'Đóng trợ lý AI' : 'Trợ lý AI'} onClick={() => togglePanel('ai')} />}
+      <BookmarkSourcesButton />
       <PasswordButton />
       <MediaButton />
       <AdBlockButton />

@@ -9,6 +9,8 @@ Google đóng Chrome Sync với trình duyệt khác từ 15/3/2021, và Microso
 - Mở WebCRM lần đầu mà chưa có dấu trang nào: lấy từ trình duyệt đang dùng. Nếu các trình duyệt đăng nhập email khác nhau thì chỉ lấy theo email dùng gần nhất.
 - Đăng nhập vào tài khoản còn trống: lấy từ trình duyệt đang đăng nhập đúng email đó. Chỉ có trình duyệt của email khác thì hỏi trước.
 
+Muốn lấy thêm lúc nào cũng được: bấm nút **Đồng bộ** cạnh trợ lý AI rồi chọn trình duyệt. Dấu trang được chép thêm vào thanh, mục đã có thì bỏ qua.
+
 Không có bước tạo tài khoản: email chưa có tài khoản thì được tạo với mật khẩu vừa gõ.
 
 ## Nhiều người dùng chung một máy
@@ -31,7 +33,7 @@ Dự án Supabase miễn phí bị tạm dừng sau một tuần không hoạt �
 
 ## Bật nút đăng nhập bằng Google, Microsoft
 
-Nút tự hiện trong mọi bản cài có phần này khi nhà cung cấp được bật ở Supabase, không cần phát hành lại. Trang đăng nhập mở trong trình duyệt mặc định của máy; mã trả về qua một cổng chỉ nghe trên 127.0.0.1 và chỉ dùng được với khóa PKCE nằm trong ứng dụng.
+Nút tự hiện trong mọi bản cài có phần này khi nhà cung cấp được bật ở Supabase, không cần phát hành lại. Trang đăng nhập mở trong trình duyệt mặc định của máy, hoặc trong trình duyệt khác dùng gần nhất nếu WebCRM đang là mặc định, vì Google không cho đăng nhập bên trong WebCRM; mã trả về qua một cổng chỉ nghe trên 127.0.0.1 và chỉ dùng được với khóa PKCE nằm trong ứng dụng.
 
 Google:
 

@@ -38,7 +38,7 @@ export function registerToolsIpc(handle: Handle): void {
 
   handle(C.importSources, (c) => [
     ...c.profiles.unowned(c.profile.id).map(({ id, name, count }) => ({ id: PROFILE + id, label: `Hồ sơ "${name}" trên máy này (${count} trang)` })),
-    ...findBrowsers().map(({ id, label }) => ({ id, label }))
+    ...findBrowsers().map(({ id, label, emails }) => ({ id, label, email: emails[0] }))
   ]);
   handle(C.importFrom, (c, id) => {
     const source = asString(id, 200);
