@@ -38,13 +38,27 @@ export function SyncSettings() {
 
 function Account({ state }: { state: SyncState }) {
   const [leaving, setLeaving] = useState(false);
-  const { status, lastSyncedAt, error } = state;
+  const [photoError, setPhotoError] = useState('');
+  const { status, lastSyncedAt, error, photo } = state;
+  const changePhoto = (work: Promise<void>): void => {
+    setPhotoError('');
+    void work.catch((reason: unknown) => setPhotoError(errorText(reason)));
+  };
   const time = lastSyncedAt === null ? '' : new Date(lastSyncedAt).toLocaleTimeString('vi', { hour: '2-digit', minute: '2-digit' });
   const label = status === 'syncing' ? 'Đang đồng bộ…' : status === 'synced' ? `Đã đồng bộ lúc ${time}` : 'Chưa đồng bộ xong';
   return (
     <Card title="Tài khoản">
       <Row label={state.email!} note="Hồ sơ này chỉ dành cho tài khoản này. Đăng xuất không xóa dấu trang trên máy; người khác đăng nhập sẽ có hồ sơ riêng.">
         <button type="button" className={BUTTON} disabled={leaving} onClick={() => { setLeaving(true); void window.webcrm.sync.signOut().finally(() => setLeaving(false)); }}>Đăng xuất</button>
+      </Row>
+      <Row label="Ảnh tài khoản" note={photoError || (photo
+        ? photo.chosen ? 'Ảnh bạn đã chọn, chỉ hiện trên máy này.' : 'Lấy từ trình duyệt hoặc tài khoản Google đang dùng cùng email.'
+        : 'Không thấy ảnh của email này trên máy. Hãy chọn một ảnh PNG hoặc JPG.')}>
+        <span className="flex shrink-0 items-center gap-2">
+          {photo && <img src={photo.image} alt="Ảnh tài khoản" className="size-9 rounded-full object-cover" />}
+          {photo?.chosen && <button type="button" className={BUTTON} onClick={() => changePhoto(window.webcrm.sync.resetPhoto())}>Bỏ ảnh</button>}
+          <button type="button" className={BUTTON} onClick={() => changePhoto(window.webcrm.sync.choosePhoto())}>Chọn ảnh…</button>
+        </span>
       </Row>
       <div role="status">
         <Row label={label} note="Tự đồng bộ khi bạn sửa dấu trang, khi quay lại cửa sổ và mỗi 5 phút.">

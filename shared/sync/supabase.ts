@@ -15,6 +15,8 @@ export interface AuthSession {
   expiresAt: number;
   userId: string;
   email: string;
+  /** Ảnh mà Google đưa kèm khi đăng nhập. */
+  photoUrl?: string;
 }
 export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal }) => Promise<Response>;
 
@@ -205,7 +207,11 @@ export class SupabaseClient {
     }
     // Tính theo đồng hồ của máy này, vì đồng hồ máy chủ có thể lệch.
     const expiresAt = this.now() + (typeof lifetime === 'number' ? lifetime : 3600) * 1000;
-    return { accessToken, refreshToken, expiresAt, userId: user['id'], email: typeof user['email'] === 'string' ? user['email'] : '' };
+    const photo = object(user['user_metadata'])['avatar_url'];
+    return {
+      accessToken, refreshToken, expiresAt, userId: user['id'], email: typeof user['email'] === 'string' ? user['email'] : '',
+      ...(typeof photo === 'string' ? { photoUrl: photo } : {})
+    };
   }
 
   private async request(path: string, { method, token, body }: { method: string; token?: string; body?: object }): Promise<Reply> {

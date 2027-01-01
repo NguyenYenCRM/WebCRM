@@ -31,11 +31,16 @@ describe('chuyển dấu trang từ trình duyệt khác', () => {
       writeFileSync(join(base, p, 'Bookmarks'), '{}');
     }
     writeFileSync(join(base, 'Google/Chrome/Local State'), JSON.stringify({ profile: { info_cache: { 'Profile 2': { name: 'Công việc', user_name: 'binh@example.com' } } } }));
-    writeFileSync(join(base, 'Google/Chrome/Default/Preferences'), JSON.stringify({ account_info: [{ email: 'An@Example.com' }, null, {}] }));
     writeFileSync(join(base, 'Google/Chrome/Default/AccountBookmarks'), '{}');
+    writeFileSync(join(base, 'Google/Chrome/Default/Preferences'), JSON.stringify({ account_info: [{ email: 'An@Example.com', gaia: '123' }, { email: 'chung@example.com', gaia: '../Local State' }, null, {}] }));
+    mkdirSync(join(base, 'Google/Chrome/Accounts/Avatar Images'), { recursive: true });
+    for (const file of ['Accounts/Avatar Images/123', 'Default/Google Profile Picture.png', 'Profile 2/Google Profile Picture.png']) writeFileSync(join(base, 'Google/Chrome', file), '');
     const found = findBrowsers(base, 'darwin');
+    // Hồ sơ có hai tài khoản mà không rõ ai là chính thì không đoán ảnh chung là của ai.
+    expect(found.map((b) => b.photos)).toEqual([[], [{ email: 'an@example.com', file: join(base, 'Google/Chrome/Accounts/Avatar Images/123') }],
+      [{ email: 'binh@example.com', file: join(base, 'Google/Chrome/Profile 2/Google Profile Picture.png') }]]);
     expect(found.map((b) => b.label)).toEqual(['Cốc Cốc', 'Google Chrome (Default)', 'Google Chrome (Công việc)']);
-    expect(found.map((b) => b.emails)).toEqual([[], ['an@example.com'], ['binh@example.com']]);
+    expect(found.map((b) => b.emails)).toEqual([[], ['an@example.com', 'chung@example.com'], ['binh@example.com']]);
     expect(found.map((b) => b.files.length)).toEqual([1, 2, 1]);
   });
 });

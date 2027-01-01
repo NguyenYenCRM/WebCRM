@@ -22,6 +22,7 @@ interface Found extends ImportSource {
   files: string[];
   /** Email đang đăng nhập trong hồ sơ trình duyệt đó. */
   emails: string[];
+  photos: { email: string; file: string }[];
   /** Hồ sơ được dùng gần nhất trong trình duyệt đó. */
   current: boolean;
   /** Lần dùng gần nhất, mili giây. */
@@ -51,6 +52,7 @@ interface ProfileEntry {
   /** Tên người dùng đặt, ví dụ "Cá nhân". */
   name?: unknown;
   user_name?: unknown;
+  gaia_picture_file_name?: unknown;
 }
 function profileState(root: string): { entries: Record<string, ProfileEntry>; last: unknown } {
   try {
@@ -61,15 +63,30 @@ function profileState(root: string): { entries: Record<string, ProfileEntry>; la
   }
 }
 
-function signedInEmails(folder: string, entry: ProfileEntry | undefined): string[] {
+interface Account {
+  email: string;
+  /** Mã tài khoản, cũng là tên file ảnh của nó. */
+  gaia: string;
+}
+function signedInAccounts(folder: string, entry: ProfileEntry | undefined): Account[] {
   let accounts: unknown;
   try {
     accounts = (readJson(join(folder, 'Preferences')) as { account_info?: unknown }).account_info;
   } catch {
     // Chưa có file này thì chỉ còn tên ghi ở Local State.
   }
-  const listed = Array.isArray(accounts) ? accounts.map((a) => (a as { email?: unknown } | null)?.email) : [];
-  return [...new Set([entry?.user_name, ...listed].filter((e): e is string => typeof e === 'string' && e.includes('@')).map((e) => e.toLowerCase()))];
+  const listed = (Array.isArray(accounts) ? accounts : []) as ({ email?: unknown; gaia?: unknown } | null)[];
+  return [{ email: entry?.user_name, gaia: '' }, ...listed].flatMap((a) =>
+    typeof a?.email === 'string' && a.email.includes('@') ? [{ email: a.email.toLowerCase(), gaia: typeof a.gaia === 'string' && /^[\w-]+$/.test(a.gaia) ? a.gaia : '' }] : []);
+}
+
+/** Ảnh tài khoản: mỗi tài khoản một file ở "Accounts", còn tài khoản chính có thêm một file trong hồ sơ ("Google Profile Picture.png", "Edge Profile Picture.png"). */
+function accountPhotos(root: string, folder: string, entry: ProfileEntry | undefined, accounts: Account[]): { email: string; file: string }[] {
+  const own = accounts.flatMap(({ email, gaia }) => (gaia ? [{ email, file: join(root, 'Accounts', 'Avatar Images', gaia) }] : []));
+  const emails = new Set(accounts.map((a) => a.email));
+  const main = typeof entry?.user_name === 'string' && entry.user_name ? entry.user_name.toLowerCase() : emails.size === 1 ? accounts[0]!.email : null;
+  const names = readdirSync(folder).filter((n) => n === entry?.gaia_picture_file_name || /^[\w ]*Profile Picture\.png$/.test(n));
+  return [...own, ...(main ? names.map((n) => ({ email: main, file: join(folder, n) })) : [])].filter(({ file }) => existsSync(file));
 }
 
 function lastUsed(folder: string): number {
@@ -88,9 +105,11 @@ export function findBrowsers(base = baseDirectory(), platform = process.platform
       return profiles.map((p) => {
         const folder = join(root, p);
         const label = entries[p]?.name;
+        const accounts = signedInAccounts(folder, entries[p]);
         return {
           id: `${name}/${p}`, label: profiles.length > 1 ? `${name} (${typeof label === 'string' && label ? label : p})` : name,
-          files: FILES.map((f) => join(folder, f)).filter((f) => existsSync(f)), emails: signedInEmails(folder, entries[p]),
+          files: FILES.map((f) => join(folder, f)).filter((f) => existsSync(f)), emails: [...new Set(accounts.map((a) => a.email))],
+          photos: accountPhotos(root, folder, entries[p], accounts),
           current: p === current, usedAt: lastUsed(folder)
         };
       });

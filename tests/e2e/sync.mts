@@ -84,6 +84,11 @@ class Machine {
     writeFileSync(join(dir, 'Bookmarks'), JSON.stringify({ roots: { bookmark_bar: { type: 'folder', name: 'Favorites bar', children } } }));
     writeFileSync(join(dir, 'Preferences'), JSON.stringify({ account_info: [{ email }] }));
   }
+  /** Ảnh tài khoản mà Edge giữ trong hồ sơ của nó. */
+  edgePhoto(png: Buffer): void {
+    const base = process.platform === 'win32' ? 'Microsoft/Edge/User Data' : process.platform === 'darwin' ? 'Microsoft Edge' : 'microsoft-edge';
+    writeFileSync(join(this.home, base, 'Default', 'Edge Profile Picture.png'), png);
+  }
   /** Câu trả lời có sẵn cho hộp thoại; `asked` là những câu đã được hỏi. */
   answer = (response: number) => this.app.evaluate(({ dialog }, r) => {
     const box = globalThis as never as { asked: string[] };
@@ -423,6 +428,54 @@ await test('nút Đồng bộ cạnh trợ lý AI: chọn Edge là dấu trang h
   await edge.click();
   await p.says(/Không có gì mới/);
   await p.app.close();
+});
+await test('ảnh chủ tài khoản: tự lấy của đúng email từ Edge, chọn ảnh khác được, bỏ thì về ảnh cũ; email khác thì chỉ có chữ cái', async () => {
+  const email = `anh-${EMAIL}`;
+  const q = await new Machine('may-q', makeApp({ url: URL_, key: KEY })).start();
+  const photos = await q.app.evaluate(({ nativeImage }) => [[40, 120, 220], [200, 60, 40]].map(([r, g, b]) => {
+    const pixels = Buffer.alloc(200 * 120 * 4);
+    for (let i = 0; i < pixels.length; i += 4) pixels.set([b!, g!, r!, 255], i);
+    return nativeImage.createFromBitmap(pixels, { width: 200, height: 120 }).toPNG().toString('base64');
+  }));
+  q.edge(email, ['trang-edge-q']);
+  q.edgePhoto(Buffer.from(photos[0]!, 'base64'));
+  const avatar = q.ui.getByRole('button', { name: /^Hồ sơ: / }).locator('img');
+  assert.equal(await avatar.count(), 0);
+  await q.open();
+  await q.signIn(email);
+  await enterCode(q.ui, email);
+  await avatar.waitFor();
+  const first = await avatar.getAttribute('src');
+  assert.equal(await avatar.evaluate((i: HTMLImageElement) => i.naturalWidth), 96);
+  await q.ui.screenshot({ path: join(SHOTS, '52-anh-tai-khoan.png') });
+  const own = join(work, 'anh-toi.png');
+  writeFileSync(own, Buffer.from(photos[1]!, 'base64'));
+  const pick = (file: string) => q.app.evaluate(({ dialog }, f) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] }); }, file);
+  writeFileSync(join(work, 'hong.png'), 'không phải ảnh');
+  await pick(join(work, 'hong.png'));
+  await q.ui.getByRole('button', { name: 'Chọn ảnh…' }).click();
+  await q.says(/Không đọc được ảnh này/);
+  assert.equal(await avatar.getAttribute('src'), first);
+  await pick(own);
+  await q.ui.getByRole('button', { name: 'Chọn ảnh…' }).click();
+  await until('ảnh mới', async () => (await avatar.getAttribute('src')) !== first);
+  await q.ui.getByRole('button', { name: 'Bỏ ảnh' }).click();
+  await until('ảnh cũ', async () => (await avatar.getAttribute('src')) === first);
+  await q.ui.getByRole('button', { name: 'Đăng xuất' }).click();
+  await until('không còn ảnh', async () => (await avatar.count()) === 0);
+  await q.app.close();
+
+  const r = await new Machine('may-r', makeApp({ url: URL_, key: KEY })).start();
+  r.edge('nguoi-khac@example.com', ['trang-la']);
+  r.edgePhoto(Buffer.from(photos[0]!, 'base64'));
+  await r.answer(1);
+  await r.open();
+  await r.signIn(email);
+  await enterCode(r.ui, email);
+  await r.says(/Đã đồng bộ lúc/);
+  await r.says(/Không thấy ảnh của email này/);
+  assert.equal((await r.state()).photo, null);
+  await r.app.close();
 });
 if (fake) {
   await test('máy chủ bật Google: đăng nhập trong trình duyệt của máy, không cần mật khẩu, dấu trang tự có; hủy được', async () => {

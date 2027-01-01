@@ -11,6 +11,8 @@ Google đóng Chrome Sync với trình duyệt khác từ 15/3/2021, và Microso
 
 Muốn lấy thêm lúc nào cũng được: bấm nút **Đồng bộ** cạnh trợ lý AI rồi chọn trình duyệt. Dấu trang được chép thêm vào thanh, mục đã có thì bỏ qua.
 
+Ảnh tài khoản trên thanh công cụ cũng tự có: lấy ảnh mà Google đưa khi đăng nhập bằng Google, hoặc ảnh của đúng email đó trong Edge, Chrome, Cốc Cốc trên máy. Không thấy thì hiện chữ cái đầu. Người dùng chọn ảnh khác trong Cài đặt, mục Đăng nhập, đồng bộ; ảnh chỉ nằm trên máy, không gửi lên máy chủ.
+
 Không có bước tạo tài khoản: email chưa có tài khoản thì được tạo với mật khẩu vừa gõ.
 
 ## Nhiều người dùng chung một máy
