@@ -11,6 +11,7 @@ import type { SafetyGuard } from './safety/safety-guard';
 import type { ProfileManager } from './profile-manager';
 import type { SessionManager } from './session-manager';
 import type { ShortcutAction } from './shortcuts';
+import type { TranslateService } from './translate/translate-service';
 
 const SAVE_DELAY_MS = 800;
 const LIBRARY_DELAY_MS = 150;
@@ -37,6 +38,7 @@ export class WindowManager {
     private safety: SafetyGuard,
     private ai: AiService,
     private passwords: PasswordManager
+    private translate: TranslateService
   ) {
     app.on('before-quit', () => {
       this.saveNow(true);
@@ -66,6 +68,7 @@ export class WindowManager {
         media: this.media,
         safety: this.safety,
         ai: this.ai,
+        translate: this.translate,
         openWindow: (p, url) => void this.open(p, url ? { url } : {}),
         openProfile: (id) => this.openProfile(this.profiles.get(id)),
         removeProfile: (id) => this.removeProfile(id),

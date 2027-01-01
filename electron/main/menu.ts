@@ -58,6 +58,7 @@ export function popupMainMenu(controller: BrowserWindowController): void {
       { label: 'Về 100%', ...hint('CmdOrCtrl+0'), enabled: site && zoom !== 100, click: () => controller.command('zoom-reset') }
     ] },
     { label: 'Tìm trong trang…', ...hint('CmdOrCtrl+F'), enabled: site, click: () => controller.sendUiEvent('open-find') },
+    { label: controller.translationLabel ?? 'Dịch trang này', enabled: controller.translationLabel !== null, click: () => controller.toggleTranslation() },
     { label: 'In…', ...hint('CmdOrCtrl+P'), enabled: site, click: () => controller.command('print') },
     { label: 'Lưu thành PDF…', enabled: site, click: () => controller.command('save-pdf') },
     { label: 'Toàn màn hình', type: 'checkbox', checked: controller.window.isFullScreen(), ...hint(mac ? 'Ctrl+Cmd+F' : 'F11'), click: () => controller.command('toggle-fullscreen') },
@@ -197,6 +198,7 @@ export async function popupPageMenu(controller: BrowserWindowController, tab: Ta
     { label: 'Tiến tới', enabled: canGoForward, click: () => tab.forward() },
     { label: 'Tải lại', click: () => tab.reload() },
     SEPARATOR,
+    ...(controller.translationLabel ? [{ label: controller.translationLabel, click: () => controller.toggleTranslation() }] : []),
     ...paste,
     { label: 'Sao chép địa chỉ trang', click: () => void clipboard.writeText(tab.currentUrl) },
     { label: 'In…', click: () => controller.command('print') },

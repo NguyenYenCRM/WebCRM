@@ -9,6 +9,7 @@ import { PASSWORD_CHANNELS as PASS } from '../../shared/passwords';
 import { PRIVACY_CHANNELS as PRIV } from '../../shared/privacy';
 import { SETTINGS_CHANNELS as SET } from '../../shared/settings-api';
 import { SYNC_CHANNELS as SYNC } from '../../shared/sync/api';
+import { TRANSLATE_CHANNELS as TRANSLATE } from '../../shared/translate';
 import { UPDATE_CHANNELS as UPD } from '../../shared/update-api';
 import type { Platform, WindowState } from '../../shared/types';
 
@@ -122,6 +123,13 @@ const api: WebCrmApi = {
     analyze: () => ipcRenderer.invoke(MEDIA.analyze),
     install: () => ipcRenderer.invoke(MEDIA.install),
     download: (optionId) => ipcRenderer.invoke(MEDIA.download, optionId)
+  },
+  translation: {
+    start: (source) => ipcRenderer.invoke(TRANSLATE.start, source),
+    restore: () => ipcRenderer.invoke(TRANSLATE.restore),
+    showBar: (show) => ipcRenderer.invoke(TRANSLATE.bar, show),
+    installed: () => ipcRenderer.invoke(TRANSLATE.installed),
+    clearInstalled: () => ipcRenderer.invoke(TRANSLATE.clear)
   },
   extensions: {
     list: () => ipcRenderer.invoke(EXT.list),
