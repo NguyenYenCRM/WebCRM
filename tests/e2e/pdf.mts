@@ -64,7 +64,8 @@ const viewer = (code: string) => app.evaluate(({ webContents }, { code, prefix }
   // Tab mới nhất đứng cuối.
   return frames.filter((f) => f.url === prefix).at(-1)!.executeJavaScript(code);
 }, { code, prefix: VIEWER });
-const pages = () => until('nội dung PDF', async () => (await viewer("document.querySelector('pdf-viewer').viewport.getMostVisiblePage() + 1 && document.querySelector('pdf-viewer').shadowRoot.querySelector('#toolbar').docLength")) === 3);
+/** Lần đầu mở trình đọc trên máy Mac Intel của GitHub thường mất 3 đến 6 giây, lúc máy bận còn lâu hơn. */
+const pages = () => until('nội dung PDF', async () => (await viewer("document.querySelector('pdf-viewer').viewport.getMostVisiblePage() + 1 && document.querySelector('pdf-viewer').shadowRoot.querySelector('#toolbar').docLength")) === 3, 30_000);
 const zoom = () => viewer("Math.round(document.querySelector('pdf-viewer').viewport.getZoom() * 100)") as Promise<number>;
 const shot = async (name: string): Promise<void> => {
   await new Promise((r) => setTimeout(r, 500));
