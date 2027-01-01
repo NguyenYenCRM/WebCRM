@@ -1,4 +1,5 @@
 import type { AiApi } from './ai';
+import type { AiSiteApi } from './ai-sites';
 import type { AdBlockApi } from './adblock';
 import type { BackupApi } from './backup';
 import type { BookmarkNode, LibraryApi } from './library';
@@ -62,7 +63,7 @@ export interface EngineInput {
 }
 
 /** API duy nhất mà giao diện điều khiển nhìn thấy. Trang web KHÔNG có API này. */
-export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi, SyncApi, MediaApi, ExtensionsApi, AiApi, PasswordsApi, TranslateApi, ToolsApi, AdBlockApi, BackupApi {
+export interface WebCrmApi extends LibraryApi, PrivacyApi, SettingsApi, UpdateApi, NewsApi, SyncApi, MediaApi, ExtensionsApi, AiApi, AiSiteApi, PasswordsApi, TranslateApi, ToolsApi, AdBlockApi, BackupApi {
   platform: Platform;
   getState(): Promise<WindowState>;
   command(name: Command): Promise<void>;

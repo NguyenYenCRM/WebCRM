@@ -1,6 +1,7 @@
 import { ArrowUp, FileText, Settings as Cog, Square, SquarePen } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { MAX_QUESTION, PROVIDER_INFO, type AiMessage, type AiProvider, type AiSettings } from '../../../shared/ai';
+import { AI_SITE_INFO, AI_SITES, GOOGLE_NOTE } from '../../../shared/ai-sites';
 import { parseAnswer, type AnswerPart } from '../../../shared/answer';
 import { PasswordField, textOf } from './AccountPanel';
 import { PHONE_PROVIDERS } from './ai';
@@ -21,7 +22,14 @@ export function AiPanel() {
       {settings?.ready ? <Conversation settings={settings} /> : (
         <div className="form">
           <p><b>Hỏi đáp và tóm tắt trang đang mở</b></p>
-          <p className="muted">Để dùng, hãy chọn một dịch vụ AI và nhập khóa của bạn. Google Gemini có mức miễn phí.</p>
+          <p className="muted">Mở trang chính thức của AI trong một tab rồi đăng nhập bằng tài khoản của bạn, không cần khóa.</p>
+          {AI_SITES.map((site) => (
+            <button key={site} type="button" className="row" aria-label={`Mở ${AI_SITE_INFO[site].name}`} onClick={() => openTab(AI_SITE_INFO[site].url)}>
+              <span className="row-text"><b>{AI_SITE_INFO[site].name}</b><small>{AI_SITE_INFO[site].owner}</small></span>
+            </button>
+          ))}
+          <p className="muted">{GOOGLE_NOTE.split('.')[0]}; khi đó hãy đăng nhập bằng email, Microsoft hoặc Apple.</p>
+          <p className="muted">Muốn hỏi và tóm tắt ngay trong WebCRM thì nhập khóa của bạn. Google Gemini có mức miễn phí.</p>
           <button type="button" className="primary" onClick={() => show('ai-settings')}>Chọn dịch vụ AI</button>
         </div>
       )}

@@ -1,13 +1,15 @@
-import { ArrowUp, FileText, Settings, Sparkles, Square, SquarePen, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, FileText, RotateCw, Settings, Sparkles, Square, SquareArrowOutUpRight, SquarePen, X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { EMPTY_CHAT, MAX_QUESTION, PROVIDER_INFO, type AiChat, type AiMessage, type AiSettings } from '../../../shared/ai';
+import { AI_SITE_INFO } from '../../../shared/ai-sites';
 import { useLibrary } from '../../hooks/useLibrary';
 import { showSettingsSection } from '../../pages/settings-section';
 import { useActiveTab } from '../../stores/browser-store';
-import { showPanel } from '../../stores/panel-store';
+import { showPanel, usePanelStore } from '../../stores/panel-store';
 import { errorText } from '../../utils/errors';
 import { IconButton } from '../browser/IconButton';
-import { PANEL_CLASS, PANEL_REM, PRIMARY } from '../sidebar/PanelParts';
+import { PANEL_CLASS, PANEL_REM, WIDE_PANEL_REM } from '../sidebar/PanelParts';
+import { SiteFrame, SitePicker, useAiSite } from './AiSites';
 import { Answer } from './Answer';
 
 const load = (): Promise<AiSettings> => window.webcrm.ai.settings();
@@ -27,27 +29,36 @@ function useChat(): AiChat {
 export function AiPanel() {
   const settings = useLibrary('ai', load);
   const chat = useChat();
+  const state = useAiSite();
+  const [tip, setTip] = useState(false);
+  const choice = state?.choice ?? null;
+  const site = choice === 'key' ? null : choice;
+  const asking = choice === 'key' && !!settings?.ready;
+  useEffect(() => {
+    usePanelStore.setState({ wide: site !== null });
+    return () => usePanelStore.setState({ wide: false });
+  }, [site]);
   return (
-    <aside aria-label="Trợ lý AI" style={{ width: `${PANEL_REM}rem` }} className={PANEL_CLASS}>
-      <div className="flex items-center gap-1 border-b border-slate-200 p-2 dark:border-white/10">
-        <Sparkles className="ml-1 size-4 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden />
-        <h2 className="min-w-0 flex-1 truncate px-1 text-sm font-semibold">Trợ lý AI</h2>
-        {chat.messages.length > 0 && <IconButton icon={SquarePen} label="Cuộc trò chuyện mới" onClick={() => void window.webcrm.ai.clear()} />}
-        <IconButton icon={Settings} label="Cài đặt trợ lý AI" onClick={() => showSettingsSection('ai')} />
+    // Trang AI nằm dưới giao diện khi có hộp thoại mở, nên chỗ của nó phải trong suốt.
+    <aside aria-label="Trợ lý AI" style={{ width: `${site ? WIDE_PANEL_REM : PANEL_REM}rem` }} className={site ? PANEL_CLASS.replace('bg-slate-50', '').replace('dark:bg-slate-900', '') : PANEL_CLASS}>
+      <div className="flex items-center gap-1 border-b border-slate-200 bg-slate-50 p-2 dark:border-white/10 dark:bg-slate-900">
+        {site || asking
+          ? <IconButton icon={ArrowLeft} label="Chọn AI khác" onClick={() => void window.webcrm.aiSite.choose(null)} />
+          : <Sparkles className="ml-1 size-4 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden />}
+        <h2 className="min-w-0 flex-1 truncate px-1 text-sm font-semibold">{site ? AI_SITE_INFO[site].name : 'Trợ lý AI'}</h2>
+        {site && state?.loading && <span role="status" className="text-xs text-slate-600 dark:text-slate-300">Đang mở…</span>}
+        {site && <IconButton icon={RotateCw} label="Tải lại trang AI" onClick={() => void window.webcrm.aiSite.command('reload')} />}
+        {site && <IconButton icon={SquareArrowOutUpRight} label="Mở trong tab" onClick={() => void window.webcrm.aiSite.command('open-tab')} />}
+        {asking && chat.messages.length > 0 && <IconButton icon={SquarePen} label="Cuộc trò chuyện mới" onClick={() => void window.webcrm.ai.clear()} />}
+        {!site && <IconButton icon={Settings} label="Cài đặt trợ lý AI" onClick={() => showSettingsSection('ai')} />}
         <IconButton icon={X} label="Đóng trợ lý AI" onClick={() => showPanel(null)} />
       </div>
-      {settings && (settings.ready ? <Conversation chat={chat} settings={settings} /> : <Setup />)}
+      {state && settings && (
+        site ? <SiteFrame key={site} site={site} state={state} tip={tip} onCloseTip={() => setTip(false)} quote={chat.quote} />
+          : asking ? <Conversation chat={chat} settings={settings} />
+            : <SitePicker hasKey={settings.ready} onPick={() => setTip(true)} />
+      )}
     </aside>
-  );
-}
-
-function Setup() {
-  return (
-    <div className="space-y-3 p-5 text-sm">
-      <p className="font-medium">Hỏi đáp và tóm tắt trang đang mở</p>
-      <p className="text-slate-600 dark:text-slate-300">Để dùng, hãy chọn một dịch vụ AI và nhập khóa của bạn. Google Gemini có mức miễn phí.</p>
-      <button type="button" className={PRIMARY} onClick={() => showSettingsSection('ai')}>Chọn dịch vụ AI</button>
-    </div>
   );
 }
 

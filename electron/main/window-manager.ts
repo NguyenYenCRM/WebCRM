@@ -183,7 +183,7 @@ export class WindowManager {
   }
 
   byTab(contents: WebContents): BrowserWindowController | undefined {
-    return [...this.windows].find((w) => w.tabs.all.some((t) => t.contents === contents));
+    return [...this.windows].find((w) => w.sideTab?.contents === contents || w.tabs.all.some((t) => t.contents === contents));
   }
 
   of(profile: ProfileContext): BrowserWindowController[] {

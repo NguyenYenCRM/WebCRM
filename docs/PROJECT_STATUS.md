@@ -115,6 +115,11 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 - Android, iPhone, iPad có thêm: đăng nhập và đồng bộ dấu trang, trợ lý AI (Gemini, ChatGPT, Claude), lưu và tự điền mật khẩu, chặn quảng cáo, mở trang bị mạng chặn tên, dịch trang ngay trên máy. Cách làm và phần còn khác bản máy tính: [mobile/README.md](../mobile/README.md).
 - Máy tính: trong Cài đặt có sao lưu, khôi phục và xuất lịch sử.
 
+**Trợ lý AI đăng nhập bằng tài khoản** (sau 0.12.0)
+
+- Máy tính: nút Trợ lý AI hiện danh sách ChatGPT, Claude, Copilot, Gemini. Chọn một AI thì trang chính thức của nó mở trong bảng để đăng nhập, không cần khóa. Điện thoại: cùng danh sách, trang mở trong tab mới.
+- Chưa đăng nhập thử bằng tài khoản thật ở trang nào, vì môi trường thử không mở được các trang đó. Bài thử dùng trang giả (`tests/e2e/ai.mts`, `mobile/tests/pages.mts`).
+
 ## Kết quả kiểm thử (Linux, Electron 45.8.3)
 
 - Bộ cài `.exe`: cài, tạo lối tắt và gỡ đều được trong Wine (đã bỏ PowerShell giả của Wine). WebCRM không mở được trong Wine, và bản Electron gốc cũng vậy; trên Windows thật của GitHub thì cài và mở được.

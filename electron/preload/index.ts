@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { ADBLOCK_CHANNELS as ADS } from '../../shared/adblock';
 import { CHANNELS, type UiEvent, type WebCrmApi } from '../../shared/ipc';
 import { AI_CHANNELS as AI, type AiChat } from '../../shared/ai';
+import { AI_SITE_CHANNELS as SITE, type AiSiteState } from '../../shared/ai-sites';
 import { BACKUP_CHANNELS as BACKUP } from '../../shared/backup';
 import { LIBRARY_CHANNELS as LIB, type LibraryTopic } from '../../shared/library';
 import { MEDIA_CHANNELS as MEDIA } from '../../shared/media';
@@ -169,6 +170,14 @@ const api: WebCrmApi = {
     clear: () => ipcRenderer.invoke(AI.clear),
     dropQuote: () => ipcRenderer.invoke(AI.dropQuote)
   },
+  aiSite: {
+    state: () => ipcRenderer.invoke(SITE.state),
+    choose: (choice) => ipcRenderer.invoke(SITE.choose, choice),
+    place: (bounds) => ipcRenderer.invoke(SITE.place, bounds),
+    command: (command) => ipcRenderer.invoke(SITE.command, command),
+    copy: () => ipcRenderer.invoke(SITE.copy)
+  },
+  onAiSite: (listener) => subscribe<AiSiteState>(SITE.changed, listener),
   onAiChat: (listener) => subscribe<AiChat>(AI.changed, listener),
   passwords: {
     list: () => ipcRenderer.invoke(PASS.list),

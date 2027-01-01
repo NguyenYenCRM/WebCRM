@@ -14,7 +14,7 @@ import { AccountPicker } from './components/passwords/AccountPicker';
 import { PasswordBar } from './components/passwords/PasswordBar';
 import { ClearDataDialog } from './components/privacy/ClearDataDialog';
 import { PermissionBar } from './components/privacy/PermissionBar';
-import { PANEL_REM } from './components/sidebar/PanelParts';
+import { PANEL_REM, WIDE_PANEL_REM } from './components/sidebar/PanelParts';
 import { SidePanel } from './components/sidebar/SidePanel';
 import { TabStrip } from './components/tabs/TabStrip';
 import { Dialog } from './components/browser/Dialog';
@@ -36,6 +36,7 @@ export function App() {
   const chrome = useRef<HTMLElement>(null);
   const tab = useActiveTab();
   const panel = usePanelStore((s) => s.panel);
+  const wide = usePanelStore((s) => s.wide);
   const showBar = usePreference('bookmarks.showBar');
   const isPrivate = useBrowserStore((s) => s.isPrivate);
   const fullscreen = useBrowserStore((s) => s.fullscreen);
@@ -48,7 +49,7 @@ export function App() {
 
   useEffect(connectBrowserStore, []);
   useEffect(connectPanelStore, []);
-  useContentInsets(chrome, Math.round(16 * scale * ((sidebar ? SIDEBAR_REM : 0) + (panel ? PANEL_REM : 0))));
+  useContentInsets(chrome, Math.round(16 * scale * ((sidebar ? SIDEBAR_REM : 0) + (panel ? (wide ? WIDE_PANEL_REM : PANEL_REM) : 0))));
   useEffect(() => window.webcrm.onUiEvent((event) => {
     if (event === 'open-sync') showSettingsSection('sync');
     if (event === 'open-passwords') showSettingsSection('passwords');
