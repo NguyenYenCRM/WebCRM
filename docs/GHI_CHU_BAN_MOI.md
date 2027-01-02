@@ -1,7 +1,9 @@
 **Có gì mới**
 
-- Trên máy tính, xem, chép, sửa hoặc xuất mật khẩu đã lưu phải qua mật khẩu đăng nhập của máy. Mật khẩu đang hiện tự ẩn sau 30 giây. Máy chưa đặt mật khẩu đăng nhập thì không xem được, nhưng tự điền vẫn chạy.
-- Trên Mac, các lần tự cập nhật sau bản này không còn hiện hộp hỏi mật khẩu cho "WebCRM Safe Storage". Riêng lần lên bản này macOS còn hỏi một lần: nhập mật khẩu đăng nhập Mac rồi bấm Always Allow (Luôn cho phép).
+- Trang tab mới trên máy tính chỉ còn logo, ngày giờ và tin tức. Đã bỏ Lối tắt của bạn, Yêu thích và Website truy cập gần đây. Dấu trang, thanh dấu trang và lịch sử vẫn như cũ.
+- Thêm bốn ô tin: Kinh tế, Công nghệ, Giáo dục, Thể thao. Tin tự làm mới mỗi 2 phút khi trang tab mới đang mở.
+- Trên Windows, cài hoặc cập nhật xong là WebCRM tự mở, và lần mở đầu tiên sau khi cài bớt bị khựng.
+- Trên Windows và Mac, nếu bạn đóng WebCRM khi có bản mới đang chờ, WebCRM cài xong rồi tự mở lại.
 
 **Chọn đúng file cho máy của bạn**
 
