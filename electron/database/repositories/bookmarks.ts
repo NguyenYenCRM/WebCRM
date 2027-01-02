@@ -226,6 +226,13 @@ export class BookmarksRepository {
     return this.get(id);
   }
 
+  /** Ghi nhiều biểu tượng trong một lần, để ổ đĩa không phải ghi riêng cho từng dấu trang. */
+  setIcons(icons: Iterable<readonly [id: number, icon: string]>): void {
+    this.#db.transaction(() => {
+      for (const [id, icon] of icons) this.setIcon(id, icon);
+    });
+  }
+
   createFolder(input: { title: string; parentId?: number; index?: number; createdAt?: number }): BookmarkFolder {
     const title = check.text(input.title, 'Tên thư mục');
     return this.#db.transaction(() => {

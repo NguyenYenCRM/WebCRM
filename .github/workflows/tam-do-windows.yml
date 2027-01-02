@@ -15,31 +15,27 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci
       - run: npm run dist:win
-      - name: Cài như người dùng bấm đúp và theo dõi máy
+      - name: Cài theo ba cách, không ai bấm gì
         shell: pwsh
         run: |
-          try { Set-MpPreference -DisableRealtimeMonitoring $false; Remove-MpPreference -ExclusionPath (Get-MpPreference).ExclusionPath -ErrorAction SilentlyContinue } catch { "$_" }
-          Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AMRunningMode | Format-List
           $setup = (Get-Item dist/WebCRM-*-Windows-Setup.exe).FullName
-          "Bộ cài: $([int]((Get-Item $setup).Length/1MB)) MB, số nhân: $env:NUMBER_OF_PROCESSORS"
-          foreach ($lan in 1, 2) {
-            "=== Lần cài $lan (2 = cài đè khi WebCRM đang mở)"
-            $t0 = Get-Date; $last = @{}; $p = Start-Process $setup -PassThru
-            $shown = $null; $done = $null
-            while (((Get-Date) - $t0).TotalSeconds -lt 75) {
-              Start-Sleep 2
-              $s = [int]((Get-Date) - $t0).TotalSeconds
-              if (-not $done -and $p.HasExited) { $done = $s; "$s giây: bộ cài xong, mã $($p.ExitCode)" }
-              $w = Get-Process WebCRM -ErrorAction SilentlyContinue | ? { $_.MainWindowHandle -ne 0 -and $_.StartTime -gt $t0 }
-              if (-not $shown -and $w) { $shown = $s; "$s giây: cửa sổ WebCRM hiện: $($w[0].MainWindowTitle)" }
-              $use = @{}; Get-CimInstance Win32_Process | % { $use[$_.Name] += ($_.KernelModeTime + $_.UserModeTime) / 1e7 }
-              $top = $use.GetEnumerator() | % { [pscustomobject]@{ N = $_.Key; D = $_.Value - [double]$last[$_.Key] } } | ? { $last.Count -and $_.D -gt 0.2 } | Sort-Object D -Descending | Select-Object -First 5
-              "$s giây: $(($top | % { "$($_.N)=$([math]::Round($_.D,1))" }) -join ' ')"
-              $last = $use
+          $bad = 0
+          foreach ($way in 'lần đầu', 'cài đè khi đang mở', 'bản cũ tự cập nhật im lặng') {
+            $t0 = Get-Date
+            if ($way -like 'bản cũ*') { $p = Start-Process $setup -ArgumentList '--updated', '/S' -PassThru } else { $p = Start-Process $setup -PassThru }
+            $shown = $null
+            while (-not $shown -and ((Get-Date) - $t0).TotalSeconds -lt 90) {
+              Start-Sleep 1
+              if (Get-Process WebCRM -ErrorAction SilentlyContinue | ? { $_.MainWindowHandle -ne 0 -and $_.StartTime -gt $t0 }) { $shown = [int]((Get-Date) - $t0).TotalSeconds }
             }
-            "KẾT QUẢ lần ${lan}: bộ cài xong ở giây $done, cửa sổ hiện ở giây $shown"
+            if (-not $shown) { $bad = 1 }
+            "KẾT QUẢ ${way}: cửa sổ hiện ở giây $shown"
+            Start-Sleep 5
           }
           Get-Process WebCRM -ErrorAction SilentlyContinue | Stop-Process -Force
-      - name: Đo lần mở đầu tiên
+          exit $bad
+      - if: '!cancelled()'
+        name: Đo lần mở đầu tiên
         shell: pwsh
+        env: { GIAY: 30 }
         run: node tests/e2e/first-run.mjs (Get-Item "$env:LOCALAPPDATA/Programs/*/WebCRM.exe").FullName

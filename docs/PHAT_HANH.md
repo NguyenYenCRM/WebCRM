@@ -5,7 +5,7 @@
 - WebCRM hỏi `api.github.com` bản phát hành mới nhất của kho ghi ở `updateRepository` trong `package.json`. Để trống thì phần cập nhật tắt.
 - Kho chứa bộ cài phải **công khai**. Ứng dụng không mang theo token, nên không đọc được kho riêng tư.
 - Ứng dụng đang chạy hỏi mỗi giờ một lần. Có bản mới thì chọn file theo máy, tải ngầm vào thư mục `updates` trong dữ liệu WebCRM, rồi so mã SHA-256 mà GitHub công bố. File không khớp thì bị xóa.
-- Windows: chạy bộ cài im lặng khi ứng dụng thoát. Mac: giải nén, kiểm tra chữ ký và số phiên bản, rồi thay ứng dụng sau khi thoát. Ubuntu: cài `.deb` qua hộp thoại mật khẩu của hệ thống (`pkexec`). Android: `PackageInstaller`, không hỏi lại từ Android 12. Hai lần cài không được thì ứng dụng thôi tự cài bản đó và hướng dẫn cài tay.
+- Windows: chạy bộ cài khi ứng dụng thoát, rồi bộ cài mở WebCRM. Mac: giải nén, kiểm tra chữ ký và số phiên bản, rồi thay ứng dụng sau khi thoát. Ubuntu: cài `.deb` qua hộp thoại mật khẩu của hệ thống (`pkexec`). Android: `PackageInstaller`, không hỏi lại từ Android 12. Hai lần cài không được thì ứng dụng thôi tự cài bản đó và hướng dẫn cài tay.
 - Bấm Publish là bản mới tự vào máy của mọi người, kể cả người không bấm gì. Hãy thử kỹ bản nháp. Nếu lỡ ra bản lỗi, xóa bản đó hoặc đặt bản cũ làm mới nhất: máy chưa kịp cài sẽ bỏ nó, máy đã cài thì cần một bản có số cao hơn.
 - Mã SHA-256 không giúp gì nếu tài khoản GitHub bị chiếm. Hãy bật xác thực hai bước cho tài khoản.
 

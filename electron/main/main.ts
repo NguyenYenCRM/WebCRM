@@ -145,7 +145,7 @@ async function start(): Promise<void> {
       const losses = [windows.hasPrivate && 'Các tab trong cửa sổ riêng tư sẽ mất.', windows.isDownloading && 'File đang tải sẽ bị ngắt.'].filter(Boolean);
       if (!losses.length) return true;
       const { response } = await dialog.showMessageBox({
-        type: 'question', message: 'Mở lại WebCRM để cập nhật ngay?', detail: `${losses.join(' ')} Nếu để sau, bản mới tự cài khi bạn đóng ứng dụng.`, buttons: ['Mở lại ngay', 'Để sau'], defaultId: 1, cancelId: 1
+        type: 'question', message: 'Mở lại WebCRM để cập nhật ngay?', detail: `${losses.join(' ')} Nếu để sau, bản mới tự cài rồi mở lên khi bạn đóng ứng dụng.`, buttons: ['Mở lại ngay', 'Để sau'], defaultId: 1, cancelId: 1
       });
       return response === 0;
     }
@@ -201,7 +201,7 @@ async function start(): Promise<void> {
   setInterval(() => {
     if (windows.count > 0 || windows.isDownloading || !updater.installsOnQuit) emptySince = 0;
     else if (!emptySince) emptySince = Date.now();
-    else if (Date.now() - emptySince > 60_000) app.quit();
+    else if (Date.now() - emptySince > 60_000) updater.installUnattended();
   }, 15_000).unref();
 }
 

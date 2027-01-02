@@ -53,4 +53,14 @@ describe('biểu tượng website', () => {
     expect(bookmarks.count()).toBe(1);
     data.close();
   });
+
+  it('ghi nhiều biểu tượng một lần: đủ cả, một mục lỗi thì không ghi gì', () => {
+    const { bookmarks } = WebCrmData.open(':memory:').forProfile('default');
+    const [a, b] = ['https://a.vn/', 'https://b.vn/'].map((url) => bookmarks.add({ url, title: url }).id) as [number, number];
+    const icon = 'data:image/png;base64,AAAA';
+    expect(() => bookmarks.setIcons([[a, icon], [999_999, icon]])).toThrow();
+    expect(bookmarks.get(a).faviconUrl).toBeNull();
+    bookmarks.setIcons([[a, icon], [b, icon]]);
+    expect([a, b].map((id) => bookmarks.get(id).faviconUrl)).toEqual([icon, icon]);
+  });
 });
