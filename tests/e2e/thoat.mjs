@@ -2,7 +2,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
+import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 const [binary, minutes] = process.argv.slice(2);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -12,6 +12,10 @@ const site = `http://127.0.0.1:${server.address().port}/`;
 const end = Date.now() + Number(minutes) * 60_000;
 const times = []; let hangs = 0;
 for (let n = 0; Date.now() < end && hangs < 4; n++) {
+  // Giống lần mở đầu tiên trên máy chậm: xóa bộ nhớ đệm ổ đĩa, bắt máy làm việc khác.
+  const load = [0, 2, 4][n % 3] * cpus().length;
+  const busy = Array.from({ length: load }, () => spawn('yes', { stdio: 'ignore' }));
+  if (n % 2 === 0) { try { execFileSync('sudo', ['purge']); } catch {} }
   const port = 9400 + n % 500;
   const userData = mkdtempSync(join(tmpdir(), 'thoat-'));
   const child = spawn(binary, [`--remote-debugging-port=${port}`, `--user-data-dir=${userData}`], { stdio: 'ignore' });
@@ -19,7 +23,7 @@ for (let n = 0; Date.now() < end && hangs < 4; n++) {
   const json = async (p) => (await fetch(`http://127.0.0.1:${port}/json/${p}`)).json();
   let page; const from = Date.now();
   while (!page && !gone && Date.now() - from < 120_000) { page = await json('list').then((l) => l.find((p) => p.url.startsWith('webcrm://ui')), () => null); await sleep(200); }
-  if (!page) { console.log(`#${n} không mở được`); child.kill('SIGKILL'); continue; }
+  if (!page) { console.log(`#${n} tải ${load}, không mở được`); child.kill('SIGKILL'); busy.forEach((b) => b.kill()); continue; }
   const opened = Date.now() - from;
   const wait = [500, 3000, 6000, 10_000][n % 4];
   await sleep(wait / 2);
@@ -29,11 +33,11 @@ for (let n = 0; Date.now() < end && hangs < 4; n++) {
   const control = new WebSocket((await json('version')).webSocketDebuggerUrl); await new Promise((done) => { control.onopen = done; });
   const t = Date.now();
   control.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
-  const result = await Promise.race([exit, sleep(15_000)]);
-  if (result) { times.push(Date.now() - t); console.log(`#${n} mở ${opened} ms, chờ ${wait}, thoát sau ${times.at(-1)} ms, ${result}`); }
+  const result = await Promise.race([exit, sleep(25_000)]);
+  if (result) { times.push(Date.now() - t); console.log(`#${n} tải ${load}, mở ${opened} ms, chờ ${wait}, thoát sau ${times.at(-1)} ms, ${result}`); }
   else {
     hangs++;
-    console.log(`#${n} TREO, mở ${opened} ms, chờ ${wait}`);
+    console.log(`#${n} tải ${load}, TREO, mở ${opened} ms, chờ ${wait}`);
     console.log(execFileSync('ps', ['-axo', 'pid,ppid,stat,etime,command'], { encoding: 'utf8' }).split('\n').filter((l) => /WebCRM|SecurityAgent/.test(l)).map((l) => l.slice(0, 260)).join('\n'));
     console.log(await json('list').then((l) => l.map((p) => p.url), (e) => `cổng điều khiển: ${e.message}`));
     try { execFileSync('sample', [String(child.pid), '2', '-file', '/tmp/mau.txt'], { stdio: 'ignore' }); console.log('BẮT ĐẦU MẪU\n' + readFileSync('/tmp/mau.txt', 'utf8') + '\nHẾT MẪU'); } catch (e) { console.log(e.message); }
@@ -41,6 +45,7 @@ for (let n = 0; Date.now() < end && hangs < 4; n++) {
     child.kill('SIGKILL'); await exit;
   }
   ui.close(); control.close();
+  busy.forEach((b) => b.kill());
   rmSync(userData, { recursive: true, force: true, maxRetries: 5 });
 }
 times.sort((a, b) => a - b);
