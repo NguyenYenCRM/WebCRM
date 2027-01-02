@@ -90,8 +90,12 @@ async function open(port) {
       const browser = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
       const control = new WebSocket(browser.webSocketDebuggerUrl);
       control.onopen = () => control.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
-      const closed = await Promise.race([gone.then(() => true), sleep(20_000).then(() => false)]);
-      if (!closed) child.kill('SIGKILL');
+      // Máy Mac bận có thể giữ ứng dụng lại tới lúc electron/main/quit-guard.ts buộc nó thoát.
+      const closed = await Promise.race([gone.then(() => true), sleep(40_000).then(() => false)]);
+      if (!closed) {
+        diagnose(child.pid);
+        child.kill('SIGKILL');
+      }
       return closed;
     }
   };

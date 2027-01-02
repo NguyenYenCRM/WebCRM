@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 
 /** Lúc bình thường ứng dụng thoát dưới 1 giây, máy rất bận thì vài giây. */
-const PATIENCE_SECONDS = 15;
+const PATIENCE_SECONDS = 10;
 
 const WATCH = `trap '' HUP TERM
 n=0

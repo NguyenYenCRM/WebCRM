@@ -36,6 +36,7 @@ File chính của Giai đoạn 4: `shared/privacy.ts`, `electron/main/{profile-m
 - Thanh bên bật/tắt được. Lịch sử có biểu tượng website.
 - Xóa toàn bộ lịch sử giờ xóa cả nút Back của tab đang mở, mức thu phóng đã nhớ và sổ ghi nội bộ của Chromium.
 - Đã sửa: thoát ứng dụng rồi mở lại thì các tab được khôi phục không còn nằm trùng trong danh sách "vừa đóng".
+- Đã sửa: trên Mac chip Apple đang bận, WebCRM đóng hết cửa sổ nhưng không thoát hẳn, nên không mở lại được và bản tự cập nhật không cài. Giờ nếu sau 10 giây vẫn đứng yên thì nó được buộc dừng, sau khi dữ liệu đã lưu xong (`electron/main/quit-guard.ts`).
 
 File chính của Giai đoạn 5: `shared/settings.ts`, `shared/settings-api.ts`, `electron/main/{preferences,internal-pages,page-tools,new-tab-data,site-data,pending-cleanup}.ts`, `electron/main/ipc/settings.ts`, `src/pages/{SettingsPage,NewTabPage}.tsx`, `src/components/{settings,newtab}/`, `electron/database/migrations/002-site-icons.ts`, `tests/e2e/tools.mts`.
 
