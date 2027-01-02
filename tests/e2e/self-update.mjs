@@ -120,7 +120,7 @@ try {
 
   if (mode === 'dong') {
     await close();
-    await until('bản cũ thoát', () => exited(old), 30_000);
+    await until('bản cũ thoát', () => exited(old));
     await until('bản mới vào đúng chỗ', () => installed() === version, 120_000, 1000);
     if (platform === 'win32') await until('bộ cài chạy xong', () => powershell(`(Get-Process | ? Name -like 'WebCRM-*-Setup').Count`) === '0');
     // Trên Mac, bản mới chạy ngầm một lát để nhận khóa rồi tự thoát.

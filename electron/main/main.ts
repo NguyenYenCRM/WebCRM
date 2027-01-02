@@ -17,6 +17,7 @@ import { ProfileManager } from './profile-manager';
 import { SafetyGuard } from './safety/safety-guard';
 import { SecureDns } from './secure-dns';
 import { registerScheme } from './protocol';
+import { endIfStuck } from './quit-guard';
 import { SessionManager } from './session-manager';
 import { SyncManager } from './sync-manager';
 import { TranslateService } from './translate/translate-service';
@@ -160,6 +161,7 @@ async function start(): Promise<void> {
     icons.closeAll();
     profiles.close();
   });
+  if (process.platform === 'darwin') app.on('quit', () => endIfStuck());
   app.on('browser-window-focus', () => {
     sync.refresh();
     icons.schedule();
