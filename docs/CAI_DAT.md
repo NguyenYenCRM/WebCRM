@@ -65,7 +65,7 @@ Dấu trang, lịch sử, hồ sơ và cài đặt nằm ở `%APPDATA%\WebCRM` 
 
 Từ bản 0.12.0, WebCRM tự cập nhật. Mỗi giờ nó hỏi GitHub một lần, tự tải bản mới trong lúc bạn dùng, và không bao giờ tự đóng khi bạn đang dùng. Dữ liệu và các tab được giữ nguyên. Tắt được ở **Cài đặt > Giới thiệu và cập nhật > Tự cập nhật**.
 
-- Windows, Mac: bản mới tự cài khi bạn đóng WebCRM. Muốn dùng ngay thì bấm **Cập nhật ngay**, WebCRM mở lại cùng các tab. Trên Mac, WebCRM phải nằm trong thư mục Ứng dụng; nếu macOS không cho tự thay (ứng dụng chưa có chữ ký Apple), WebCRM đưa file ra thư mục Tải xuống và chỉ cách thay.
+- Windows, Mac: bản mới tự cài khi bạn đóng WebCRM. Muốn dùng ngay thì bấm **Cập nhật ngay**, WebCRM mở lại cùng các tab. Trên Mac, WebCRM phải nằm trong thư mục Ứng dụng; nếu macOS không cho tự thay (ứng dụng chưa có chữ ký Apple), WebCRM đưa file ra thư mục Tải xuống và chỉ cách thay. Khi bản cũ chưa có phần trao khóa, hoặc khi bạn tự cài bằng file `.dmg`, macOS hỏi một lần "WebCRM wants to access key…": nhập mật khẩu đăng nhập Mac rồi bấm **Always Allow**. Các lần tự cập nhật sau đó không hỏi nữa.
 - Ubuntu: bấm **Cập nhật ngay** rồi nhập mật khẩu của máy.
 - Android: lần đầu bấm **Cập nhật ngay** trong Cài đặt và cho phép WebCRM cài ứng dụng. Sau đó, trên Android 12 trở lên, bản mới tự cài khi bạn rời WebCRM khoảng 15 phút. Android cũ hơn hỏi lại mỗi lần.
 - iPhone và iPad: Apple không cho ứng dụng cài ngoài App Store tự cập nhật. WebCRM chỉ báo có bản mới; bạn cài lại từ máy Mac như lần đầu.

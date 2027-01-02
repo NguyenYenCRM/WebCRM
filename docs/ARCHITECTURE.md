@@ -85,6 +85,7 @@ Electron bỏ macOS 10.15 từ bản 33, macOS 11 từ bản 38 và macOS 12 t�
   - Ubuntu: `pkcheck` với luật `auth_self` mà gói `.deb` cài vào `/usr/share/polkit-1/actions`. Tài khoản không có mật khẩu thì polkit cho qua mà không hỏi, nên phải xem `passwd -S` trước.
   - Máy không có mật khẩu đăng nhập, hoặc không mở được cửa sổ hỏi, thì không cho xem. Tự điền vẫn chạy.
 - `scripts/build-unlock.mjs` dịch hai chương trình trên bằng công cụ có sẵn của Mac và Windows. Chạy từ mã nguồn thì gọi `npm run native` một lần; trên Ubuntu cần chép file luật vào thư mục của polkit.
+- Trên Mac, khóa `WebCRM Safe Storage` chỉ mở cho đúng bản ứng dụng đã tạo nó. Ứng dụng không có chữ ký Apple được nhận ra bằng cdhash, nên bản nào cũng bị coi là ứng dụng lạ; ký mọi bản bằng cùng một chứng chỉ tự tạo cũng vậy (đã thử trên macOS 15 và 26). Vì thế lúc tự cập nhật, bản cũ đọc khóa (`native/keychain.c`), script thay ứng dụng kiểm tra cdhash của bản mới rồi đưa khóa vào đầu vào chuẩn của nó (`--nhan-khoa`), và bản mới cất lại đúng khóa đó dưới tên mình. Khóa không nằm trong tham số dòng lệnh hay trên đĩa. Không trao được thì macOS hỏi mật khẩu như thường, không mất dữ liệu. Nếu sau này có Apple Developer ID thì bỏ được phần này.
 
 ## Mở trang bị chặn DNS
 

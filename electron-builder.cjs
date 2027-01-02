@@ -72,7 +72,12 @@ module.exports = {
     icon: 'build/icon.icns',
     category: 'public.app-category.productivity',
     identity: null,
-    extraResources: [{ from: 'out-native/mac-${arch}', to: 'mo-khoa' }, ...(legacy ? [{ from: 'vendor/sqlite/electron-v128-darwin-${arch}/better_sqlite3.node', to: 'better_sqlite3.node' }] : [])],
+    extraResources: [
+      { from: 'out-native/mac-${arch}', to: 'mo-khoa' },
+      // Tạo bởi scripts/build-mac.mjs, chỉ trên máy Mac.
+      ...(process.platform === 'darwin' ? [{ from: 'vendor/keychain/${arch}/keychain.node', to: 'keychain.node' }] : []),
+      ...(legacy ? [{ from: 'vendor/sqlite/electron-v128-darwin-${arch}/better_sqlite3.node', to: 'better_sqlite3.node' }] : [])
+    ],
     extendInfo: {
       // Cho phép chọn WebCRM làm trình duyệt mặc định trên Mac.
       CFBundleURLTypes: [{ CFBundleURLName: 'Địa chỉ web', CFBundleTypeRole: 'Viewer', CFBundleURLSchemes: ['http', 'https'] }],

@@ -71,9 +71,8 @@ async function evaluate(expression) {
 }
 const state = () => evaluate('window.webcrm.getState()');
 const running = async () => /WebCRM\/([\d.]+)/.exec((await json('version'))['User-Agent'])[1];
-/** Chuỗi khóa giả: mỗi bản Mac có chữ ký khác nhau nên macOS sẽ hỏi mật khẩu khi bản mới đọc khóa của bản cũ, và máy thử không ai trả lời. */
+/** Dùng Chuỗi khóa thật của Mac: nếu bản cũ không trao được khóa thì macOS hỏi mật khẩu, không ai trả lời và bài thử hỏng ở bước đọc lại mật khẩu. */
 const launch = () => spawn(binary, [
-  ...(platform === 'darwin' ? ['--use-mock-keychain'] : []),
   `--remote-debugging-port=${PORT}`, '--no-proxy-server', '--ignore-certificate-errors', `--host-resolver-rules=MAP api.github.com:443 127.0.0.1:${github},MAP github.com:443 127.0.0.1:${github}`
 ], { stdio: ['ignore', 'inherit', 'inherit'] });
 const exited = (child) => child.exitCode !== null || child.signalCode !== null;
@@ -89,6 +88,9 @@ const installed = () => {
   if (platform === 'darwin') return output('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString', resolve(binary, '../../Info.plist')]).trim();
   return output('dpkg-query', ['-W', '-f=${Version}', 'webcrm']).trim();
 };
+/** Bản nào đang được macOS cho đọc khóa mà không hỏi. */
+const keyOwners = () => /0x00000007 <blob>="WebCRM Safe Storage"\n[\s\S]*?(?=\nkeychain: |$)/.exec(output('security', ['dump-keychain', '-a']))?.[0].match(/cdhash:[0-9a-f]+/g) ?? [];
+const signatureOf = () => `cdhash:${/^CDHash=(\w+)$/m.exec(execFileSync('/bin/sh', ['-c', 'codesign -dvvv "$1" 2>&1', 'sh', resolve(binary, '../../..')], { encoding: 'utf8' }))[1]}`;
 const mainProcesses = () => (platform === 'win32'
   ? powershell(`Get-CimInstance Win32_Process -Filter "Name='WebCRM.exe'" | ? { $_.CommandLine -notmatch '--type=' } | % ProcessId`)
   : output('pgrep', ['-f', `^${binary}`])).split(/\s+/).filter(Boolean);
@@ -104,6 +106,10 @@ try {
   if (platform === 'linux' && mode === 'mo-lai') await evaluate(`window.webcrm.settings.set('general.startup', 'newtab')`);
   await evaluate(`window.webcrm.navigate(${JSON.stringify(site)})`);
   await until('trang đang xem', async () => (await state()).tabs.some((tab) => tab.title === 'Trang đang xem'));
+  if (platform === 'darwin') {
+    await evaluate(`window.webcrm.passwords.save(${JSON.stringify({ address: 'example.com', username: 'yen', password: '123456' })})`);
+    assert.deepEqual(keyOwners(), [signatureOf()], 'khóa phải thuộc về bản cũ');
+  }
   const { update } = await until('tự tìm, tự tải bản mới', async () => { const s = await state(); return s.update.status === 'ready' && s; }, 120_000);
   assert.equal(update.way, platform === 'linux' ? 'password' : 'self');
   assert.ok((await state()).notices.some((n) => n.update === 'open'), 'thiếu thông báo');
@@ -117,6 +123,13 @@ try {
     await until('bản cũ thoát', () => exited(old), 30_000);
     await until('bản mới vào đúng chỗ', () => installed() === version, 120_000, 1000);
     if (platform === 'win32') await until('bộ cài chạy xong', () => powershell(`(Get-Process | ? Name -like 'WebCRM-*-Setup').Count`) === '0');
+    // Trên Mac, bản mới chạy ngầm một lát để nhận khóa rồi tự thoát.
+    if (platform === 'darwin') {
+      const from = Date.now();
+      await until('bản mới nhận khóa xong', () => keyOwners().includes(signatureOf()), 30_000);
+      await until('phần nhận khóa thoát', () => mainProcesses().length === 0, 10_000);
+      console.log(`Nhận khóa xong sau ${((Date.now() - from) / 1000).toFixed(1)} giây`);
+    }
     await sleep(3000);
     assert.deepEqual(mainProcesses(), [], 'chỉ đóng thì không được tự mở lại');
     console.log('✓ Đóng ứng dụng là bản mới được cài, không tự mở lại');
@@ -141,6 +154,15 @@ try {
   assert.equal(await running(), version);
   const visited = await evaluate(`window.webcrm.history.list({ text: '', limit: 50 })`);
   assert.ok(visited.some((item) => item.url === site), 'mất lịch sử');
+  if (platform === 'darwin') {
+    // Chỉ khi giải mã đúng thì WebCRM mới biết đây là mật khẩu yếu.
+    const report = await Promise.race([evaluate('window.webcrm.passwords.check()'), sleep(20_000).then(() => 'macOS đang hỏi mật khẩu')]);
+    assert.equal(report.weak?.length, 1, JSON.stringify(report));
+    assert.deepEqual(report.unreadable, []);
+    assert.deepEqual(keyOwners(), [signatureOf()], 'khóa phải thuộc về bản mới');
+    assert.ok(!output('security', ['dump-keychain']).includes('dang chuyen'), 'còn sót bản dự phòng của khóa');
+    console.log('✓ macOS không hỏi mật khẩu Chuỗi khóa, mật khẩu đã lưu vẫn đọc được');
+  }
   const now = await until('tab đang xem được mở lại', async () => { const s = await state(); return s.tabs.some((tab) => tab.url === site) && s; });
   // Bản tự mở lại trên Windows và Mac đã hiện thông báo này trước khi bài thử đóng nó.
   if (mode === 'dong' || platform === 'linux') assert.ok(now.notices.some((n) => n.text.includes(`lên bản ${version}`)), 'không báo đã cập nhật');

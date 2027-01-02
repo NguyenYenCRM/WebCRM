@@ -1,3 +1,4 @@
+import './keychain-first';
 import { join } from 'node:path';
 import { app, dialog, webContents } from 'electron';
 import { AiService } from './ai/service';

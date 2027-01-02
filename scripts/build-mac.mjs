@@ -17,6 +17,13 @@ const output = legacy ? 'dist-legacy' : 'dist';
 
 if (legacy) run('node', ['scripts/fetch-sqlite.mjs']);
 run('node', ['scripts/build-unlock.mjs', '--can']);
+// Phần trao khóa trong Chuỗi khóa khi tự cập nhật. Cần Xcode Command Line Tools và bộ tiêu đề đi kèm Node.
+for (const [arch, target] of onMac ? [['arm64', 'arm64'], ['x64', 'x86_64']] : []) {
+  const folder = join('vendor/keychain', arch);
+  mkdirSync(folder, { recursive: true });
+  run('clang', ['-bundle', '-undefined', 'dynamic_lookup', '-O2', '-Wall', '-Wno-unused-parameter', '-arch', target, '-mmacosx-version-min=10.15', '-DNAPI_VERSION=8', '-DNODE_GYP_MODULE_NAME=keychain',
+    '-I', resolve(process.execPath, '../../include/node'), '-framework', 'Security', '-framework', 'CoreFoundation', '-o', join(folder, 'keychain.node'), 'native/keychain.c']);
+}
 run('npx', ['electron-vite', 'build']);
 if (legacy && readFileSync('out-legacy/main/main.js', 'utf8').includes('require("node:sqlite")')) throw new Error('Bản cho Mac cũ còn nạp node:sqlite, Electron 32 sẽ không mở được.');
 run('npx', ['electron-builder', '--config', 'electron-builder.cjs', '--mac', '--publish', 'never']);
