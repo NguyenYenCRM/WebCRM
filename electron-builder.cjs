@@ -38,7 +38,8 @@ module.exports = {
   publish: null,
   electronLanguages: ['vi', 'en', 'en-US'],
   afterPack: lockFuses,
-  win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: 'build/icon.ico' },
+  // Chương trình nhỏ hỏi mật khẩu đăng nhập máy, do scripts/build-unlock.mjs tạo.
+  win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: 'build/icon.ico', extraResources: [{ from: 'out-native/win', to: 'mo-khoa' }] },
   nsis: {
     oneClick: true, // cài thẳng cho người dùng hiện tại, không hỏi gì và không cần quyền quản trị
     perMachine: false,
@@ -61,7 +62,9 @@ module.exports = {
   deb: {
     artifactName: 'WebCRM-${version}-Ubuntu.${ext}',
     // ffmpeg ghép hình với tiếng và đổi sang MP3 cho phần tải video.
-    depends: ['ffmpeg', 'libgtk-3-0', 'libnotify4', 'libnss3', 'libxss1', 'libxtst6', 'xdg-utils', 'libatspi2.0-0', 'libuuid1', 'libsecret-1-0', 'libasound2', 'libgbm1']
+    depends: ['ffmpeg', 'libgtk-3-0', 'libnotify4', 'libnss3', 'libxss1', 'libxtst6', 'xdg-utils', 'libatspi2.0-0', 'libuuid1', 'libsecret-1-0', 'libasound2', 'libgbm1', 'polkitd | policykit-1'],
+    // Luật này cho pkcheck hỏi lại mật khẩu của người đang đăng nhập.
+    fpm: [`${join(__dirname, 'native/mo-khoa/com.webcrm.browser.policy')}=/usr/share/polkit-1/actions/com.webcrm.browser.policy`]
   },
   mac: {
     // scripts/build-mac.mjs ghép hai bản này thành một ứng dụng chạy trên cả hai loại chip, rồi mới ký.
@@ -69,7 +72,7 @@ module.exports = {
     icon: 'build/icon.icns',
     category: 'public.app-category.productivity',
     identity: null,
-    extraResources: legacy ? [{ from: 'vendor/sqlite/electron-v128-darwin-${arch}/better_sqlite3.node', to: 'better_sqlite3.node' }] : [],
+    extraResources: [{ from: 'out-native/mac-${arch}', to: 'mo-khoa' }, ...(legacy ? [{ from: 'vendor/sqlite/electron-v128-darwin-${arch}/better_sqlite3.node', to: 'better_sqlite3.node' }] : [])],
     extendInfo: {
       // Cho phép chọn WebCRM làm trình duyệt mặc định trên Mac.
       CFBundleURLTypes: [{ CFBundleURLName: 'Địa chỉ web', CFBundleTypeRole: 'Viewer', CFBundleURLSchemes: ['http', 'https'] }],

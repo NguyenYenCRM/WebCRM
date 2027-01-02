@@ -188,6 +188,7 @@ const api: WebCrmApi = {
     list: () => ipcRenderer.invoke(PASS.list),
     reveal: (id) => ipcRenderer.invoke(PASS.reveal, id),
     copy: (id) => ipcRenderer.invoke(PASS.copy, id),
+    edit: (id) => ipcRenderer.invoke(PASS.edit, id),
     save: (input) => ipcRenderer.invoke(PASS.save, input),
     remove: (id) => ipcRenderer.invoke(PASS.remove, id),
     allowSite: (origin) => ipcRenderer.invoke(PASS.allowSite, origin),

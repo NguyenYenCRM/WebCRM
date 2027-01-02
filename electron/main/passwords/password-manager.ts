@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { clipboard, ipcMain, screen, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents, type WebFrameMain } from 'electron';
+import { clipboard, ipcMain, screen, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents, type WebFrameMain } from 'electron';
 import { FORM_KINDS, PAGE, type FormKind, type PageFill } from '../../../shared/page-passwords';
 import { NO_PASSWORDS, type AccountChoice, type PasswordAnswer, type PasswordPrompt, type PasswordState } from '../../../shared/passwords';
 import type { PasswordRecord } from '../../database';
@@ -18,7 +18,6 @@ const STABLE_TICKS = 2;
 const USERNAME_MS = 5 * 60_000;
 const PROMPT_MS = 15_000;
 const CLIPBOARD_MS = 60_000;
-const UNLOCK_MS = 5 * 60_000;
 const MAX_USERNAME = 500;
 
 interface Form { frame: WebFrameMain; origin: string; kind: FormKind }
@@ -54,7 +53,6 @@ function alive({ frame, origin }: Form): boolean {
 /** Nhận ra lúc đăng nhập để hỏi lưu, và điền tài khoản đã lưu. Mật khẩu không bao giờ đi qua giao diện ở hai việc này. */
 export class PasswordManager {
   private pages = new Map<WebContents, Page>();
-  private unlockedAt = 0;
 
   constructor(private events: { onChanged(contents: WebContents): void; onSaved(): void }) {
     ipcMain.handle(PAGE.form, (event, value: unknown) => {
@@ -154,19 +152,7 @@ export class PasswordManager {
     }
   }
 
-  // ---- Xem và chép -----------------------------------------------------------
-
-  /** Máy Mac có Touch ID thì hỏi vân tay trước khi cho xem; các máy khác Electron không có bước này. */
-  async unlock(reason: string): Promise<boolean> {
-    if (process.platform !== 'darwin' || !systemPreferences.canPromptTouchID() || Date.now() - this.unlockedAt < UNLOCK_MS) return true;
-    try {
-      await systemPreferences.promptTouchID(reason);
-      this.unlockedAt = Date.now();
-      return true;
-    } catch {
-      return false;
-    }
-  }
+  // ---- Chép -----------------------------------------------------------
 
   copy(password: string): void {
     void clipboard.writeText(password);

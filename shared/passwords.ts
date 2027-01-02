@@ -62,6 +62,7 @@ export const PASSWORD_CHANNELS = {
   list: 'webcrm:passwords-list',
   reveal: 'webcrm:passwords-reveal',
   copy: 'webcrm:passwords-copy',
+  edit: 'webcrm:passwords-edit',
   save: 'webcrm:passwords-save',
   remove: 'webcrm:passwords-remove',
   allowSite: 'webcrm:passwords-allow-site',
@@ -79,9 +80,11 @@ export interface PasswordsApi {
   passwords: {
     /** Danh sách không kèm mật khẩu. */
     list(): Promise<PasswordList>;
-    /** null khi người dùng không qua được bước xác nhận của máy. */
+    /** Hỏi mật khẩu đăng nhập máy trước; null khi người dùng thôi. */
     reveal(id: number): Promise<string | null>;
     copy(id: number): Promise<boolean>;
+    /** Hỏi mật khẩu đăng nhập máy trước khi mở phần sửa; sau đó `save` được lưu một lần mà không hỏi nữa. */
+    edit(id: number): Promise<boolean>;
     save(input: PasswordInput): Promise<void>;
     remove(id: number): Promise<boolean>;
     /** Cho phép hỏi lưu trở lại ở website này. */
