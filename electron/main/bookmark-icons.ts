@@ -10,6 +10,8 @@ const DELAY_MS = 1_500;
 const AT_ONCE = 4;
 /** Gom các biểu tượng vừa tìm được trong khoảng này rồi mới ghi: lần mở đầu sau khi cài có thể có hàng trăm cái về cùng lúc. */
 const SAVE_EVERY_MS = 2_000;
+/** Mỗi lần chỉ ghi chừng này website, để một lần ghi không đủ dài để thấy khựng. */
+const SAVE_SITES = 50;
 /** Mỗi lần mở ứng dụng chỉ hỏi chừng này website, để danh sách nhập vào có hàng nghìn mục không chiếm hết mạng. */
 const MAX_SITES = 300;
 const MAX_PAGE_BYTES = 3_000_000;
@@ -69,7 +71,8 @@ export class BookmarkIcons {
   }
 
   closeAll(): void {
-    this.saveAll();
+    this.saveSome();
+    if (this.saveTimer) clearTimeout(this.saveTimer);
     this.closed = true;
     if (this.timer) clearTimeout(this.timer);
     this.profiles.clear();
@@ -111,14 +114,17 @@ export class BookmarkIcons {
     if (this.closed) return;
     const found = this.found.get(profile) ?? new Map<string, string>();
     this.found.set(profile, found.set(site, icon));
-    this.saveTimer ??= setTimeout(() => this.saveAll(), SAVE_EVERY_MS);
+    this.saveTimer ??= setTimeout(() => this.saveSome(), SAVE_EVERY_MS);
   }
 
   /** Đọc lại danh sách trước khi ghi, vì dấu trang có thể đã bị xóa hoặc hồ sơ đã đóng trong lúc chờ mạng. */
-  private saveAll(): void {
+  private saveSome(): void {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
-    for (const [profile, icons] of this.found) {
+    for (const [profile, waiting] of this.found) {
+      const icons = new Map([...waiting].slice(0, SAVE_SITES));
+      for (const site of icons.keys()) waiting.delete(site);
+      if (!waiting.size) this.found.delete(profile);
       if (this.profiles.get(profile.id) !== profile) continue;
       const { bookmarks } = profile.store;
       const changes = bookmarksIn(bookmarks.tree()).flatMap((b): [number, string][] => {
@@ -129,7 +135,7 @@ export class BookmarkIcons {
       bookmarks.setIcons(changes);
       this.onChanged(profile);
     }
-    this.found.clear();
+    if (this.found.size) this.saveTimer = setTimeout(() => this.saveSome(), SAVE_EVERY_MS);
   }
 
   private async find(origin: string, known: string | null, blocked: (url: string) => boolean): Promise<string | null> {
