@@ -47,6 +47,8 @@ jobs:
           $open = (Get-ItemProperty "HKCU:/Software/Classes/$class/shell/open/command").'(default)'
           if ($open -ne "`"$($app.FullName)`" `"%1`"") { throw "Sai lệnh mở liên kết: $open" }
           node tests/e2e/installed.mjs $app.FullName
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          node tests/e2e/mo-khoa.mjs "$($app.DirectoryName)/resources/mo-khoa/mo-khoa.exe"
           exit $LASTEXITCODE
       - name: Cài và mở thử trên Ubuntu
         if: matrix.name == 'ubuntu'
@@ -54,6 +56,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb imagemagick ./dist/WebCRM-*-Ubuntu.deb
           xvfb-run -a -s '-screen 0 1280x800x24' node tests/e2e/installed.mjs "$(command -v webcrm)"
+          # Ubuntu nhận luật hỏi lại mật khẩu của người đang đăng nhập.
+          pkaction --action-id com.webcrm.browser.mo-khoa-mat-khau --verbose | tee /dev/stderr | grep -q 'implicit active: *auth_self$'
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -99,6 +103,8 @@ jobs:
           codesign --verify --deep --strict /Applications/WebCRM.app
           plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes json -o - /Applications/WebCRM.app/Contents/Info.plist | grep -q '"https"'
           node tests/e2e/installed.mjs /Applications/WebCRM.app/Contents/MacOS/WebCRM
+          lipo /Applications/WebCRM.app/Contents/Resources/mo-khoa/WebCRM -verify_arch arm64 x86_64
+          node tests/e2e/mo-khoa.mjs /Applications/WebCRM.app/Contents/Resources/mo-khoa/WebCRM
       - uses: actions/upload-artifact@v7
         if: always()
         with:

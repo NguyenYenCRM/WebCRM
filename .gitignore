@@ -1,6 +1,7 @@
 node_modules/
 out/
 out-legacy/
+out-native/
 dist/
 dist-legacy/
 mobile/ui/dist/

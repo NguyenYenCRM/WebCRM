@@ -1,7 +1,7 @@
 /** Lưu mật khẩu và tự điền trên ứng dụng thật, với website chạy trên máy cục bộ. Chạy cùng cách với run.mts. */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -48,6 +48,9 @@ const base = `http://127.0.0.1:${port()}`;
 const plain = `http://khong-ma-hoa.test:${port()}`;
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_proxy$/i.test(k))) as Record<string, string>;
 
+/** Câu trả lời giả của hệ điều hành: mã trả về như của native/mo-khoa. `blank`: máy không có mật khẩu đăng nhập. */
+interface Gate { gate: { answer: number; asked: string[]; blank: boolean } }
+const gate = (change: Partial<Gate['gate']> = {}): Promise<Gate['gate']> => app.evaluate((_electron, c) => Object.assign((globalThis as unknown as Gate).gate, c), change);
 let app!: ElectronApplication;
 let ui!: Page;
 const problems: string[] = [];
@@ -69,6 +72,20 @@ async function start(): Promise<boolean> {
   ui.on('pageerror', (e) => problems.push(e.message));
   ui.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
   await until('sẵn sàng', async () => (await state()).tabs.length > 0);
+  await app.evaluate(() => {
+    // Thay hộp thoại hỏi mật khẩu của hệ điều hành. Bản cài khóa cổng gỡ lỗi này (electron-builder.cjs) nên không ai làm vậy được.
+    const g = globalThis as unknown as Gate;
+    g.gate = { answer: 0, asked: [], blank: false };
+    const childProcess = process.getBuiltinModule('node:child_process');
+    const real = childProcess.execFile;
+    childProcess.execFile = ((command: string, args: string[], options: object, done: (e: Error | null, out: string, err: string) => void) => {
+      if (command === 'passwd') return void done(null, g.gate.blank ? 'an NP 2027-01-01' : 'an P 2027-01-01', '');
+      if (!/mo-khoa|pkcheck|out-native/.test(command)) return (real as Function)(command, args, options, done);
+      g.gate.asked.push(args.join(' '));
+      const code = g.gate.blank ? 2 : g.gate.answer;
+      setTimeout(() => done(code === 0 ? null : Object.assign(new Error('giả'), { code }), '', ''), 100);
+    }) as never;
+  });
   return app.evaluate(({ safeStorage, dialog }) => {
     dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as never;
     if (safeStorage.isEncryptionAvailable()) return true;
@@ -311,18 +328,35 @@ await test('trang Mật khẩu trong Cài đặt: nhập file, tìm, xem, chép,
   await shot('72-quan-ly-mat-khau');
   await main().getByLabel('Tìm trang hoặc tài khoản').fill('CANVA');
   await gone('đã lọc', () => main().getByText('apple.com', { exact: true }).count());
-  await main().getByRole('button', { name: 'Hiện mật khẩu của canva@example.com' }).click();
+  const eye = main().getByRole('button', { name: 'Hiện mật khẩu của canva@example.com' });
+  const fresh = async (): Promise<number> => (await gate()).asked.length;
+  let asked = await fresh();
+  await gate({ answer: 1 });
+  await eye.click();
+  await until('đã hỏi', async () => (await fresh()) === asked + 1);
+  await pause(300);
+  assert.equal(await main().getByText('Dung-Chung-2468').count(), 0, 'bấm Hủy thì không hiện');
+  await gate({ answer: 0 });
+  await eye.click();
   await main().getByText('Dung-Chung-2468').waitFor();
+  await main().getByRole('button', { name: 'Ẩn mật khẩu của canva@example.com' }).click();
+  await eye.click();
+  await main().getByText('Dung-Chung-2468').waitFor();
+  assert.equal(await fresh(), asked + 3, 'lần nào xem cũng hỏi');
+  asked = await fresh();
   await main().getByRole('button', { name: 'Chép mật khẩu của canva@example.com' }).click();
   await main().getByText('Đã chép').waitFor();
   assert.equal(await app.evaluate(async ({ clipboard }) => clipboard.readText()), 'Dung-Chung-2468');
   await main().getByRole('button', { name: 'Sửa canva@example.com' }).click();
   const dialog = ui.getByRole('dialog', { name: 'Sửa mật khẩu' });
+  await dialog.waitFor();
+  assert.equal(await fresh(), asked + 2, 'chép và sửa đều hỏi');
   await dialog.getByLabel('Tên đăng nhập hoặc email').fill('doi@example.com');
   await dialog.getByRole('button', { name: 'Tạo mật khẩu mạnh' }).click();
   await shot('73-sua-mat-khau');
   await dialog.getByRole('button', { name: 'Lưu' }).click();
   await main().getByText('doi@example.com').waitFor();
+  assert.equal(await fresh(), asked + 2, 'lưu ngay sau khi sửa thì không hỏi lại');
   await main().getByRole('button', { name: 'Xóa doi@example.com' }).click();
   await main().getByText('Không tìm thấy tài khoản nào.').waitFor();
   await main().getByLabel('Tìm trang hoặc tài khoản').fill('');
@@ -336,6 +370,45 @@ await test('xuất file: đủ tài khoản, chỉ chủ máy đọc được', 
   assert.equal(rows.length, (await saved()).length + 1);
   assert.ok(rows.some((r) => r.includes(`${RIGHT}-moi`)));
   if (process.platform !== 'win32') assert.equal(statSync(out).mode & 0o777, 0o600);
+});
+await test('chưa qua bước hỏi mật khẩu máy thì không lấy được mật khẩu bằng cách nào', async () => {
+  const item = (await saved()).find((i) => i.username === 'yen@example.com')!;
+  const out = join(work, 'khong-duoc-co.csv');
+  await app.evaluate(({ dialog, clipboard }, path) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath: path })) as never;
+    return void clipboard.writeText('trống');
+  }, out);
+  const attempt = (call: string): Promise<string> => ui.evaluate(`window.webcrm.passwords.${call}.then((v) => String(v), (e) => 'lỗi: ' + e.message)`);
+  const everything = async (): Promise<string[]> => {
+    const answers = [];
+    for (const call of [`reveal(${item.id})`, `copy(${item.id})`, `edit(${item.id})`, `save({ id: ${item.id}, address: 'https://ke-trom.vn', username: 'x' })`, 'exportCsv()']) answers.push(await attempt(call));
+    assert.ok(!JSON.stringify(answers).includes(RIGHT));
+    assert.equal(await app.evaluate(async ({ clipboard }) => clipboard.readText()), 'trống');
+    assert.equal(existsSync(out), false);
+    assert.equal((await saved()).find((i) => i.id === item.id)!.host, item.host, 'địa chỉ không đổi');
+    return answers;
+  };
+  await gate({ answer: 1 });
+  const [view, copy, edit, save, all] = await everything();
+  assert.deepEqual([view, copy, edit, all], ['null', 'false', 'false', 'null']);
+  assert.match(save!, /Chưa lưu/);
+  await gate({ blank: true });
+  for (const answer of await everything()) assert.match(answer, /chưa có mật khẩu đăng nhập/);
+  await main().getByRole('button', { name: 'Xuất file…' }).click();
+  await main().getByText(/Máy này chưa có mật khẩu đăng nhập/).waitFor();
+  await shot('74-may-khong-co-mat-khau');
+  await gate({ blank: false, answer: 127 });
+  for (const answer of await everything()) assert.match(answer, /Không mở được cửa sổ/);
+  // Xác nhận một lần chỉ dùng cho một lần lưu của đúng tài khoản đó.
+  await gate({ answer: 0 });
+  assert.equal(await attempt(`edit(${item.id})`), 'true');
+  await gate({ answer: 1 });
+  const other = (await saved()).find((i) => i.id !== item.id)!;
+  assert.match(await attempt(`save({ id: ${other.id}, address: '${other.origin}', username: 'x' })`), /Chưa lưu/);
+  const same = `save({ id: ${item.id}, address: '${item.origin}', username: '${item.username}' })`;
+  assert.equal(await attempt(same), 'undefined');
+  assert.match(await attempt(same), /Chưa lưu/);
+  await gate({ answer: 0 });
 });
 await test('tắt "Hỏi lưu" và "Tự điền" thì thôi', async () => {
   for (const key of ['passwords.save', 'passwords.autofill'] as const) await ui.evaluate((k) => window.webcrm.settings.set(k, false), key);

@@ -74,7 +74,8 @@ File chính của Giai đoạn 6: `electron-builder.cjs`, `scripts/{build-mac,fe
 
 - Hỏi lưu mật khẩu sau khi đăng nhập, tự điền, chọn giữa nhiều tài khoản, gợi ý mật khẩu mạnh khi đăng ký, hỏi cập nhật khi mật khẩu đổi.
 - Cài đặt, Mật khẩu: tìm, xem, chép, sửa, xóa, thêm tay, kiểm tra mật khẩu yếu hoặc dùng chung, nhập và xuất CSV. Cách làm ở `docs/ARCHITECTURE.md`.
-- Mỗi hồ sơ một kho, chỉ nằm trên máy, không đồng bộ. Chưa có mật khẩu chính: ai dùng chung tài khoản máy tính thì xem được, trừ máy Mac có Touch ID được hỏi vân tay (phần này chưa thử trên Mac thật).
+- Mỗi hồ sơ một kho, chỉ nằm trên máy, không đồng bộ. Muốn xem, chép, sửa hoặc xuất thì phải nhập mật khẩu đăng nhập máy (từ sau bản 0.13.0).
+- Mật khẩu đã tự điền vào trang thì người ngồi trước máy vẫn có thể xem bằng nút hiện mật khẩu của chính trang đó. Tắt "Tự điền khi đăng nhập" nếu không muốn vậy.
 - Chưa có passkey.
 
 **Bản 0.10.0**

@@ -2,7 +2,7 @@
  * Tạo ứng dụng Mac chạy trên cả chip Apple và chip Intel, đóng thành .dmg (để cài) và .zip (cho phần tự cập nhật) trong dist/.
  *   node scripts/build-mac.mjs            macOS 13 trở lên (Electron mới)
  *   node scripts/build-mac.mjs --legacy   macOS 10.15 đến 12 (Electron 32)
- * Trên Mac dùng lipo, codesign, ditto và hdiutil có sẵn. Trên Linux cần llvm-lipo, rcodesign và zip, và không tạo được .dmg.
+ * Trên Mac dùng lipo, codesign, ditto và hdiutil có sẵn. Trên Linux không đóng gói được, vì chương trình hỏi mật khẩu máy viết bằng Swift.
  */
 import { execFileSync } from 'node:child_process';
 import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, rmSync, symlinkSync } from 'node:fs';
@@ -16,6 +16,7 @@ const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 const output = legacy ? 'dist-legacy' : 'dist';
 
 if (legacy) run('node', ['scripts/fetch-sqlite.mjs']);
+run('node', ['scripts/build-unlock.mjs', '--can']);
 run('npx', ['electron-vite', 'build']);
 if (legacy && readFileSync('out-legacy/main/main.js', 'utf8').includes('require("node:sqlite")')) throw new Error('Bản cho Mac cũ còn nạp node:sqlite, Electron 32 sẽ không mở được.');
 run('npx', ['electron-builder', '--config', 'electron-builder.cjs', '--mac', '--publish', 'never']);

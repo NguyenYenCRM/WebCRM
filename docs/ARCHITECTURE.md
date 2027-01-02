@@ -79,6 +79,12 @@ Electron bỏ macOS 10.15 từ bản 33, macOS 11 từ bản 38 và macOS 12 t�
 - Tự điền khi mở trang chỉ xảy ra ở khung chính, đúng địa chỉ đã lưu, trang mã hóa. Trang cùng tên miền chính, trang http, khung nhúng và cửa sổ riêng tư thì người dùng phải chọn tài khoản. Mật khẩu lưu ở https không bao giờ được đưa cho trang http.
 - Danh sách chọn tài khoản và câu hỏi lưu do giao diện vẽ, nên website không đọc hay che được. Giao diện chỉ nhận tên đăng nhập; mật khẩu chỉ tới giao diện khi người dùng bấm xem.
 - Mật khẩu được mã hóa bằng `safeStorage` (Chuỗi khóa của macOS, DPAPI của Windows, GNOME Keyring của Ubuntu) rồi mới vào bảng `passwords`. Máy không có nơi giữ khóa thì WebCRM không lưu.
+- Xem, chép, sửa và xuất đều phải qua `requireOwner` trong `electron/main/passwords/system-auth.ts`, mỗi lần một lượt hỏi. Việc kiểm tra nằm ở main nên gọi thẳng IPC cũng bị chặn. Hệ điều hành tự hỏi và tự kiểm tra, WebCRM không thấy mật khẩu máy.
+  - Mac: `native/mo-khoa/Mac.swift` (Touch ID hoặc mật khẩu đăng nhập). Không dùng `promptTouchID` của Electron vì máy không có Touch ID, như Hackintosh, sẽ không được hỏi gì.
+  - Windows: `native/mo-khoa/Windows.cs` (Windows Hello, chưa bật thì hỏi mật khẩu đăng nhập).
+  - Ubuntu: `pkcheck` với luật `auth_self` mà gói `.deb` cài vào `/usr/share/polkit-1/actions`. Tài khoản không có mật khẩu thì polkit cho qua mà không hỏi, nên phải xem `passwd -S` trước.
+  - Máy không có mật khẩu đăng nhập, hoặc không mở được cửa sổ hỏi, thì không cho xem. Tự điền vẫn chạy.
+- `scripts/build-unlock.mjs` dịch hai chương trình trên bằng công cụ có sẵn của Mac và Windows. Chạy từ mã nguồn thì gọi `npm run native` một lần; trên Ubuntu cần chép file luật vào thư mục của polkit.
 
 ## Mở trang bị chặn DNS
 

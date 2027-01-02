@@ -7,6 +7,7 @@ import type { ProfileContext } from '../data-port';
 import { confirm } from '../library-actions';
 import { readPasswords, writePasswords } from '../passwords/csv';
 import type { PasswordManager } from '../passwords/password-manager';
+import { requireOwner, type AuthPurpose } from '../passwords/system-auth';
 import { generatePassword, siteOf } from '../passwords/rules';
 import { canStore, exportEntries, importEntries, inspect, MAX_PASSWORD, saveByHand, unseal } from '../passwords/vault';
 import type { Handle } from './library';
@@ -15,6 +16,8 @@ import { asInteger, asOneOf, asRecord, asString } from './validate';
 const USERNAME = 500;
 const CSV_FILTER = [{ name: 'Mật khẩu CSV', extensions: ['csv'] }];
 const MAX_IMPORT_BYTES = 20_000_000;
+/** Xác nhận ở nút Sửa còn dùng được cho lần lưu ngay sau đó trong khoảng này. */
+const EDIT_MS = 10 * 60_000;
 const asId = (value: unknown): number => asInteger(value, 1, Number.MAX_SAFE_INTEGER);
 
 function asInput(value: unknown): PasswordInput {
@@ -41,23 +44,36 @@ export function registerPasswordsIpc(handle: Handle, manager: PasswordManager): 
     const tab = c.tabs.activeTab;
     if (tab && !tab.destroyed) run(tab.contents);
   };
-  const open = async (c: BrowserWindowController, id: unknown): Promise<string | null> => {
+  const open = async (c: BrowserWindowController, id: unknown, purpose: AuthPurpose): Promise<string | null> => {
     const record = c.profile.store.passwords.get(asId(id));
-    if (!(await manager.unlock('xem mật khẩu đã lưu'))) return null;
+    if (!(await requireOwner(c.window, purpose))) return null;
     const password = unseal(record);
     if (password === null) throw new Error('Không mở khóa được mật khẩu này. Khóa của hệ điều hành có thể đã đổi.');
     return password;
   };
 
+  let editing: { profile: ProfileContext; id: number; until: number } | null = null;
+  const mayEdit = ({ profile }: BrowserWindowController, id: number): boolean => editing?.profile === profile && editing.id === id && Date.now() < editing.until;
+
   handle(C.list, (c) => list(c.profile));
-  handle(C.reveal, open);
+  handle(C.reveal, (c, id) => open(c, id, 'view'));
   handle(C.copy, async (c, id) => {
-    const password = await open(c, id);
+    const password = await open(c, id, 'copy');
     if (password !== null) manager.copy(password);
     return password !== null;
   });
-  handle(C.save, (c, value) => {
-    saveByHand(c.profile.store, asInput(value));
+  handle(C.edit, async (c, value) => {
+    const { id } = c.profile.store.passwords.get(asId(value));
+    if (!(await requireOwner(c.window, 'edit'))) return false;
+    editing = { profile: c.profile, id, until: Date.now() + EDIT_MS };
+    return true;
+  });
+  handle(C.save, async (c, value) => {
+    const input = asInput(value);
+    // Đổi địa chỉ của tài khoản đã lưu là đưa được mật khẩu cho trang khác, nên cũng phải là chủ máy.
+    if (input.id !== undefined && !mayEdit(c, input.id) && !(await requireOwner(c.window, 'edit'))) throw new Error('Chưa lưu, vì mật khẩu đăng nhập máy chưa được xác nhận.');
+    saveByHand(c.profile.store, input);
+    if (input.id !== undefined) editing = null;
     c.libraryChanged('passwords');
   });
   handle(C.remove, async (c, value) => {
@@ -79,7 +95,7 @@ export function registerPasswordsIpc(handle: Handle, manager: PasswordManager): 
     if (message) c.libraryChanged('passwords');
     return message;
   });
-  handle(C.exportCsv, (c) => exportCsv(c.window, c.profile, manager));
+  handle(C.exportCsv, (c) => exportCsv(c.window, c.profile));
 
   handle(C.answer, (c, id, answer, username) => {
     withTab(c, (contents) => manager.answer(contents, asString(id, 64), asOneOf(answer, PASSWORD_ANSWERS), asString(username, USERNAME).trim()));
@@ -115,9 +131,9 @@ async function importCsv(window: BaseWindow, { store }: ProfileContext): Promise
   return parts.join(' ');
 }
 
-async function exportCsv(window: BaseWindow, { store }: ProfileContext, manager: PasswordManager): Promise<string | null> {
+async function exportCsv(window: BaseWindow, { store }: ProfileContext): Promise<string | null> {
   const detail = 'Mật khẩu trong file này không được mã hóa: ai mở file cũng đọc được. Dùng xong hãy xóa file.';
-  if (!(await confirm(window, 'Xuất mọi mật khẩu ra một file?', detail, 'Xuất')) || !(await manager.unlock('xuất mật khẩu'))) return null;
+  if (!(await confirm(window, 'Xuất mọi mật khẩu ra một file?', detail, 'Xuất')) || !(await requireOwner(window, 'export'))) return null;
   const { canceled, filePath } = await dialog.showSaveDialog(window, { defaultPath: join(app.getPath('documents'), 'mat-khau-webcrm.csv'), filters: CSV_FILTER });
   if (canceled || !filePath) return null;
   const { entries, unreadable } = exportEntries(store);

@@ -1,5 +1,5 @@
 import { ChevronRight, Copy, Eye, EyeOff, Globe, KeyRound, Pencil, Plus, Trash2, WandSparkles } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { PasswordReport, SavedPassword } from '../../../shared/passwords';
 import { useLibrary } from '../../hooks/useLibrary';
 import { errorText } from '../../utils/errors';
@@ -9,6 +9,8 @@ import { EmptyState, FIELD, PRIMARY, SearchField } from '../sidebar/PanelParts';
 import { BUTTON, Card, Row, Toggle } from './Controls';
 
 const load = () => window.webcrm.passwords.list();
+/** Mật khẩu đang hiện tự ẩn sau khoảng này, phòng khi người dùng rời máy. */
+const SHOW_MS = 30_000;
 const plain = (text: string): string => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd');
 
 type Editing = SavedPassword | 'new' | null;
@@ -25,14 +27,18 @@ export function PasswordSettings() {
   const [editing, setEditing] = useState<Editing>(null);
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
   const [report, setReport] = useState<PasswordReport | null>(null);
+  const notice = useRef<HTMLParagraphElement>(null);
+  // Danh sách dài thì dòng báo có thể nằm ngoài màn hình.
+  useEffect(() => void notice.current?.scrollIntoView({ block: 'nearest' }), [message]);
   const checked = report !== null;
   // Vừa sửa hoặc xóa thì kết quả kiểm tra cũ không còn đúng.
   useEffect(() => { if (checked) void window.webcrm.passwords.check().then(setReport); }, [list, checked]);
   if (!list) return null;
 
+  const fail = (reason: unknown): void => setMessage({ text: errorText(reason), bad: true });
   const run = (work: Promise<string | null>): void => {
     setMessage(null);
-    work.then((result) => { if (result) setMessage({ text: result, bad: false }); }, (reason: unknown) => setMessage({ text: errorText(reason), bad: true }));
+    work.then((result) => { if (result) setMessage({ text: result, bad: false }); }, fail);
   };
   const wanted = plain(text.trim());
   const groups = bySite(list.items.filter((i) => plain(`${i.host} ${i.username}`).includes(wanted)));
@@ -55,11 +61,11 @@ export function PasswordSettings() {
         <div className="w-64"><SearchField label="Tìm trang hoặc tài khoản" value={text} onChange={setText} /></div>
         <button type="button" disabled={!list.available} className={`${BUTTON} flex items-center gap-1.5 disabled:opacity-50`} onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden />Thêm</button>
       </div>
-      {message && <p role={message.bad ? 'alert' : 'status'} className={`mb-3 text-sm break-words ${message.bad ? 'text-red-700 dark:text-red-400' : ''}`}>{message.text}</p>}
+      {message && <p ref={notice} role={message.bad ? 'alert' : 'status'} className={`mb-3 text-sm break-words ${message.bad ? 'text-red-700 dark:text-red-400' : ''}`}>{message.text}</p>}
 
       {list.items.length > 0 && <Card><SecurityCheck report={report} onCheck={() => void passwords.check().then(setReport)} /></Card>}
       <Card>
-        {groups.map(([site, items]) => <Site key={`${site}${wanted && '?'}`} site={site} items={items} report={report} startOpen={wanted !== '' && groups.length <= 3} onEdit={setEditing} onError={(reason) => setMessage({ text: errorText(reason), bad: true })} />)}
+        {groups.map(([site, items]) => <Site key={`${site}${wanted && '?'}`} site={site} items={items} report={report} startOpen={wanted !== '' && groups.length <= 3} onEdit={(item) => void passwords.edit(item.id).then((ok) => { if (ok) setEditing(item); }, fail)} onError={fail} />)}
         {groups.length === 0 && <EmptyState icon={KeyRound} text={list.items.length ? 'Không tìm thấy tài khoản nào.' : 'Chưa có mật khẩu nào. Hãy đăng nhập vào một trang, hoặc nhập từ trình duyệt cũ ở bên dưới.'} />}
       </Card>
 
@@ -67,7 +73,7 @@ export function PasswordSettings() {
         <Row label="Nhập từ trình duyệt khác" note="Nhận file CSV xuất từ Edge, Chrome, Cốc Cốc, Firefox, Safari.">
           <button type="button" disabled={!list.available} className={`${BUTTON} disabled:opacity-50`} onClick={() => run(passwords.importCsv())}>Chọn file…</button>
         </Row>
-        <Row label="Xuất mật khẩu" note="File xuất ra không được mã hóa, ai mở cũng đọc được.">
+        <Row label="Xuất mật khẩu" note="Phải nhập mật khẩu đăng nhập máy. File xuất ra không được mã hóa, ai mở cũng đọc được.">
           <button type="button" disabled={list.items.length === 0} className={`${BUTTON} disabled:opacity-50`} onClick={() => run(passwords.exportCsv())}>Xuất file…</button>
         </Row>
       </Card>
@@ -85,7 +91,7 @@ export function PasswordSettings() {
         </Card>
       )}
       <p className="px-1 text-xs text-slate-600 dark:text-slate-400">
-        Mật khẩu được mã hóa và chỉ nằm trên máy này, trong hồ sơ này, không gửi đi đâu. Ai dùng chung tài khoản đăng nhập máy tính với bạn vẫn xem được.
+        Mật khẩu được mã hóa và chỉ nằm trên máy này, trong hồ sơ này, không gửi đi đâu. Muốn xem, chép, sửa hoặc xuất thì phải nhập mật khẩu đăng nhập máy tính, nên đừng cho người khác biết mật khẩu đó.
       </p>
       {editing && <Editor item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </>
@@ -130,6 +136,11 @@ function Site({ site, items, report, startOpen, onEdit, onError }: SiteProps) {
 function Account({ item, report, onEdit, onError }: { item: SavedPassword; report: PasswordReport | null; onEdit: (item: SavedPassword) => void; onError: (reason: unknown) => void }) {
   const [password, setPassword] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (password === null) return;
+    const timer = setTimeout(() => setPassword(null), SHOW_MS);
+    return () => clearTimeout(timer);
+  }, [password]);
   const name = item.username || 'Không có tên đăng nhập';
   const { passwords } = window.webcrm;
   const problems = report && [report.weak.includes(item.id) && 'Yếu', report.reused.includes(item.id) && 'Dùng chung', report.unreadable.includes(item.id) && 'Không mở khóa được'].filter(Boolean).join(', ');
