@@ -219,6 +219,8 @@ jobs:
       - run: npx electron-vite build
       - run: node tests/e2e/pdf.mts
         if: '!cancelled()'
+      - run: node tests/e2e/quit.mts
+        if: '!cancelled()'
       - run: node tests/e2e/sync.mts
         if: '!cancelled()'
       - run: node tests/e2e/extensions.mts

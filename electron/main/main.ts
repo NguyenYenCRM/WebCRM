@@ -154,13 +154,20 @@ async function start(): Promise<void> {
     sync.changed(id);
     icons.schedule();
   }, media, safety, ai, passwords, translate, new SecureDns(), requests, ads, () => updater.stay());
+  let closed = false;
   app.on('will-quit', () => {
     updater.finish();
     sync.closeAll();
     icons.closeAll();
     profiles.close();
+    closed = true;
+    openExternal = null;
+    // Từ đây tới lúc tiến trình dừng hẳn (máy bận thì vài giây) dữ liệu đã lưu xong và không đọc được nữa. Việc nền nào còn sót
+    // mà hỏng thì chỉ ghi lại: hộp báo lỗi của Electron lúc này chỉ làm người dùng lo và giữ ứng dụng lại.
+    process.on('uncaughtException', (error) => console.error('[webcrm] Lỗi sau khi đã đóng dữ liệu:', error));
   });
   app.on('browser-window-focus', () => {
+    if (closed) return;
     sync.refresh();
     icons.schedule();
   });
@@ -187,22 +194,24 @@ async function start(): Promise<void> {
   }
 
   app.on('second-instance', (_e, argv) => {
+    if (closed) return;
     const url = urlFromArguments(argv);
     if (url) windows.openExternal(url);
     else windows.showLast();
   });
   app.on('activate', () => {
-    if (windows.count === 0) windows.showLast();
+    if (!closed && windows.count === 0) windows.showLast();
   });
   // WindowManager tự quyết định khi nào thoát; giữ ứng dụng sống trên macOS.
   app.on('window-all-closed', () => undefined);
   // Trên Mac ứng dụng vẫn chạy khi không còn cửa sổ nào: đó là lúc thay bản mới mà không làm phiền ai.
   let emptySince = 0;
-  setInterval(() => {
+  const idleCheck = setInterval(() => {
     if (windows.count > 0 || windows.isDownloading || !updater.installsOnQuit) emptySince = 0;
     else if (!emptySince) emptySince = Date.now();
     else if (Date.now() - emptySince > 60_000) updater.installUnattended();
   }, 15_000).unref();
+  app.once('will-quit', () => clearInterval(idleCheck));
 }
 
 if (app.requestSingleInstanceLock()) void app.whenReady().then(start);

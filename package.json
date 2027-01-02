@@ -48,7 +48,7 @@
     "start": "electron-vite build && electron-vite preview",
     "typecheck": "tsc",
     "test": "vitest run",
-    "test:e2e": "electron-vite build && node tests/e2e/run.mts && node tests/e2e/library.mts && node tests/e2e/privacy.mts && node tests/e2e/tools.mts && node tests/e2e/update.mts && node tests/e2e/news.mts && node tests/e2e/pdf.mts && node tests/e2e/sync.mts && node tests/e2e/media.mts && node tests/e2e/extensions.mts && node tests/e2e/safety.mts && node tests/e2e/ai.mts && node tests/e2e/passwords.mts && node tests/e2e/translate.mts && node tests/e2e/secure-dns.mts && node tests/e2e/extras.mts && node tests/e2e/adblock.mts",
+    "test:e2e": "electron-vite build && node tests/e2e/run.mts && node tests/e2e/library.mts && node tests/e2e/privacy.mts && node tests/e2e/tools.mts && node tests/e2e/quit.mts && node tests/e2e/update.mts && node tests/e2e/news.mts && node tests/e2e/pdf.mts && node tests/e2e/sync.mts && node tests/e2e/media.mts && node tests/e2e/extensions.mts && node tests/e2e/safety.mts && node tests/e2e/ai.mts && node tests/e2e/passwords.mts && node tests/e2e/translate.mts && node tests/e2e/secure-dns.mts && node tests/e2e/extras.mts && node tests/e2e/adblock.mts",
     "blocklist": "node scripts/build-blocklist.mjs",
     "adblock": "node scripts/build-adblock.mjs",
     "native": "node scripts/build-unlock.mjs",
