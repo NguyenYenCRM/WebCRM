@@ -2,6 +2,8 @@
  * Cầu nối với phần chạy trên máy (Kotlin trên Android, Swift trên iPhone và iPad).
  * Chỉ giao diện này gọi được cầu nối; website nằm trong khung riêng và không thấy nó.
  */
+import { watchTouches, whenCalm } from './calm';
+
 export interface Insets { top: number; bottom: number; left: number; right: number; keyboard: boolean }
 export interface PageError { code: string; message: string }
 export type DownloadStatus = 'running' | 'done' | 'failed';
@@ -127,6 +129,10 @@ let listener: (event: NativeEvent) => void = () => undefined;
 export function onNativeEvent(callback: (event: NativeEvent) => void): void {
   listener = callback;
   window.webcrmEvent = (event) => listener(event);
+  if (window.webkit?.messageHandlers?.webcrm) {
+    watchTouches(document);
+    window.webcrmEvent = (event) => whenCalm(() => listener(event));
+  }
   if (window.webcrmPort) {
     window.webcrmPort.onmessage = ({ data }) => {
       const message = JSON.parse(data) as { event?: NativeEvent; id?: number; result?: unknown; error?: string };
@@ -141,7 +147,11 @@ export function onNativeEvent(callback: (event: NativeEvent) => void): void {
 
 export function native<M extends Method>(method: M, args: Methods[M][0]): Promise<Methods[M][1]> {
   const ios = window.webkit?.messageHandlers?.webcrm;
-  if (ios) return ios.postMessage({ method, args }) as Promise<Methods[M][1]>;
+  if (ios) {
+    return new Promise((resolve, reject) => {
+      ios.postMessage({ method, args }).then((value) => whenCalm(() => resolve(value as Methods[M][1])), (error: Error) => whenCalm(() => reject(error)));
+    });
+  }
   const port = window.webcrmPort;
   if (!port) return Promise.reject(new Error('Không có cầu nối với ứng dụng'));
   return new Promise((resolve, reject) => {
