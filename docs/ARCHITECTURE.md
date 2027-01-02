@@ -20,7 +20,7 @@
 - **Main giữ toàn bộ trạng thái.** Giao diện chỉ nhận bản sao và gửi lệnh, nên không có hai nơi cùng quyết định thứ tự tab.
 - **Giao diện phủ cả cửa sổ, nằm dưới trang web.** Khi cần vẽ đè (gợi ý địa chỉ, hộp thoại), view giao diện được đưa lên trên với nền trong suốt. Giao diện báo chiều cao của khung qua `setInsets`; thêm thanh dấu trang hoặc sidebar chỉ cần đổi con số này.
 - **Trang nội bộ dùng `webcrm://`, không dùng `file://`.** Chỉ session của giao diện phục vụ `webcrm://ui`.
-- **Trang tab mới và cài đặt do giao diện vẽ.** Tab chỉ giữ một trang trống ở `webcrm://newtab/` hoặc `webcrm://settings/` để có địa chỉ và Back/Forward. Lối tắt và lịch sử vì thế không bao giờ đi vào session dùng chung với website.
+- **Trang tab mới và cài đặt do giao diện vẽ.** Tab chỉ giữ một trang trống ở `webcrm://newtab/` hoặc `webcrm://settings/` để có địa chỉ và Back/Forward. Dữ liệu của hồ sơ vì thế không bao giờ đi vào session dùng chung với website.
 - **Cài đặt khai báo ở một bảng** (`shared/settings.ts`): giá trị ban đầu và các giá trị được nhận. Main kiểm tra theo bảng này rồi mới lưu.
 - **Preload không được nạp thư viện.** Nó chạy trong sandbox nên chỉ import file chứa tên kênh, ví dụ `shared/settings-api.ts`.
 - **Phím tắt bắt ở `before-input-event`** của mọi webContents. Trên macOS có thêm thanh menu hệ thống.

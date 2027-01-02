@@ -1,9 +1,13 @@
-import { arrange, COLUMNS, newer, retrySoon } from '../../../electron/main/news-sources';
+import { arrange, COLUMNS as ALL, newer } from '../../../electron/main/news-sources';
 import { pageImage, parseRss, type FeedItem } from '../../../electron/main/news-parser';
-import type { NewsColumnId } from '../../../shared/news';
 import { native } from './native';
 
-export interface MobileColumn { id: NewsColumnId; title: string; items: FeedItem[]; failed: string[] }
+/** Màn hình nhỏ chỉ hiện bốn cột đầu, các cột theo chủ đề khác chỉ có ở máy tính. */
+export type MobileColumnId = 'church' | 'vietnam' | 'world' | 'health';
+const COLUMNS = ALL.flatMap(({ id, ...rest }) => (id === 'church' || id === 'vietnam' || id === 'world' || id === 'health' ? [{ id, ...rest }] : []));
+const SOURCES = COLUMNS.reduce((sum, { sources }) => sum + sources.length, 0);
+
+export interface MobileColumn { id: MobileColumnId; title: string; items: FeedItem[]; failed: string[] }
 
 const KEEP_MS = 15 * 60_000;
 const RETRY_MS = 60_000;
@@ -31,8 +35,7 @@ async function fetchSource(name: string, url: string): Promise<boolean> {
 }
 
 function build(failed: Set<string>): MobileColumn[] {
-  const pools = Object.fromEntries(COLUMNS.map(({ id, sources }) => [id, sources.flatMap(([, url]) => lastItems.get(url) ?? [])]));
-  const items = arrange(pools as Record<NewsColumnId, FeedItem[]>);
+  const items = arrange(Object.fromEntries(COLUMNS.map(({ id, sources }) => [id, sources.flatMap(([, url]) => lastItems.get(url) ?? [])])));
   return COLUMNS.map(({ id, title, sources }) => ({ id, title, items: items[id], failed: [...new Set(sources.filter(([, url]) => failed.has(url)).map(([name]) => name))] }));
 }
 
@@ -45,7 +48,8 @@ async function refresh(onPart: (columns: MobileColumn[]) => void): Promise<Mobil
     else if (first) onPart(build(failed));
   })));
   const columns = build(failed);
-  cache = { columns, until: Date.now() + (retrySoon(failed.size) ? RETRY_MS : KEEP_MS) };
+  // Chỉ thử lại sớm khi hơn nửa số nguồn lỗi (mất mạng). Một trang bị chặn thì không bắt tải lại mọi nguồn mỗi phút.
+  cache = { columns, until: Date.now() + (failed.size * 2 > SOURCES ? RETRY_MS : KEEP_MS) };
   return columns;
 }
 

@@ -1,14 +1,18 @@
-import { Church, ExternalLink, Globe, HeartPulse, Newspaper, Play, RefreshCw, type LucideIcon } from 'lucide-react';
-import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { Church, Cpu, ExternalLink, Globe, GraduationCap, HeartPulse, Newspaper, Play, RefreshCw, TrendingUp, Trophy, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { isVideoPage, VIDEO_PLAYER, type NewsColumn, type NewsColumnId, type NewsItem } from '../../../shared/news';
 import { Dialog } from '../browser/Dialog';
 import { openSite } from './SiteTile';
 
 const COLUMNS: readonly [NewsColumnId, string, LucideIcon][] = [
-  ['church', 'Giáo hội', Church], ['vietnam', 'Việt Nam', Newspaper], ['world', 'Quốc tế', Globe], ['health', 'Sức khỏe', HeartPulse]
+  ['church', 'Giáo hội', Church], ['vietnam', 'Việt Nam', Newspaper], ['world', 'Quốc tế', Globe], ['health', 'Sức khỏe', HeartPulse],
+  ['economy', 'Kinh tế', TrendingUp], ['tech', 'Công nghệ', Cpu], ['education', 'Giáo dục', GraduationCap], ['sport', 'Thể thao', Trophy]
 ];
-const REFRESH_MS = 15 * 60_000;
+const REFRESH_MS = 2 * 60_000;
+/** Chuột hay phím vừa động trong mức này thì chưa đổi danh sách, để người đọc không bấm nhầm tin vừa chen vào. */
+const BUSY_MS = 4_000;
 const SHORT = 6;
+const TIME = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' });
 const DAY = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const FULL = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full', timeStyle: 'short' });
 
@@ -27,25 +31,56 @@ export function NewsColumns() {
   const [expanded, setExpanded] = useState(false);
   const [watching, setWatching] = useState<NewsItem | null>(null);
 
-  const load = useCallback(async (fresh: boolean): Promise<void> => {
+  const [updated, setUpdated] = useState<number | null>(null);
+  const lastTouch = useRef(0);
+  const touch = (): void => { lastTouch.current = Date.now(); };
+
+  const show = useCallback((next: NewsColumn[]): void => {
+    setColumns(next);
+    setUpdated(Date.now());
+    setLoading(false);
+  }, []);
+  const reload = async (): Promise<void> => {
     setLoading(true);
     try {
-      setColumns(await window.webcrm.news.list(fresh));
+      show(await window.webcrm.news.list(true));
     } finally {
       setLoading(false);
     }
-  }, []);
+  };
   useEffect(() => {
-    void load(false);
-    const timer = setInterval(() => void load(false), REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [load]);
+    const { news } = window.webcrm;
+    let gone = false;
+    let waiting = 0;
+    /** Đổi danh sách khi người đọc ngừng tay. Lần làm mới sau tới trước thì thay cho lần đang chờ. */
+    const calmly = (next: NewsColumn[]): void => {
+      clearTimeout(waiting);
+      const left = lastTouch.current + BUSY_MS - Date.now();
+      if (gone) return;
+      if (left > 0) waiting = window.setTimeout(() => calmly(next), left);
+      else show(next);
+    };
+    const refresh = async (): Promise<void> => {
+      if (!document.hidden) calmly(await news.list(false));
+    };
+    // Tin đang giữ hiện ngay, rồi mới hỏi các nguồn.
+    void news.kept().then((kept) => { if (kept && !gone) setColumns((now) => now ?? kept); });
+    void news.list(false).then((next) => { if (!gone) show(next); }, () => { if (!gone) setLoading(false); });
+    const timer = setInterval(() => void refresh(), REFRESH_MS);
+    return () => {
+      gone = true;
+      clearInterval(timer);
+      clearTimeout(waiting);
+    };
+  }, [show]);
 
   return (
-    <section aria-label="Tin mới" aria-busy={loading} className="mt-8 w-full max-w-7xl">
+    <section aria-label="Tin mới" aria-busy={loading} onPointerMove={touch} onPointerDown={touch} onWheel={touch} onKeyDown={touch} className="mt-8 w-full max-w-7xl">
       <div className="mb-2 flex items-center justify-between px-1">
-        <h2 className="text-sm font-semibold">Tin mới</h2>
-        <button type="button" disabled={loading} onClick={() => void load(true)} className="flex h-8 items-center gap-2 rounded-lg px-2.5 text-sm hover:bg-slate-500/15 disabled:opacity-60">
+        <h2 className="text-sm font-semibold">
+          Tin mới{updated && <span className="ml-2 font-normal text-slate-600 dark:text-slate-300">Cập nhật lúc {TIME.format(updated)}, tự làm mới mỗi 2 phút</span>}
+        </h2>
+        <button type="button" disabled={loading} onClick={() => void reload()} className="flex h-8 items-center gap-2 rounded-lg px-2.5 text-sm hover:bg-slate-500/15 disabled:opacity-60">
           <RefreshCw className={`size-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden /> {loading ? 'Đang lấy tin' : 'Làm mới'}
         </button>
       </div>

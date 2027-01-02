@@ -1,4 +1,4 @@
-/** Bốn cột tin RSS trên ứng dụng thật, với nguồn tin giả trả lời ngay trong session tin. Chạy cùng cách với run.mts. */
+/** Các ô tin RSS trên ứng dụng thật, với nguồn tin giả trả lời ngay trong session tin. Chạy cùng cách với run.mts. */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -63,11 +63,13 @@ const PNG = [...Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl
 const serve = (down: string[], slow = '') => app.evaluate(({ session }, { down, slow, png }) => {
   const ses = session.fromPartition('webcrm-news');
   const calls: string[] = [];
-  (globalThis as unknown as { newsCalls: string[] }).newsCalls = calls;
+  const asked: string[] = [];
+  Object.assign(globalThis, { newsCalls: calls, newsAsked: asked });
   if (ses.protocol.isProtocolHandled('https')) ses.protocol.unhandle('https');
   ses.protocol.handle('https', (request) => {
     calls.push(request.headers.get('cookie') ?? '');
     const { host, pathname } = new URL(request.url);
+    if (!/\/\d$/.test(pathname) && host !== 'i.ytimg.com') asked.push(request.url);
     if (host === 'hinh.vn') {
       if (pathname === '/svg') return new Response('<svg xmlns="http://www.w3.org/2000/svg"/>', { headers: { 'content-type': 'image/svg+xml' } });
       return new Response(new Uint8Array(png), { headers: { 'content-type': 'image/png' } });
@@ -88,6 +90,7 @@ const serve = (down: string[], slow = '') => app.evaluate(({ session }, { down, 
   });
 }, { down, slow, png: PNG });
 const calls = () => app.evaluate(() => (globalThis as unknown as { newsCalls: string[] }).newsCalls);
+const NAMES = ['Giáo hội', 'Việt Nam', 'Quốc tế', 'Sức khỏe', 'Kinh tế', 'Công nghệ', 'Giáo dục', 'Thể thao'];
 const column = (name: string) => ui.getByRole('region', { name: `Tin ${name}` });
 const reload = async (): Promise<void> => {
   await ui.getByRole('button', { name: 'Làm mới' }).click();
@@ -96,18 +99,19 @@ const reload = async (): Promise<void> => {
 
 await start();
 
-await test('không có mạng: báo rõ ở cả bốn cột', async () => {
+await test('không có mạng: báo rõ ở mọi ô', async () => {
   await serve(['www.vaticannews.va', 'www.giaophanbaria.org', 'www.tonggiaophanhanoi.org', 'tonggiaophanhue.org', 'giaophanbacninh.org', 'tuoitre.vn', 'www.vietnamplus.vn', 'vnexpress.net', 'thanhnien.vn', 'dantri.com.vn', 'vietnamnet.vn', 'suckhoedoisong.vn', 'www.rfa.org', 'feeds.bbci.co.uk', 'www.rfi.fr', 'rss.dw.com', 'feeds.npr.org', 'flipboard.com', 'www.snopes.com', 'www.youtube.com']);
   await reload();
-  for (const name of ['Giáo hội', 'Việt Nam', 'Quốc tế', 'Sức khỏe']) await column(name).getByText('Chưa lấy được tin').waitFor();
+  for (const name of NAMES) await column(name).getByText('Chưa lấy được tin').waitFor();
 });
-await test('bốn cột nằm ngang, ngay dưới ngày giờ, tin mới nhất trước', async () => {
+await test('tám ô xếp hai hàng, ngay dưới ngày giờ, tin mới nhất trước', async () => {
   await serve([]);
   await reload();
   const clock = (await ui.getByRole('main').locator('time').boundingBox())!;
-  const boxes = await Promise.all(['Giáo hội', 'Việt Nam', 'Quốc tế', 'Sức khỏe'].map(async (n) => (await column(n).boundingBox())!));
-  assert.equal(new Set(boxes.map((b) => b.y)).size, 1, 'cùng một hàng');
-  assert.ok(boxes.every((b, i) => i === 0 || b.x > boxes[i - 1]!.x) && boxes[0]!.y > clock.y + clock.height);
+  const boxes = await Promise.all(NAMES.map(async (n) => (await column(n).boundingBox())!));
+  assert.deepEqual(boxes.map((b) => b.y), boxes.map((_, i) => boxes[i < 4 ? 0 : 4]!.y), 'mỗi hàng bốn ô');
+  assert.ok(boxes[4]!.y > boxes[0]!.y);
+  assert.ok(boxes.every((b, i) => i % 4 === 0 || b.x > boxes[i - 1]!.x) && boxes[0]!.y > clock.y + clock.height);
   assert.equal(await column('Quốc tế').getByRole('listitem').count(), 6);
   await column('Quốc tế').getByRole('listitem').first().getByText('30 phút trước').waitFor();
   await column('Quốc tế').getByRole('listitem').nth(1).getByText('1 giờ trước').waitFor();
@@ -200,11 +204,42 @@ await test('bấm tin mở đúng bài', async () => {
   await column('Giáo hội').getByRole('button').nth(1).click();
   await until('địa chỉ', async () => (await state()).tabs.some((t) => t.url === first!.url));
 });
+await test('tự làm mới sau 2 phút, chỉ hỏi vài địa chỉ của mỗi trang, không đổi danh sách khi đang dùng chuột', async () => {
+  const asked = () => app.evaluate(() => (globalThis as unknown as { newsAsked: string[] }).newsAsked);
+  /** Cho đồng hồ của main chạy tới trước. */
+  const later = (ms: number) => app.evaluate((_, ms) => { const now = Date.now; Date.now = () => now() + ms; }, ms);
+  const perHost = (urls: string[]) => Math.max(...Object.values(urls.reduce<Record<string, number>>((all, u) => ({ ...all, [new URL(u).host]: (all[new URL(u).host] ?? 0) + 1 }), {})));
+  await ui.evaluate(() => window.webcrm.news.list(true));
+  await ui.clock.install();
+  await ui.evaluate(() => window.webcrm.command('new-tab'));
+  await column('Thể thao').getByRole('listitem').first().waitFor();
+  const updated = ui.getByText('tự làm mới mỗi 2 phút');
+  await updated.waitFor();
+  const first = await updated.innerText();
+  await serve([]);
+  await ui.clock.runFor(60_000);
+  assert.equal((await asked()).length, 0, 'chưa tới lượt thì không gọi mạng');
+  await later(20 * 60_000);
+  await column('Kinh tế').hover();
+  await ui.clock.runFor(58_000);
+  const box = (await column('Kinh tế').boundingBox())!;
+  let steps = 0;
+  const move = () => ui.mouse.move(box.x + 20 + (steps++ % 50), box.y + 10);
+  await move();
+  await ui.clock.runFor(3_000);
+  await until('đã hỏi nguồn', async () => { await move(); return (await asked()).length > 10; });
+  for (let i = 0; i < 10; i++) { await move(); await new Promise((r) => setTimeout(r, 100)); }
+  assert.ok(perHost(await asked()) <= 2, `một trang bị hỏi ${perHost(await asked())} địa chỉ`);
+  assert.equal(await updated.innerText(), first, 'chuột vừa động thì chưa đổi');
+  await ui.clock.runFor(5_000);
+  await until('đã đổi', async () => (await updated.innerText()) !== first);
+  await ui.clock.resume();
+});
 await test('tắt trong cài đặt thì không gọi mạng nữa', async () => {
   await ui.evaluate(() => window.webcrm.settings.set('newTab.news', false));
   await serve([]);
   await ui.evaluate(() => window.webcrm.command('new-tab'));
-  await ui.getByRole('region', { name: 'Lối tắt' }).waitFor();
+  await ui.getByRole('button', { name: 'Tùy chỉnh' }).waitFor();
   assert.equal(await ui.getByRole('region', { name: 'Tin mới' }).count(), 0);
   assert.equal((await calls()).length, 0);
 });

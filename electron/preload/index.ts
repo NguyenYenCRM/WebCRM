@@ -92,16 +92,8 @@ const api: WebCrmApi = {
     backgroundImage: () => ipcRenderer.invoke(SET.image),
     setBackgroundImage: (image) => ipcRenderer.invoke(SET.setImage, image)
   },
-  newTab: {
-    data: () => ipcRenderer.invoke(SET.newTab),
-    saveShortcut: (id, title, address) => ipcRenderer.invoke(SET.shortcutSave, id, title, address),
-    removeShortcut: (id) => ipcRenderer.invoke(SET.shortcutRemove, id),
-    reorderShortcuts: (ids) => ipcRenderer.invoke(SET.shortcutReorder, ids),
-    removeFavorite: (id) => ipcRenderer.invoke(SET.favoriteRemove, id),
-    restoreFavorite: (removed) => ipcRenderer.invoke(SET.favoriteRestore, removed),
-    hideRecent: (url, hidden) => ipcRenderer.invoke(SET.recentHide, url, hidden)
-  },
   news: {
+    kept: () => ipcRenderer.invoke(NEWS_CHANNELS.kept),
     list: (fresh) => ipcRenderer.invoke(NEWS_CHANNELS.list, fresh)
   },
   sites: {

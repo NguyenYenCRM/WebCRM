@@ -20,7 +20,6 @@ import type { ProfileContext, SavedWindow } from './data-port';
 import { SETTINGS_URL } from './internal-pages';
 import type { MediaService } from './media/media-service';
 import { popupMainMenu, popupPageMenu, popupTabMenu, popupUiMenu } from './menu';
-import { rememberIcon } from './new-tab-data';
 import { choosePdfs, printPage, savePdf } from './page-tools';
 import { isWebUrl, resolveTarget } from './navigation-manager';
 import { webOrigin, type PermissionManager } from './permission-manager';
@@ -526,7 +525,7 @@ export class BrowserWindowController implements TabHost {
   onFavicon(url: string, icon: string): void {
     // Cửa sổ riêng tư không được để lại dấu vết trong dấu trang chung.
     if (this.profile.isPrivate) return;
-    rememberIcon(this.profile, url, icon);
+    if (URL.canParse(url)) this.profile.store.siteIcons.set(new URL(url).hostname, icon);
     if (applyIcon(this.profile, url, icon)) this.libraryChanged('bookmarks');
   }
 

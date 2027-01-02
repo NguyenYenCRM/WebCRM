@@ -1,9 +1,8 @@
 import { Church, Earth, HeartPulse, MapPin, Pencil, Play, Plus, RefreshCw, Search, VenetianMask, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { FeedItem } from '../../../electron/main/news-parser';
-import type { NewsColumnId } from '../../../shared/news';
 import { hostOf, topSites } from './model';
-import { cachedNews, findImage, listNews, type MobileColumn } from './news';
+import { cachedNews, findImage, listNews, type MobileColumn, type MobileColumnId } from './news';
 import { SiteIcon } from './SiteIcon';
 import { openHere, useStore } from './store';
 
@@ -78,8 +77,8 @@ function Marks() {
   );
 }
 
-const ICONS: Record<NewsColumnId, LucideIcon> = { church: Church, vietnam: MapPin, world: Earth, health: HeartPulse };
-const TITLES: readonly [NewsColumnId, string][] = [['church', 'Giáo hội'], ['vietnam', 'Việt Nam'], ['world', 'Quốc tế'], ['health', 'Sức khỏe']];
+const ICONS: Record<MobileColumnId, LucideIcon> = { church: Church, vietnam: MapPin, world: Earth, health: HeartPulse };
+const TITLES: readonly [MobileColumnId, string][] = [['church', 'Giáo hội'], ['vietnam', 'Việt Nam'], ['world', 'Quốc tế'], ['health', 'Sức khỏe']];
 const SHORT = 5;
 const RETRY_AFTER = [5_000, 15_000, 45_000];
 
