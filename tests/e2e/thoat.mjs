@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
+let forced = 0;
 const [binary, minutes] = process.argv.slice(2);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const server = createServer((_q, r) => r.setHeader('content-type', 'text/html; charset=utf-8').end('<title>Trang thử</title><h1>Xin chào</h1>'));
@@ -45,9 +46,18 @@ for (let n = 0; Date.now() < end && hangs < 4; n++) {
     child.kill('SIGKILL'); await exit;
   }
   ui.close(); control.close();
+  if (result?.[1] === 'SIGKILL') {
+    forced++;
+    // Bị buộc thoát thì lần mở sau vẫn phải còn trang đang xem.
+    const again = spawn(binary, [`--remote-debugging-port=${port}`, `--user-data-dir=${userData}`], { stdio: 'ignore' });
+    let ok = false;
+    for (const until = Date.now() + 120_000; !ok && Date.now() < until; await sleep(300)) ok = await json('list').then((l) => l.some((p) => p.url === site), () => false);
+    console.log(ok ? '  mở lại còn trang' : '  MẤT TRANG');
+    again.kill('SIGKILL'); await sleep(500);
+  }
   busy.forEach((b) => b.kill());
   rmSync(userData, { recursive: true, force: true, maxRetries: 5 });
 }
 times.sort((a, b) => a - b);
-console.log(`TỔNG ${times.length} lần thoát, ${hangs} lần treo; giữa ${times[times.length >> 1]} ms, lâu nhất ${times.at(-1)} ms`);
+console.log(`TỔNG ${times.length} lần thoát, ${hangs} lần treo, ${forced} lần bị buộc thoát; giữa ${times[times.length >> 1]} ms, lâu nhất ${times.at(-1)} ms`);
 process.exit(0);
