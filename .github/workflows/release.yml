@@ -145,7 +145,8 @@ jobs:
         if: startsWith(matrix.name, 'mac')
         run: |
           for mode in dong mo-lai; do
-            # Bản cũ không đọc được dữ liệu mà bản mới của lượt trước đã mở.
+            # Bản cũ không đọc được dữ liệu và khóa mà bản mới của lượt trước đã giữ.
+            security delete-generic-password -s 'WebCRM Safe Storage' >/dev/null 2>&1 || true
             rm -rf /Applications/WebCRM.app "$HOME/Library/Application Support/WebCRM"
             ditto -x -k dist/WebCRM-0.0.1-*.zip /Applications
             node tests/e2e/self-update.mjs /Applications/WebCRM.app/Contents/MacOS/WebCRM moi/WebCRM-*.zip $mode

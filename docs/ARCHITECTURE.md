@@ -79,6 +79,7 @@ Electron bỏ macOS 10.15 từ bản 33, macOS 11 từ bản 38 và macOS 12 t�
 - Tự điền khi mở trang chỉ xảy ra ở khung chính, đúng địa chỉ đã lưu, trang mã hóa. Trang cùng tên miền chính, trang http, khung nhúng và cửa sổ riêng tư thì người dùng phải chọn tài khoản. Mật khẩu lưu ở https không bao giờ được đưa cho trang http.
 - Danh sách chọn tài khoản và câu hỏi lưu do giao diện vẽ, nên website không đọc hay che được. Giao diện chỉ nhận tên đăng nhập; mật khẩu chỉ tới giao diện khi người dùng bấm xem.
 - Mật khẩu được mã hóa bằng `safeStorage` (Chuỗi khóa của macOS, DPAPI của Windows, GNOME Keyring của Ubuntu) rồi mới vào bảng `passwords`. Máy không có nơi giữ khóa thì WebCRM không lưu.
+- Trên Mac, khóa `WebCRM Safe Storage` chỉ mở cho đúng bản ứng dụng đã tạo nó. Ứng dụng không có chữ ký Apple được nhận ra bằng cdhash, nên bản nào cũng bị coi là ứng dụng lạ; ký mọi bản bằng cùng một chứng chỉ tự tạo cũng vậy (đã thử trên macOS 15 và 26). Vì thế lúc tự cập nhật, bản cũ đọc khóa (`native/keychain.c`), script thay ứng dụng kiểm tra cdhash của bản mới rồi đưa khóa vào đầu vào chuẩn của nó (`--nhan-khoa`), và bản mới cất lại đúng khóa đó dưới tên mình. Khóa không nằm trong tham số dòng lệnh hay trên đĩa. Không trao được thì macOS hỏi mật khẩu như thường, không mất dữ liệu. Nếu sau này có Apple Developer ID thì bỏ được phần này.
 
 ## Mở trang bị chặn DNS
 

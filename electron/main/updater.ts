@@ -62,7 +62,7 @@ export class Updater {
   private current: UpdateState = { status: this.repository ? 'idle' : 'off', version: null, notes: '', progress: 0, way: null, file: null, error: null };
   private file: ReleaseFile | null = null;
   /** Bản đã sẵn sàng để cài. */
-  private prepared: { version: string; way: UpdateWay; path: string } | null = null;
+  private prepared: { version: string; way: UpdateWay; path: string; cdhash?: string } | null = null;
   private attempt: Attempt | null = null;
   private announced: string | null = null;
   private busy = false;
@@ -203,7 +203,7 @@ export class Updater {
     if (prepared?.way !== 'self' || this.shuttingDown || !(this.reopen || this.events.allowed())) return;
     this.attempt = { version: prepared.version, tries: (attempt?.version === prepared.version ? attempt.tries : 0) + 1, reopen: this.reopen ?? [] };
     this.remember();
-    installAfterQuit(prepared.path, this.reopen !== null);
+    installAfterQuit(prepared, this.reopen !== null);
   }
 
   private async installOnUbuntu({ version, path }: { version: string; path: string }, { sha256 }: ReleaseFile): Promise<void> {
