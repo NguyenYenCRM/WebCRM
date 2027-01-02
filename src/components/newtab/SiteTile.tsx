@@ -1,5 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react';
-import type { SiteLink } from '../../../shared/settings';
+import type { MouseEvent } from 'react';
 
 export function SiteIcon({ icon, title, className = 'size-6' }: { icon: string | null; title: string; className?: string }) {
   if (icon) return <img src={icon} alt="" className={`${className} shrink-0 object-contain`} draggable={false} />;
@@ -17,17 +16,4 @@ export function openSite(url: string) {
       if (e.button === 1) void window.webcrm.navigate(url, true);
     }
   };
-}
-
-/** Ô vuông có biểu tượng và tên. `children` là các nút nhỏ hiện khi rê chuột. */
-export function SiteTile({ site, children }: { site: SiteLink; children?: ReactNode }) {
-  return (
-    <div className="group relative w-24">
-      <button type="button" title={`${site.title}\n${site.url}`} {...openSite(site.url)} className="flex w-full flex-col items-center gap-2 rounded-xl p-2 hover:bg-slate-500/15">
-        <span className="glass grid size-12 place-items-center rounded-full border border-white/60 shadow-sm dark:border-white/10"><SiteIcon icon={site.icon} title={site.title} /></span>
-        <span className="w-full truncate text-center text-xs">{site.title}</span>
-      </button>
-      {children}
-    </div>
-  );
 }

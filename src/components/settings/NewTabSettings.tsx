@@ -25,10 +25,7 @@ export function NewTabSettings() {
     <>
       <Card title="Hiện trên trang tab mới">
         <Toggle name="newTab.clock" label="Ngày giờ" />
-        <Toggle name="newTab.news" label="Bốn cột tin mới" note={`Lấy tin và video từ ${SOURCE_NAMES.join(', ')}. Video lấy từ kênh YouTube của các nguồn này. Tắt thì WebCRM không gọi tới các trang này.`} />
-        <Toggle name="newTab.shortcuts" label="Lối tắt của bạn" />
-        <Toggle name="newTab.favorites" label="Yêu thích" note="Các dấu trang đầu tiên trên thanh dấu trang." />
-        <Toggle name="newTab.recent" label="Website truy cập gần đây" />
+        <Toggle name="newTab.news" label="Tin mới" note={`Tự làm mới mỗi 2 phút khi trang tab mới đang mở. Lấy tin và video từ ${SOURCE_NAMES.join(', ')}. Video lấy từ kênh YouTube của các nguồn này. Tắt thì WebCRM không gọi tới các trang này.`} />
       </Card>
       <Card title="Hình nền">
         <div className="py-3">

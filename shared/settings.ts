@@ -33,9 +33,6 @@ const SPEC = {
   'newTab.background': oneOf('default', BACKGROUNDS),
   'newTab.clock': flag(YES),
   'newTab.news': flag(YES),
-  'newTab.shortcuts': flag(YES),
-  'newTab.favorites': flag(YES),
-  'newTab.recent': flag(YES),
   'downloads.showNotification': flag(YES),
   'privacy.blockPopups': flag(YES),
   'privacy.doNotTrack': flag(NO),
@@ -97,29 +94,6 @@ function parseHomepage(value: unknown): string | undefined {
   return resolved?.kind === 'url' && /^https?:/.test(resolved.url) ? resolved.url : undefined;
 }
 
-export interface SiteLink {
-  title: string;
-  url: string;
-  icon: string | null;
-}
-export interface ShortcutItem extends SiteLink {
-  id: number;
-}
-export interface FavoriteItem extends SiteLink {
-  /** Mã của dấu trang. */
-  id: number;
-}
-/** Đủ để đưa một dấu trang vừa xóa về đúng chỗ cũ. */
-export interface RemovedFavorite extends SiteLink {
-  folderId: number;
-  index: number;
-  createdAt: number;
-}
-export interface NewTabData {
-  shortcuts: ShortcutItem[];
-  favorites: FavoriteItem[];
-  recent: SiteLink[];
-}
 export interface SiteData {
   site: string;
   cookies: number;

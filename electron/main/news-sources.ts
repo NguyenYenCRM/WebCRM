@@ -63,6 +63,36 @@ export const COLUMNS: readonly { id: NewsColumnId; title: string; sources: reado
     ['VietNamNet', 'https://vietnamnet.vn/rss/suc-khoe.rss'],
     ['Sức khỏe & Đời sống', 'https://suckhoedoisong.vn/dinh-duong.rss'],
     ['VTV Sống khỏe', channel('UCv82-2M9nEeZDOaYIDdlzPQ')]
+  ] },
+  { id: 'economy', title: 'Kinh tế', sources: [
+    ['Tuổi Trẻ', 'https://tuoitre.vn/rss/kinh-doanh.rss'],
+    ['VietnamPlus', 'https://www.vietnamplus.vn/rss/kinhte-311.rss'],
+    ['VnExpress', 'https://vnexpress.net/rss/kinh-doanh.rss'],
+    ['Thanh Niên', 'https://thanhnien.vn/rss/kinh-te.rss'],
+    ['Dân trí', 'https://dantri.com.vn/rss/kinh-doanh.rss'],
+    ['VietNamNet', 'https://vietnamnet.vn/rss/kinh-doanh.rss']
+  ] },
+  // RSS công nghệ của VietnamPlus lẫn tin chiến sự, của VietNamNet đã ngừng cập nhật, nên không dùng.
+  { id: 'tech', title: 'Công nghệ', sources: [
+    ['Tuổi Trẻ', 'https://tuoitre.vn/rss/cong-nghe.rss'],
+    ['VnExpress', 'https://vnexpress.net/rss/khoa-hoc-cong-nghe.rss'],
+    ['Thanh Niên', 'https://thanhnien.vn/rss/cong-nghe.rss'],
+    ['Dân trí', 'https://dantri.com.vn/rss/cong-nghe.rss']
+  ] },
+  { id: 'education', title: 'Giáo dục', sources: [
+    ['Tuổi Trẻ', 'https://tuoitre.vn/rss/giao-duc.rss'],
+    ['VietnamPlus', 'https://www.vietnamplus.vn/rss/xahoi/giaoduc-316.rss'],
+    ['VnExpress', 'https://vnexpress.net/rss/giao-duc.rss'],
+    ['Thanh Niên', 'https://thanhnien.vn/rss/giao-duc.rss'],
+    ['Dân trí', 'https://dantri.com.vn/rss/giao-duc.rss'],
+    ['VietNamNet', 'https://vietnamnet.vn/rss/giao-duc.rss']
+  ] },
+  { id: 'sport', title: 'Thể thao', sources: [
+    ['Tuổi Trẻ', 'https://tuoitre.vn/rss/the-thao.rss'],
+    ['VnExpress', 'https://vnexpress.net/rss/the-thao.rss'],
+    ['Thanh Niên', 'https://thanhnien.vn/rss/the-thao.rss'],
+    ['Dân trí', 'https://dantri.com.vn/rss/the-thao.rss'],
+    ['VietNamNet', 'https://vietnamnet.vn/rss/the-thao.rss']
   ] }
 ];
 
@@ -75,10 +105,10 @@ const WORLD_PRESS = new Set(['BBC Tiếng Việt', 'RFI Tiếng Việt', 'DW', '
 const COLUMN_LIMIT = 20;
 const DAY = 24 * 3_600_000;
 /** Tin cũ hơn mức này không được chia chỗ, chỉ xếp sau cùng. Trang Giáo hội đăng thưa hơn báo nên được lâu hơn. */
-const SHARE_FOR: Record<NewsColumnId, number> = { church: 7 * DAY, vietnam: 2 * DAY, world: 2 * DAY, health: 3 * DAY };
+const SHARE_FOR: Record<NewsColumnId, number> = { church: 7 * DAY, vietnam: 2 * DAY, world: 2 * DAY, health: 3 * DAY, economy: 3 * DAY, tech: 3 * DAY, education: 3 * DAY, sport: 3 * DAY };
 
 /** Video cũ hơn mức này thì thôi không hiện. VTV Sống khỏe vài ngày mới có một video. */
-const VIDEO_FOR: Record<NewsColumnId, number> = { church: 7 * DAY, vietnam: 2 * DAY, world: 2 * DAY, health: 14 * DAY };
+const VIDEO_FOR: Partial<Record<NewsColumnId, number>> = { church: 7 * DAY, vietnam: 2 * DAY, world: 2 * DAY, health: 14 * DAY };
 /** Cứ bốn chỗ có một video, bắt đầu từ chỗ hình lớn đầu cột. */
 const VIDEO_EVERY = 4;
 
@@ -117,15 +147,42 @@ function mix(newestFirst: FeedItem[], oldest: number): FeedItem[] {
   return [...rounds.flatMap(alternate), ...late];
 }
 
-/** Chỉ thử lại sớm khi hơn nửa số nguồn lỗi (mất mạng). Một trang bị nhà mạng chặn thì không bắt tải lại mọi nguồn mỗi phút. */
-export const retrySoon = (failed: number): boolean => failed * 2 > COLUMNS.reduce((sum, { sources }) => sum + sources.length, 0);
+/** Trang tab mới hỏi tin theo nhịp này. */
+export const TICK_MS = 2 * 60_000;
+/** Mỗi nhịp, một trang chỉ bị hỏi tối đa chừng này địa chỉ: Tuổi Trẻ có 7, YouTube có 13. VnExpress trả lỗi 503 khi bị hỏi dồn. */
+const PER_HOST = 2;
+/** Hẹn giờ của hai bên lệch nhau vài giây; không có mức này thì cứ hai nhịp lại hụt một. */
+const SLACK_MS = 10_000;
+
+export interface Plan { due: number; failures: number }
+
+/** Bao lâu nữa hỏi lại một nguồn. Nguồn vừa có bài thì hỏi lại ở nhịp sau, nguồn đăng thưa thì lâu hơn, tối đa 15 phút; nguồn lỗi thì giãn dần tới 30 phút. */
+export function waitFor(newest: number, failures: number, now: number): number {
+  if (failures > 0) return Math.min(TICK_MS * 2 ** failures, 30 * 60_000);
+  return Math.min(Math.max((now - newest) / 10, TICK_MS), 15 * 60_000);
+}
+
+/** Các nguồn tới lượt: nguồn chờ lâu nhất trước, không quá `PER_HOST` địa chỉ của một trang. Nguồn chưa hỏi lần nào thì hỏi ngay. */
+export function dueSources(plans: ReadonlyMap<string, Plan>, now: number): Source[] {
+  const perHost = new Map<string, number>();
+  return COLUMNS.flatMap(({ sources }) => sources)
+    .filter(([, url]) => (plans.get(url)?.due ?? 0) <= now + SLACK_MS)
+    .sort(([, a], [, b]) => (plans.get(a)?.due ?? 0) - (plans.get(b)?.due ?? 0))
+    .filter(([, url]) => {
+      if (!plans.has(url)) return true;
+      const { host } = new URL(url);
+      perHost.set(host, (perHost.get(host) ?? 0) + 1);
+      return perHost.get(host)! <= PER_HOST;
+    });
+}
 
 /** VietNamNet thỉnh thoảng trả về bản cũ cả tháng; khi đó giữ tin đã có. Hai danh sách đều xếp mới nhất trước. */
 export const newer = (had: FeedItem[] | undefined, got: FeedItem[]): FeedItem[] => (had?.[0] && had[0].publishedAt > (got[0]?.publishedAt ?? 0) ? had : got);
 
-/** Trộn đều các nguồn, không trùng. Cột Việt Nam lấy tin chung nên bỏ bài đã có ở cột Quốc tế hay Sức khỏe. */
-export function arrange(pools: Record<NewsColumnId, FeedItem[]>, now = Date.now()): Record<NewsColumnId, FeedItem[]> {
-  const elsewhere = new Set([...pools.world, ...pools.health].map((i) => i.url));
+/** Trộn đều các nguồn, không trùng. Cột Việt Nam lấy tin chung nên bỏ bài đã có ở các cột theo chủ đề; bài nằm ở hai chủ đề thì cột xếp trước giữ. */
+export function arrange(given: Partial<Record<NewsColumnId, FeedItem[]>>, now = Date.now()): Record<NewsColumnId, FeedItem[]> {
+  const pools = Object.fromEntries(COLUMNS.map(({ id }) => [id, given[id] ?? []])) as Record<NewsColumnId, FeedItem[]>;
+  const urls = (...ids: NewsColumnId[]): Set<string> => new Set(ids.flatMap((id) => pools[id]).map((i) => i.url));
   const pick = (id: NewsColumnId, skip?: Set<string>): FeedItem[] => {
     const seen = new Set<string>();
     // Lọc từ cũ tới mới: bài được trang khác đăng lại thì giữ bản đăng trước.
@@ -137,9 +194,13 @@ export function arrange(pools: Record<NewsColumnId, FeedItem[]>, now = Date.now(
       return true;
     }));
     const sorted = pools[id].filter((i) => kept.has(i)).sort((a, b) => b.publishedAt - a.publishedAt);
-    const videos = sorted.filter((i) => isVideoPage(i.url) && i.publishedAt >= now - VIDEO_FOR[id]);
+    const videos = sorted.filter((i) => isVideoPage(i.url) && i.publishedAt >= now - (VIDEO_FOR[id] ?? 2 * DAY));
     const articles = mix(sorted.filter((i) => !isVideoPage(i.url)), now - SHARE_FOR[id]);
     return withVideos(articles, mix(videos, 0)).slice(0, COLUMN_LIMIT);
   };
-  return { church: pick('church'), vietnam: pick('vietnam', elsewhere), world: pick('world'), health: pick('health') };
+  return {
+    church: pick('church'), vietnam: pick('vietnam', urls('world', 'health', 'economy', 'tech', 'education', 'sport')), world: pick('world'), health: pick('health'),
+    economy: pick('economy', urls('world', 'health')), tech: pick('tech', urls('world', 'health', 'economy')),
+    education: pick('education', urls('world', 'health', 'economy', 'tech')), sport: pick('sport', urls('world', 'health', 'economy', 'tech', 'education'))
+  };
 }

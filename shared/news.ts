@@ -1,7 +1,7 @@
 /** Tin RSS ở trang tab mới. Preload nạp file này nên nó không được kéo theo thư viện nào. */
-export const NEWS_CHANNELS = { list: 'webcrm:news-list' } as const;
+export const NEWS_CHANNELS = { list: 'webcrm:news-list', kept: 'webcrm:news-kept' } as const;
 
-export type NewsColumnId = 'church' | 'vietnam' | 'world' | 'health';
+export type NewsColumnId = 'church' | 'vietnam' | 'world' | 'health' | 'economy' | 'tech' | 'education' | 'sport';
 
 export interface NewsItem {
   title: string;
@@ -30,7 +30,9 @@ export interface NewsColumn {
 
 export interface NewsApi {
   news: {
-    /** `fresh` để lấy lại ngay, không dùng tin đã giữ sẵn. */
+    /** Tin đang giữ sẵn, trả lời ngay mà không gọi mạng; null khi chưa lấy lần nào. */
+    kept(): Promise<NewsColumn[] | null>;
+    /** Hỏi các nguồn đã tới lượt. `fresh` để hỏi lại mọi nguồn ngay. */
     list(fresh: boolean): Promise<NewsColumn[]>;
   };
 }

@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import { app, session, type Session } from 'electron';
-import type { NewsColumn, NewsColumnId, NewsItem } from '../../shared/news';
+import type { NewsColumn, NewsItem } from '../../shared/news';
 import { pageImage, parseRss, type FeedItem } from './news-parser';
-import { arrange, COLUMNS, newer, retrySoon, type Source } from './news-sources';
+import { arrange, COLUMNS, dueSources, newer, TICK_MS, waitFor, type Plan, type Source } from './news-sources';
 import { readLimited } from './read-limited';
 
-const KEEP_MS = 15 * 60_000;
-const RETRY_MS = 60_000;
+/** Giữ hình của tin đã rời danh sách thêm một lúc, vì cửa sổ khác có thể còn đang hiện tin đó. */
+const PICTURE_MS = 30 * 60_000;
+/** Một trang nhận cùng lúc không quá chừng này yêu cầu. */
+const AT_ONCE = 3;
 const TIMEOUT_MS = 8_000;
 /** Sau mức này, cột nào cũng có tin thì hiện luôn, không chờ trang chậm hay bị chặn. */
 const ENOUGH_MS = 3_000;
@@ -18,10 +20,12 @@ export const NEWS_PARTITION = 'webcrm-news';
 
 /** Tin lấy được lần gần nhất của từng địa chỉ; nguồn lỗi tạm thời thì vẫn còn tin cũ để đọc. */
 const lastItems = new Map<string, FeedItem[]>();
+/** Lần hỏi kế tiếp của từng địa chỉ và số lần lỗi liên tiếp. */
+const plans = new Map<string, Plan>();
 /** Hình của các tin đang hiện. Giao diện chỉ xin được hình có trong danh sách này. */
-let pictures = new Map<string, { page: string; image: string | null }>();
+const pictures = new Map<string, { page: string; image: string | null; seen: number }>();
 let cache: { columns: NewsColumn[]; until: number } | null = null;
-let running: Promise<NewsColumn[]> | null = null;
+let running: { fresh: boolean; result: Promise<NewsColumn[]> } | null = null;
 let newsSession: Session | null = null;
 
 /** Session riêng, trong bộ nhớ: trang tin không nhận cookie của người dùng và không để lại gì trong hồ sơ. */
@@ -51,9 +55,9 @@ async function fetchSource([name, url]: Source): Promise<boolean> {
   }
 }
 
-function withPicture(item: FeedItem, known: typeof pictures): NewsItem {
+function withPicture(item: FeedItem): NewsItem {
   const id = createHash('sha256').update(item.url).digest('hex').slice(0, 32);
-  known.set(id, { page: item.url, image: item.image ?? pictures.get(id)?.image ?? null });
+  pictures.set(id, { page: item.url, image: item.image ?? pictures.get(id)?.image ?? null, seen: Date.now() });
   return { ...item, image: `/news-image/${id}` };
 }
 
@@ -76,41 +80,63 @@ export async function newsImage(id: string): Promise<Response | null> {
   }
 }
 
-function build(failed: Set<string>, known: typeof pictures): NewsColumn[] {
-  const pools = Object.fromEntries(COLUMNS.map(({ id, sources }) => [id, sources.flatMap(([, url]) => lastItems.get(url) ?? [])]));
-  const items = arrange(pools as Record<NewsColumnId, FeedItem[]>);
+function build(): NewsColumn[] {
+  const items = arrange(Object.fromEntries(COLUMNS.map(({ id, sources }) => [id, sources.flatMap(([, url]) => lastItems.get(url) ?? [])])));
   const columns = COLUMNS.map(({ id, title, sources }) => ({
-    id, title, items: items[id].map((item) => withPicture(item, known)), failed: [...new Set(sources.filter(([, url]) => failed.has(url)).map(([name]) => name))]
+    id, title, items: items[id].map(withPicture), failed: [...new Set(sources.filter(([, url]) => plans.get(url)?.failures).map(([name]) => name))]
   }));
-  pictures = known;
-  cache = { columns, until: Date.now() + (retrySoon(failed.size) ? RETRY_MS : KEEP_MS) };
+  for (const [id, { seen }] of pictures) if (seen < Date.now() - PICTURE_MS) pictures.delete(id);
+  cache = { columns, until: Date.now() + TICK_MS - 10_000 };
   return columns;
 }
 
-async function refresh(): Promise<NewsColumn[]> {
-  const failed = new Set<string>();
+/** Hỏi các nguồn, mỗi trang vài địa chỉ một lúc. */
+async function fetchAll(sources: Source[], onEach: () => void): Promise<void> {
+  const hosts = new Map<string, Source[]>();
+  for (const source of sources) {
+    const { host } = new URL(source[1]);
+    hosts.set(host, [...(hosts.get(host) ?? []), source]);
+  }
+  let worked = false;
+  const lane = async (queue: Source[]): Promise<void> => {
+    for (let source = queue.shift(); source; source = queue.shift()) {
+      const [, url] = source;
+      const ok = await fetchSource(source);
+      worked ||= ok;
+      const failures = ok ? 0 : (plans.get(url)?.failures ?? 0) + 1;
+      plans.set(url, { failures, due: Date.now() + waitFor(lastItems.get(url)?.[0]?.publishedAt ?? 0, failures, Date.now()) });
+      onEach();
+    }
+  };
+  await Promise.all([...hosts.values()].flatMap((queue) => Array.from({ length: AT_ONCE }, () => lane(queue))));
+  // Không trang nào trả lời là do mất mạng, không phải lỗi của từng trang: lần sau hỏi lại hết.
+  if (!worked && hosts.size >= 3) for (const [, url] of sources) plans.set(url, { failures: 1, due: 0 });
+}
+
+async function refresh(fresh: boolean): Promise<NewsColumn[]> {
+  const sources = fresh ? COLUMNS.flatMap((c) => c.sources) : dueSources(plans, Date.now());
   const started = Date.now();
   let show = (): void => undefined;
   const enough = new Promise<void>((resolve) => { show = resolve; });
   const check = (): void => {
-    if (Date.now() - started >= ENOUGH_MS && COLUMNS.every(({ sources }) => sources.some(([, url]) => lastItems.has(url)))) show();
+    if (Date.now() - started >= ENOUGH_MS && COLUMNS.every((c) => c.sources.some(([, url]) => lastItems.has(url)))) show();
   };
   const timer = setTimeout(check, ENOUGH_MS + 20);
   let done = false;
-  const all = Promise.all(COLUMNS.flatMap(({ sources }) => sources.map(async (source) => {
-    if (!(await fetchSource(source))) failed.add(source[1]);
-    check();
-  }))).then(() => { done = true; clearTimeout(timer); });
+  const all = fetchAll(sources, check).then(() => { done = true; clearTimeout(timer); });
   await Promise.race([all, enough]);
-  const columns = build(failed, new Map());
-  // Nguồn chậm về sau thì có mặt ở lần mở tab kế tiếp; giữ hình của các tin đang hiện.
-  if (!done) void all.then(() => build(failed, new Map(pictures)));
-  return columns;
+  // Nguồn chậm về sau thì có mặt ở lần hỏi kế tiếp.
+  if (!done) void all.then(build);
+  return build();
 }
+
+export const keptNews = (): NewsColumn[] | null => cache?.columns ?? null;
 
 /** Mọi cửa sổ và hồ sơ dùng chung kết quả; nhiều nơi hỏi cùng lúc thì chỉ gọi mạng một lần. */
 export function listNews(fresh: boolean): Promise<NewsColumn[]> {
   if (!fresh && cache && Date.now() < cache.until) return Promise.resolve(cache.columns);
-  running ??= refresh().finally(() => { running = null; });
-  return running;
+  if (running) return fresh && !running.fresh ? running.result.then(() => listNews(true)) : running.result;
+  const result = refresh(fresh).finally(() => { running = null; });
+  running = { fresh, result };
+  return result;
 }

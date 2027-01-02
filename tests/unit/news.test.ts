@@ -1,10 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import { imageLink, pageImage, parseNewsDate, parseRss } from '../../electron/main/news-parser';
-import { arrange, newer } from '../../electron/main/news-sources';
+import { arrange, COLUMNS, dueSources, newer, TICK_MS, waitFor } from '../../electron/main/news-sources';
 
 const NOW = Date.UTC(2026, 11, 31);
 const item = (title: string, link = 'https://a.vn/1', date = 'Wed, 30 Dec 2026 12:40:00 +0100') => `<item><title>${title}</title><link>${link}</link><pubDate>${date}</pubDate></item>`;
 const titles = (xml: string) => parseRss(xml, 'A', NOW).map((i) => i.title);
+
+describe('lịch hỏi tin', () => {
+  const MIN = 60_000;
+  const all = COLUMNS.flatMap(({ sources }) => sources.map(([, url]) => url));
+  const hosts = (urls: string[]) => urls.map((u) => new URL(u).host);
+  it('mỗi địa chỉ chỉ nằm ở một cột và dùng https', () => {
+    expect(new Set(all).size).toBe(all.length);
+    expect(all.every((u) => u.startsWith('https://'))).toBe(true);
+  });
+  it('nguồn đăng dày hỏi lại sau 2 phút, đăng thưa 15 phút, lỗi thì giãn dần', () => {
+    expect(waitFor(NOW - MIN, 0, NOW)).toBe(TICK_MS);
+    expect(waitFor(NOW - 50 * MIN, 0, NOW)).toBe(5 * MIN);
+    expect(waitFor(0, 0, NOW)).toBe(15 * MIN);
+    expect([1, 2, 3, 9].map((n) => waitFor(NOW, n, NOW) / MIN)).toEqual([4, 8, 16, 30]);
+  });
+  it('lần đầu hỏi hết; sau đó mỗi trang tối đa hai địa chỉ, và địa chỉ nào cũng tới lượt', () => {
+    const plans = new Map<string, { due: number; failures: number }>();
+    expect(dueSources(plans, NOW)).toHaveLength(all.length);
+    for (const url of all) plans.set(url, { due: NOW + TICK_MS, failures: 0 });
+    expect(dueSources(plans, NOW)).toEqual([]);
+    const seen = new Set<string>();
+    for (let tick = 1; tick <= 7; tick++) {
+      const now = NOW + tick * TICK_MS;
+      const due = dueSources(plans, now).map(([, url]) => url);
+      for (const host of new Set(hosts(due))) expect(hosts(due).filter((h) => h === host).length).toBeLessThanOrEqual(2);
+      for (const url of due) { seen.add(url); plans.set(url, { due: now + TICK_MS, failures: 0 }); }
+    }
+    expect(seen.size).toBe(all.length);
+  });
+});
 
 describe('đọc RSS', () => {
   it('ba kiểu ghi giờ của các nguồn', () => {

@@ -251,85 +251,17 @@ const newTab = async () => {
   await until('tab mới', async () => (await active()).page === 'newtab');
   return ui.getByRole('main');
 };
-await test('trang tab mới: website gần đây, yêu thích, thêm, sửa, xóa lối tắt', async () => {
+await test('trang tab mới không còn lối tắt, yêu thích, website gần đây; dấu trang và lịch sử còn nguyên', async () => {
   await visit('/bai');
   await ui.evaluate(() => window.webcrm.bookmarks.addCurrent());
   const main = await newTab();
-  await main.getByRole('region', { name: 'Yêu thích' }).getByText('Bài đọc').waitFor();
-  const recent = main.getByRole('region', { name: 'Truy cập gần đây' });
-  assert.equal(await recent.getByRole('listitem').count(), 1, 'mỗi website một dòng');
-  assert.ok(await recent.locator('img').count(), 'có biểu tượng website');
-  const add = async (address: string, title: string): Promise<void> => {
-    await main.getByRole('button', { name: 'Thêm lối tắt' }).click();
-    const dialog = ui.getByRole('dialog', { name: 'Thêm lối tắt' });
-    await dialog.getByLabel('Địa chỉ').fill(address);
-    await dialog.getByLabel('Tên (có thể để trống)').fill(title);
-    await dialog.getByRole('button', { name: 'Lưu' }).click();
-  };
-  await add('không phải địa chỉ', 'x');
-  await ui.getByRole('alert').getByText('không hợp lệ').waitFor();
-  await ui.getByRole('dialog').getByRole('button', { name: 'Hủy' }).click();
-  await add('vatican.va', 'Tòa Thánh');
-  await add(`${base}/khac`, '');
-  const tiles = main.getByRole('region', { name: 'Lối tắt' });
-  await tiles.getByText('127.0.0.1').waitFor();
-  await tiles.getByText('Tòa Thánh').hover();
+  await main.getByRole('region', { name: 'Tin mới' }).waitFor();
   await shot('25-tab-moi');
-  await tiles.getByText('127.0.0.1').hover();
-  await tiles.getByRole('button', { name: 'Sửa lối tắt 127.0.0.1' }).click();
-  await ui.getByLabel('Tên (có thể để trống)').fill('Máy tôi');
-  await ui.getByRole('dialog').getByRole('button', { name: 'Lưu' }).click();
-  await tiles.getByText('Tòa Thánh').hover();
-  await tiles.getByRole('button', { name: 'Xóa lối tắt Tòa Thánh' }).click();
-  await until('còn một', async () => (await ui.evaluate(() => window.webcrm.newTab.data())).shortcuts.length === 1);
-  await tiles.getByText('Máy tôi').click();
-  await until('mở lối tắt', async () => (await active()).title === 'Trang khác');
-});
-await test('trang tab mới: rê chuột hiện nút xóa ở từng dòng, hoàn tác được', async () => {
-  const bar = () => ui.evaluate(async () => (await window.webcrm.bookmarks.tree())[0]!.children.map((n) => n.title).join());
-  const folder = await ui.evaluate(async () => (await window.webcrm.bookmarks.tree())[0]!.id);
-  await ui.evaluate((id) => window.webcrm.bookmarks.addPage({ url: 'https://sau.vn/', title: 'Dấu sau' }, id), folder);
-  const before = await bar();
-  const main = await newTab();
-  const undo = ui.getByRole('button', { name: 'Hoàn tác' });
-
-  const favorites = main.getByRole('region', { name: 'Yêu thích' });
-  const trash = favorites.getByRole('button', { name: 'Xóa dấu trang: Bài đọc' });
-  await ui.mouse.move(0, 0);
-  assert.equal(await trash.evaluate((b) => getComputedStyle(b).opacity), '0', 'chỉ hiện khi rê chuột');
-  await favorites.getByText('Bài đọc').hover();
-  await until('nút xóa hiện', () => trash.evaluate((b) => getComputedStyle(b).opacity === '1'));
-  await shot('29-xoa-o-tab-moi');
-  await trash.click();
-  await until('đã xóa', async () => !(await bar()).includes('Bài đọc'));
-  await undo.waitFor();
-  await shot('29-hoan-tac');
-  await undo.click();
-  await until('về đúng chỗ cũ', async () => (await bar()) === before);
-
-  const recent = main.getByRole('region', { name: 'Truy cập gần đây' });
-  const visits = () => ui.evaluate(async () => (await window.webcrm.history.list({ text: '', limit: 1000 })).length);
-  const count = await visits();
-  const hide = async (): Promise<void> => {
-    await recent.getByRole('listitem').first().hover();
-    await recent.getByRole('button', { name: /^Xóa khỏi danh sách/ }).click();
-    await recent.waitFor({ state: 'detached' });
-  };
-  await hide();
-  await undo.click();
-  await recent.waitFor();
-  await hide();
-  assert.equal(await visits(), count, 'lịch sử còn nguyên');
-  await visit('/khac');
-  await newTab();
-  await recent.waitFor();
-});
-await test('kéo thả đổi thứ tự lối tắt', async () => {
-  await ui.evaluate(() => window.webcrm.newTab.saveShortcut(null, 'Hai', 'https://hai.vn/'));
-  const main = await newTab();
-  const tiles = main.getByRole('region', { name: 'Lối tắt' });
-  await tiles.getByText('Hai', { exact: true }).dragTo(tiles.getByText('Máy tôi'));
-  await until('thứ tự mới', async () => (await ui.evaluate(() => window.webcrm.newTab.data())).shortcuts.map((s) => s.title).join() === 'Hai,Máy tôi');
+  for (const name of ['Lối tắt', 'Yêu thích', 'Truy cập gần đây']) assert.equal(await main.getByRole('region', { name }).count(), 0, name);
+  assert.ok((await ui.evaluate(async () => (await window.webcrm.bookmarks.tree())[0]!.children.map((n) => n.title))).some((t) => t.includes('Bài đọc')));
+  assert.ok(await ui.evaluate(async () => (await window.webcrm.history.list({ text: '', limit: 1000 })).length) > 0);
+  await section('Trang tab mới');
+  assert.equal(await ui.getByRole('main').getByRole('switch').count(), 2, 'chỉ còn Ngày giờ và Tin mới');
 });
 await test('tùy chỉnh trang tab mới: ẩn mục, đổi nền có sẵn và nền từ ảnh', async () => {
   const main = await newTab();
@@ -403,7 +335,6 @@ await test('trang chủ riêng: từ chối địa chỉ sai, nút Trang chủ v
   await start();
   await until('mở trang chủ', async () => { const s = await state(); return s.tabs.length === 1 && s.tabs[0]!.title === 'Trang nhà'; });
   assert.equal((await state()).prefs['newTab.background'], 'image', 'cài đặt còn nguyên sau khi mở lại');
-  assert.equal((await ui.evaluate(() => window.webcrm.newTab.data())).shortcuts.length, 2);
 });
 await test('gõ webcrm://settings mở cài đặt; website thì không mở được', async () => {
   await visit('/bai');
@@ -413,7 +344,7 @@ await test('gõ webcrm://settings mở cài đặt; website thì không mở đ�
   await ui.evaluate(() => window.webcrm.navigate('webcrm://settings'));
   await until('cài đặt', async () => (await active()).page === 'settings');
 });
-await test('cửa sổ riêng tư: tab mới không lộ lối tắt hay website gần đây', async () => {
+await test('cửa sổ riêng tư: có trang tab mới riêng, không có tin', async () => {
   await ui.evaluate(() => window.webcrm.command('new-private-window'));
   const other = await until('cửa sổ riêng tư', async () => {
     for (const w of app.windows().filter((w) => w !== ui && w.url().startsWith('webcrm://ui'))) {
@@ -422,14 +353,14 @@ await test('cửa sổ riêng tư: tab mới không lộ lối tắt hay website
     return null;
   });
   await other.getByRole('heading', { name: 'Cửa sổ riêng tư', exact: true }).waitFor();
-  assert.equal(await other.getByText('Máy tôi').count(), 0);
+  assert.equal(await other.getByRole('region', { name: 'Tin mới' }).count(), 0);
   await other.evaluate(() => window.webcrm.command('close-window')).catch(() => undefined);
 });
 await test('IPC từ chối cài đặt sai', async () => {
   const calls = [
     `settings.set('khong.co', true)`, `settings.set('appearance.theme', 'hong')`, `settings.set('sidebar.show', 'yes')`, `settings.set('general.homepage', 'javascript:alert(1)')`,
     `settings.set('general.homepage', 'file:///etc/passwd')`, `settings.setBackgroundImage('data:text/html;base64,AAAA')`, `settings.setBackgroundImage('https://a.vn/x.jpg')`,
-    `newTab.saveShortcut(null, 'x', 'javascript:alert(1)')`, `newTab.saveShortcut(null, 'x', 'file:///etc')`, `newTab.reorderShortcuts([1, 1])`, `newTab.removeShortcut(-1)`, `find.run('a', {})`
+    `news.list('hong')`, `find.run('a', {})`
   ];
   for (const call of calls) assert.equal(await ui.evaluate(`window.webcrm.${call}.then(() => 'nhận', () => 'từ chối')`), 'từ chối', call);
 });
