@@ -1,0 +1,8 @@
+adblock.json.gz được tạo bằng scripts/build-adblock.mjs từ:
+
+- EasyList. The EasyList authors (https://easylist.to/). Dùng theo giấy phép Creative Commons Attribution-ShareAlike 3.0 Unported
+  (https://creativecommons.org/licenses/by-sa/3.0/). Các quy tắc đã được đổi sang dạng khác và lược bớt.
+- hostsVN (https://github.com/bigdargon/hostsVN), giấy phép MIT.
+- Quy tắc của riêng WebCRM cho các báo Việt Nam.
+
+File adblock.json.gz cũng theo giấy phép Creative Commons Attribution-ShareAlike 3.0 Unported.
