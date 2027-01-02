@@ -162,7 +162,7 @@ export class WindowManager {
   /** Báo ở mọi cửa sổ mà hồ sơ của nó cho phép tự cập nhật. */
   announceUpdate(version: string, way: UpdateWay): void {
     const text = {
-      self: `WebCRM ${version} đã tải xong, sẽ tự cài khi bạn đóng ứng dụng.`,
+      self: `WebCRM ${version} đã tải xong, sẽ tự cài rồi mở lại khi bạn đóng ứng dụng.`,
       password: `WebCRM ${version} đã tải xong. Ubuntu cần mật khẩu của máy để cài.`,
       manual: `Có bản WebCRM mới: ${version}`
     }[way];

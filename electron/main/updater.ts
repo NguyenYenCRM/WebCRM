@@ -69,6 +69,7 @@ export class Updater {
   /** Các hồ sơ cần mở lại; null khi người dùng chỉ đóng ứng dụng như bình thường. */
   private reopen: string[] | null = null;
   private shuttingDown = false;
+  private unattended = false;
 
   constructor(private events: UpdaterEvents) {}
 
@@ -192,8 +193,15 @@ export class Updater {
     shell.showItemInFolder(target);
   }
 
+  /** Không còn cửa sổ nào và không ai đang dùng: cài luôn, bản mới mở phía sau để không chen ngang việc khác. */
+  installUnattended(): void {
+    this.unattended = true;
+    app.quit();
+  }
+
   /** Người dùng giữ lại một trang, ứng dụng không đóng nữa. */
   stay(): void {
+    this.unattended = false;
     this.reopen = null;
   }
 
@@ -203,7 +211,7 @@ export class Updater {
     if (prepared?.way !== 'self' || this.shuttingDown || !(this.reopen || this.events.allowed())) return;
     this.attempt = { version: prepared.version, tries: (attempt?.version === prepared.version ? attempt.tries : 0) + 1, reopen: this.reopen ?? [] };
     this.remember();
-    installAfterQuit(prepared, this.reopen !== null);
+    installAfterQuit(prepared, !this.unattended);
   }
 
   private async installOnUbuntu({ version, path }: { version: string; path: string }, { sha256 }: ReleaseFile): Promise<void> {

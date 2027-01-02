@@ -7,7 +7,7 @@ const PRIMARY = 'shrink-0 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium
 
 const BUTTONS: Record<UpdateWay, string> = { self: 'Mở lại để cập nhật', password: 'Cài ngay', manual: 'Mở thư mục chứa file' };
 const WAITING = {
-  self: 'Bản mới tự cài khi bạn đóng WebCRM. Muốn dùng ngay thì bấm nút bên cạnh, các tab sẽ được mở lại.',
+  self: 'Bản mới tự cài rồi mở lên khi bạn đóng WebCRM. Muốn dùng ngay thì bấm nút bên cạnh, các tab sẽ được mở lại.',
   password: 'Ubuntu sẽ hỏi mật khẩu của máy, sau đó WebCRM tự cài và mở lại cùng các tab.'
 };
 const BY_HAND = {
@@ -29,7 +29,7 @@ export function AboutSettings() {
       ) : (
         <Card title="Cập nhật">
           <UpdateRow />
-          <Toggle name="general.checkUpdates" label="Tự cập nhật" note={`Mỗi giờ hỏi GitHub một lần và tự tải bản mới. ${window.webcrm.platform === 'linux' ? 'Ubuntu chỉ cài sau khi bạn bấm và nhập mật khẩu của máy.' : 'Bản mới được cài khi bạn đóng WebCRM, không bao giờ đóng ứng dụng lúc bạn đang dùng.'}`} />
+          <Toggle name="general.checkUpdates" label="Tự cập nhật" note={`Mỗi giờ hỏi GitHub một lần và tự tải bản mới. ${window.webcrm.platform === 'linux' ? 'Ubuntu chỉ cài sau khi bạn bấm và nhập mật khẩu của máy.' : 'Bản mới được cài rồi mở lên khi bạn đóng WebCRM, không bao giờ đóng ứng dụng lúc bạn đang dùng.'}`} />
         </Card>
       )}
     </>

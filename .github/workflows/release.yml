@@ -50,6 +50,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           node tests/e2e/mo-khoa.mjs "$($app.DirectoryName)/resources/mo-khoa/mo-khoa.exe"
           exit $LASTEXITCODE
+      # Cách cuối là lệnh mà bản 0.13.1 trở về trước dùng khi tự cập nhật.
+      - name: Cài xong là WebCRM tự mở trên Windows, không ai bấm gì
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-Item dist/WebCRM-*-Windows-Setup.exe).FullName
+          foreach ($way in 'bấm đúp bộ cài', 'bấm đúp khi WebCRM đang mở', 'bản cũ tự cập nhật') {
+            $from = Get-Date
+            if ($way -eq 'bản cũ tự cập nhật') { Start-Process $setup -ArgumentList '--updated', '/S' } else { Start-Process $setup }
+            do {
+              Start-Sleep 1
+              $seconds = [int]((Get-Date) - $from).TotalSeconds
+              if ($seconds -gt 120) { throw "${way}: WebCRM không tự mở" }
+            } until (Get-Process WebCRM -ErrorAction SilentlyContinue | ? { $_.MainWindowHandle -ne 0 -and $_.StartTime -gt $from })
+            "✓ ${way}: cửa sổ hiện sau $seconds giây"
+            Start-Sleep 5
+          }
+          Get-Process WebCRM -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Cài và mở thử trên Ubuntu
         if: matrix.name == 'ubuntu'
         run: |

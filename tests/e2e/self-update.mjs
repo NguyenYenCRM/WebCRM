@@ -118,38 +118,25 @@ try {
   assert.ok(!exited(old), 'ứng dụng tự đóng khi đang dùng');
   assert.equal(installed(), before);
 
-  if (mode === 'dong') {
-    await close();
-    await until('bản cũ thoát', () => exited(old), 30_000);
-    await until('bản mới vào đúng chỗ', () => installed() === version, 120_000, 1000);
-    if (platform === 'win32') await until('bộ cài chạy xong', () => powershell(`(Get-Process | ? Name -like 'WebCRM-*-Setup').Count`) === '0');
-    // Trên Mac, bản mới chạy ngầm một lát để nhận khóa rồi tự thoát.
-    if (platform === 'darwin') {
-      const from = Date.now();
-      await until('bản mới nhận khóa xong', () => keyOwners().includes(signatureOf()), 30_000);
-      await until('phần nhận khóa thoát', () => mainProcesses().length === 0, 10_000);
-      console.log(`Nhận khóa xong sau ${((Date.now() - from) / 1000).toFixed(1)} giây`);
-    }
-    await sleep(3000);
-    assert.deepEqual(mainProcesses(), [], 'chỉ đóng thì không được tự mở lại');
-    console.log('✓ Đóng ứng dụng là bản mới được cài, không tự mở lại');
-    await evaluate('1').then(() => assert.fail('còn chạy'), () => undefined);
-  } else {
-    await evaluate(`void window.webcrm.updates.open()`).catch(() => undefined);
-    await until('bản cũ thoát', () => exited(old));
-    await until('bản mới vào đúng chỗ', () => installed() === version, 120_000, 1000);
-    await until('tự mở lại', () => mainProcesses().length > 0, 60_000, 1000);
-    console.log('✓ Bấm cập nhật: ứng dụng cài bản mới rồi tự mở lại');
-    await sleep(8000);
-    if (platform !== 'linux') {
-      // Bản tự mở lại không có cổng điều khiển: đóng nó như người dùng rồi mở lại để xem bên trong.
-      if (platform === 'win32') powershell(`Get-Process WebCRM | ? MainWindowHandle -ne 0 | % { $_.CloseMainWindow() }`);
-      else for (const pid of mainProcesses()) process.kill(Number(pid), 'SIGTERM');
-      await until('bản mới thoát', () => mainProcesses().length === 0, 40_000, 1000);
-      await sleep(1000);
-    }
+  if (mode === 'dong') await close();
+  else await evaluate(`void window.webcrm.updates.open()`).catch(() => undefined);
+  await until('bản cũ thoát', () => exited(old));
+  await until('bản mới vào đúng chỗ', () => installed() === version, 120_000, 1000);
+  // Trên Mac, trước khi mở lên, bản mới chạy ngầm một lát để nhận khóa.
+  await until('tự mở lại', () => mainProcesses().length > 0, 60_000, 1000);
+  await sleep(platform === 'darwin' ? 12_000 : 8000);
+  assert.ok(mainProcesses().length > 0, 'bản mới không ở lại');
+  console.log(`✓ ${mode === 'dong' ? 'Đóng ứng dụng' : 'Bấm cập nhật'}: bản mới được cài rồi tự mở lên`);
+  if (platform !== 'linux') {
+    // Bản tự mở lại không có cổng điều khiển: đóng nó như người dùng rồi mở lại để xem bên trong.
+    if (platform === 'win32') {
+      await until('cửa sổ của bản mới', () => powershell(`(Get-Process WebCRM | ? MainWindowHandle -ne 0 | Measure-Object).Count`) !== '0');
+      powershell(`Get-Process WebCRM | ? MainWindowHandle -ne 0 | % { $_.CloseMainWindow() }`);
+    } else for (const pid of mainProcesses()) process.kill(Number(pid), 'SIGTERM');
+    await until('bản mới thoát', () => mainProcesses().length === 0, 40_000, 1000);
+    await sleep(1000);
+    launch();
   }
-  if (mode === 'dong' || platform !== 'linux') launch();
   await until('bản mới mở xong', async () => (await state())?.tabs.length, 120_000);
   assert.equal(await running(), version);
   const visited = await evaluate(`window.webcrm.history.list({ text: '', limit: 50 })`);
@@ -165,7 +152,7 @@ try {
   }
   const now = await until('tab đang xem được mở lại', async () => { const s = await state(); return s.tabs.some((tab) => tab.url === site) && s; });
   // Bản tự mở lại trên Windows và Mac đã hiện thông báo này trước khi bài thử đóng nó.
-  if (mode === 'dong' || platform === 'linux') assert.ok(now.notices.some((n) => n.text.includes(`lên bản ${version}`)), 'không báo đã cập nhật');
+  if (platform === 'linux') assert.ok(now.notices.some((n) => n.text.includes(`lên bản ${version}`)), 'không báo đã cập nhật');
   console.log(`✓ Đang chạy bản ${version}, dữ liệu còn nguyên`);
   await close();
   await sleep(2000);

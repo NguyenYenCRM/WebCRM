@@ -1,12 +1,17 @@
 import { app, session, type Session } from 'electron';
 import type { Bookmark, BookmarkTree } from '../database';
 import type { ProfileContext } from './data-port';
+import { favicon } from '../database/validate';
 import { iconLinks } from './icon-parser';
 import { readLimited } from './read-limited';
 import { fetchIcon } from './site-icon';
 
 const DELAY_MS = 1_500;
 const AT_ONCE = 4;
+/** Gom các biểu tượng vừa tìm được trong khoảng này rồi mới ghi: lần mở đầu sau khi cài có thể có hàng trăm cái về cùng lúc. */
+const SAVE_EVERY_MS = 2_000;
+/** Mỗi lần chỉ ghi chừng này website, để một lần ghi không đủ dài để thấy khựng. */
+const SAVE_SITES = 50;
 /** Mỗi lần mở ứng dụng chỉ hỏi chừng này website, để danh sách nhập vào có hàng nghìn mục không chiếm hết mạng. */
 const MAX_SITES = 300;
 const MAX_PAGE_BYTES = 3_000_000;
@@ -41,7 +46,10 @@ export class BookmarkIcons {
   private readonly profiles = new Map<string, ProfileContext>();
   /** Website đã hỏi trong lần chạy này và kết quả. */
   private readonly asked = new Map<string, { at: number; icon: Promise<string | null>; failed: boolean }>();
+  /** Biểu tượng đã tìm được, chờ ghi, theo từng hồ sơ rồi từng website. */
+  private readonly found = new Map<ProfileContext, Map<string, string>>();
   private timer: NodeJS.Timeout | null = null;
+  private saveTimer: NodeJS.Timeout | null = null;
   private closed = false;
   private network: Session | null = null;
   private slots = AT_ONCE;
@@ -63,6 +71,8 @@ export class BookmarkIcons {
   }
 
   closeAll(): void {
+    this.saveSome();
+    if (this.saveTimer) clearTimeout(this.saveTimer);
     this.closed = true;
     if (this.timer) clearTimeout(this.timer);
     this.profiles.clear();
@@ -83,7 +93,10 @@ export class BookmarkIcons {
     for (const [site, bookmarks] of missing) {
       const { host, origin } = new URL(bookmarks[0]!.url);
       const seen = profile.store.siteIcons.get(host);
-      if (seen && this.save(profile, site, seen)) continue;
+      if (seen && favicon(seen)?.startsWith('data:')) {
+        this.keep(profile, site, seen);
+        continue;
+      }
       if (this.blocked(origin, profile)) continue;
       let asked = this.asked.get(site);
       if (!asked || (asked.failed && Date.now() - asked.at > RETRY_MS)) {
@@ -93,20 +106,36 @@ export class BookmarkIcons {
         void entry.icon.then((icon) => { entry.failed = icon === null; });
         this.asked.set(site, asked = entry);
       }
-      void asked.icon.then((icon) => icon && this.save(profile, site, icon));
+      void asked.icon.then((icon) => icon && this.keep(profile, site, icon));
     }
   }
 
+  private keep(profile: ProfileContext, site: string, icon: string): void {
+    if (this.closed) return;
+    const found = this.found.get(profile) ?? new Map<string, string>();
+    this.found.set(profile, found.set(site, icon));
+    this.saveTimer ??= setTimeout(() => this.saveSome(), SAVE_EVERY_MS);
+  }
+
   /** Đọc lại danh sách trước khi ghi, vì dấu trang có thể đã bị xóa hoặc hồ sơ đã đóng trong lúc chờ mạng. */
-  private save(profile: ProfileContext, site: string, icon: string): boolean {
-    if (this.profiles.get(profile.id) !== profile) return false;
-    const { bookmarks } = profile.store;
-    let saved = false;
-    for (const b of bookmarksIn(bookmarks.tree())) {
-      if (!hasIcon(b) && siteKey(b.url) === site) saved = hasIcon(bookmarks.setIcon(b.id, icon)) || saved;
+  private saveSome(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    for (const [profile, waiting] of this.found) {
+      const icons = new Map([...waiting].slice(0, SAVE_SITES));
+      for (const site of icons.keys()) waiting.delete(site);
+      if (!waiting.size) this.found.delete(profile);
+      if (this.profiles.get(profile.id) !== profile) continue;
+      const { bookmarks } = profile.store;
+      const changes = bookmarksIn(bookmarks.tree()).flatMap((b): [number, string][] => {
+        const icon = hasIcon(b) ? undefined : icons.get(siteKey(b.url));
+        return icon ? [[b.id, icon]] : [];
+      });
+      if (!changes.length) continue;
+      bookmarks.setIcons(changes);
+      this.onChanged(profile);
     }
-    if (saved) this.onChanged(profile);
-    return saved;
+    if (this.found.size) this.saveTimer = setTimeout(() => this.saveSome(), SAVE_EVERY_MS);
   }
 
   private async find(origin: string, known: string | null, blocked: (url: string) => boolean): Promise<string | null> {

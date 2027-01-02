@@ -11,7 +11,7 @@ const run = promisify(execFile);
 
 /**
  * Chờ WebCRM thoát hẳn rồi đổi chỗ hai ứng dụng. Đổi tên trong cùng một ổ đĩa gần như tức thời; hỏng ở bước nào thì bản cũ được trả lại.
- * $1 mã tiến trình, $2 ứng dụng đang dùng, $3 bản mới, $4 chỗ để tạm bản cũ, $5 có mở lại không, $6 cdhash của bản mới.
+ * $1 mã tiến trình, $2 ứng dụng đang dùng, $3 bản mới, $4 chỗ để tạm bản cũ, $5 là 1 thì mở bản mới lên trước, 0 thì mở phía sau cửa sổ đang dùng, $6 cdhash của bản mới.
  * Đầu vào chuẩn là khóa trong Chuỗi khóa (electron/main/keychain.ts); chỉ trao cho đúng bản mới đã kiểm tra, và không bao giờ nằm trong tham số hay trên đĩa.
  */
 const MAC_SWAP = `trap '' HUP TERM
@@ -30,7 +30,7 @@ if [ "$new" = 1 ] && [ -n "$key" ] && [ -n "$6" ] && /usr/bin/codesign --verify 
   n=0
   while kill -0 $claim 2>/dev/null; do n=$((n+1)); [ $n -gt 100 ] && kill -9 $claim; sleep 0.2; done
 fi
-[ "$5" = 1 ] && open "$2"
+if [ "$5" = 1 ]; then open "$2"; else open -g "$2"; fi
 exit 0`;
 
 /** Chạy bằng quyền quản trị. Chép vào thư mục riêng của root rồi mới so mã, để không ai đổi được file sau khi đã kiểm tra. */
@@ -81,12 +81,15 @@ async function unpackForMac(file: string, version: string, folder: string): Prom
   return { path: next, cdhash: /^CDHash=([0-9a-f]+)$/m.exec(stderr)?.[1] ?? '' };
 }
 
-/** Gọi khi ứng dụng sắp thoát. Việc cài chạy ở tiến trình riêng, tiếp tục sau khi WebCRM đã đóng. */
-export function installAfterQuit({ path, cdhash = '' }: Pick<Prepared, 'path' | 'cdhash'>, reopen: boolean): void {
+/**
+ * Gọi khi ứng dụng sắp thoát. Việc cài chạy ở tiến trình riêng, tiếp tục sau khi WebCRM đã đóng, rồi mở bản mới.
+ * Trên Windows không dùng /S: bộ cài hiện khung "đang cài", để người dùng biết máy đang làm gì, và tự mở WebCRM khi xong.
+ */
+export function installAfterQuit({ path, cdhash = '' }: Pick<Prepared, 'path' | 'cdhash'>, inFront: boolean): void {
   const mac = process.platform === 'darwin';
   const [command, args] = process.platform === 'win32'
-    ? [path, ['--updated', '/S', ...(reopen ? ['--force-run'] : [])]] as const
-    : ['/bin/sh', ['-c', MAC_SWAP, 'webcrm', String(process.pid), macApp(), path, join(dirname(macApp()), '.WebCRM-cu.app'), reopen ? '1' : '0', cdhash]] as const;
+    ? [path, ['--updated']] as const
+    : ['/bin/sh', ['-c', MAC_SWAP, 'webcrm', String(process.pid), macApp(), path, join(dirname(macApp()), '.WebCRM-cu.app'), inFront ? '1' : '0', cdhash]] as const;
   const child = spawn(command, args, { detached: true, stdio: [mac ? 'pipe' : 'ignore', 'ignore', 'ignore'], cwd: dirname(path) });
   child.on('error', (error) => console.error('[webcrm] Cài bản mới:', error));
   child.stdin?.on('error', () => undefined);

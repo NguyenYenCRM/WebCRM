@@ -36,6 +36,7 @@ File chính của Giai đoạn 4: `shared/privacy.ts`, `electron/main/{profile-m
 - Thanh bên bật/tắt được. Lịch sử có biểu tượng website.
 - Xóa toàn bộ lịch sử giờ xóa cả nút Back của tab đang mở, mức thu phóng đã nhớ và sổ ghi nội bộ của Chromium.
 - Đã sửa: thoát ứng dụng rồi mở lại thì các tab được khôi phục không còn nằm trùng trong danh sách "vừa đóng".
+- Đã sửa: cài hoặc cập nhật xong mà WebCRM không tự mở trên Windows (`build/installer.nsh`, `electron/main/install-update.ts`), và lần mở đầu bị khựng vì ghi biểu tượng dấu trang từng cái một (`electron/main/bookmark-icons.ts`). Đo lại bằng `node tests/e2e/first-run.mjs <file chạy>`.
 
 File chính của Giai đoạn 5: `shared/settings.ts`, `shared/settings-api.ts`, `electron/main/{preferences,internal-pages,page-tools,new-tab-data,site-data,pending-cleanup}.ts`, `electron/main/ipc/settings.ts`, `src/pages/{SettingsPage,NewTabPage}.tsx`, `src/components/{settings,newtab}/`, `electron/database/migrations/002-site-icons.ts`, `tests/e2e/tools.mts`.
 
