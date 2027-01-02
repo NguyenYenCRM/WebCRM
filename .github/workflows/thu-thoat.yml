@@ -1,0 +1,39 @@
+name: Thử thoát (tạm)
+on: { push: { branches: [claude/project-thread-ymcsw1] } }
+permissions: { contents: read }
+jobs:
+  build:
+    strategy: { matrix: { include: [{ name: mac, dist: 'dist:mac' }, { name: mac-cu, dist: 'dist:mac-cu' }] } }
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run ${{ matrix.dist }}
+      - uses: actions/upload-artifact@v7
+        with: { name: '${{ matrix.name }}', path: dist/WebCRM-*.zip, retention-days: 1 }
+  thoat:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15-intel, bundle: mac }
+          - { os: macos-15-intel, bundle: mac-cu }
+          - { os: macos-15, bundle: mac-cu }
+          - { os: macos-26, bundle: mac }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: '${{ matrix.bundle }}', path: files }
+      - run: |
+          ditto -x -k files/WebCRM-*.zip /Applications
+          node tests/e2e/thoat.mjs /Applications/WebCRM.app/Contents/MacOS/WebCRM 15
